@@ -30,8 +30,5 @@
                 "packageManager": "ms-python.python:pip"
             }
         ],
-        "files.associations": {
-            "*.inc": "cpp"
-        }
     }
 }

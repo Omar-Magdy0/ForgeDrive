@@ -1,7 +1,10 @@
 #include "Sys.h"
 #include "Abf.h"
+#include "Drv.h"
 #include "Timer.h"
+#include "Usbxch.h"
 #include "fdmc.pb.h"
+#include "platform.h"
 #include <stdalign.h>
 #include <stddef.h>
 #ifdef FDDRV_PLATFORM_HOST

@@ -1,7 +1,7 @@
-#include "PmsmControlCore.h"
-#include "fdmc.pb.h"
+#include "PmsmControl.h"
+#include "PosDriver/PosDriver.h"
 #include "qmath.h"
-PmsmErr PmsmControlCore::Init() {
+PmsmErr PmsmControl::Init() {
   pTicks = 0;
   xTicks = 0;
   ModelUpdate();
@@ -11,33 +11,33 @@ PmsmErr PmsmControlCore::Init() {
   cs2f(state.cBus_Q31);
   theta2f(state.eTheta_Q31);
   state.fault = PmsmFault_Ok;
-  SComm_init();
-  Foc_init();
+  ScommInit();
+  FocInit();
   /* hardware initialization */
   POS1.init();
   FdMc3p_Init(MC3P1);
   FdMc3p_WriteFloat(MC3P1);
   return PmsmErr_Ok;
 };
-void PmsmControlCore::ConfigGenUpdate() {
+void PmsmControl::ConfigGenUpdate() {
   control.maxCMag_UQ31 = FDMC3P_F2CS(Fd::Clamp(Fd::Abs(conf.maxCMag), 0, FDMC3P_CS_SCALE));
   control.minVBus_UQ31 = FDMC3P_F2VS(Fd::Clamp(Fd::Abs(conf.minVBus), 0, FDMC3P_VS_SCALE));
   control.maxVBus_UQ31 = FDMC3P_F2VS(Fd::Clamp(Fd::Abs(conf.maxVBus), 0, FDMC3P_VS_SCALE));
   xTicksPeriod_ns      = 1'000'000'000 / conf.xtick_hz;
 }
-void PmsmControlCore::ModelUpdate() {
+void PmsmControl::ModelUpdate() {
   const float kt = model.flux_wb * model.polePairs;
   control.invKt  = (kt != 0.0f) ? (1.0f / kt) : 0.0f;
 }
-void PmsmControlCore::XmcLoop() {
+void PmsmControl::XmcLoop() {
   switch (control.mcMode) {
-  case McMode_Foc: Foc_xmcLoop(); break;
-  case McMode_Scomm: SComm_xmcLoop(); break;
+  case McMode_Foc: return FocXmcLoop();
+  case McMode_Scomm: return ScommXmcLoop();
   default: break;
   }
   xTicks = xTicks + 1;
 }
-void PmsmControlCore::PwmConfigUpdate(ConfigPwm cfg) {
+void PmsmControl::PwmConfigUpdate(ConfigPwm cfg) {
   pwm_hz                   = cfg.pwm_hz;
   pTickPeriod_ns           = static_cast<uint32_t>(1'000'000'000 / static_cast<float>(pwm_hz));
   MC3P1.config.pwm_hz      = pwm_hz;
@@ -48,30 +48,30 @@ void PmsmControlCore::PwmConfigUpdate(ConfigPwm cfg) {
   MC3P1.config.dtcActive   = cfg.dtcActive;
   FdMc3p_ReconfigurePwm(MC3P1);
 }
-void PmsmControlCore::PwmLoop() {
+void PmsmControl::PwmLoop() {
   uint32_t start = FdDrv_DwtTick();
   FdMc3p_ReadSync(MC3P1, &eSyncMeas);
   switch (control.mcMode) {
   case McMode_Idle: FdMc3p_WriteFloat(MC3P1); break;
-  case McMode_Foc: Foc_pwmLoop(); break;
-  case McMode_Scomm: SComm_pwmLoop(); break;
+  case McMode_Foc: return FocPwmLoop();
+  case McMode_Scomm: return ScommPwmLoop();
   default: break;
   }
   pTicks                    = pTicks + 1;
   volatile uint32_t elapsed = FdDrv_DwtTick() - start;
 }
-void PmsmControlCore::SetControlMode(McMode mcMode) {
+void PmsmControl::SetControlMode(McMode mcMode) {
   if (control.mcMode != mcMode) {
     // Exit current mode
     switch (control.mcMode) {
-    case McMode_Foc: Foc_onExit(); break;
-    case McMode_Scomm: SComm_onExit(); break;
+    case McMode_Foc: FocOnExit(); break;
+    case McMode_Scomm: ScommOnExit(); break;
     default: break;
     }
     // Enter new mode
     switch (mcMode) {
-    case McMode_Foc: Foc_onEnter(control.mcMode); break;
-    case McMode_Scomm: SComm_onEnter(control.mcMode); break;
+    case McMode_Foc: FocOnEnter(control.mcMode); break;
+    case McMode_Scomm: ScommOnEnter(control.mcMode); break;
     default: break;
     }
     control.mcMode = mcMode;

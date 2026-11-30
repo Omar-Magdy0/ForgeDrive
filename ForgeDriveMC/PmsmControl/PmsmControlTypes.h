@@ -1,7 +1,5 @@
 #pragma once
 #include "math/qmath.h"
-#include <array>
-#include <cstddef>
 #include <cstdint>
 extern "C" {
 #include "fdmc/fdmc.pb.h"
@@ -32,7 +30,6 @@ struct CoreControl {
   McMode      mcMode     = McMode_Idle; /** Current control mode. */
   MechMode    mechMode;                 /** Mechanical control type */
   ElecMode    elecMode;                 /** Current error type. */
-  bool        mptaActive = false;
 };
 constexpr uint16_t InvSqrt3_UQ15 = int16_t(0.5773502691896258 * INT16_MAX);
 struct FocState {
@@ -44,5 +41,23 @@ struct FocState {
   int32_t     cQ_Q31              = 0;
   int32_t     dSp_Q31             = 0;
   int32_t     qSp_Q31             = 0;
+  bool        mptaActive          = false;
   uint16_t    modIdxInvSqrt3_UQ15 = InvSqrt3_UQ15;
+};
+struct ScommState {
+  static constexpr float HFI_ANGLE_SCALE = 2.0f; // HFI angle spans 2 radians per cycle
+  // Config runtime
+  int32_t dcVinj_Q31;
+  int32_t hfiVinj_Q31;
+  // States
+  int64_t             accumulate0;
+  int64_t             accumulate1;
+  int32_t             hfiOmegaRpt;  // Rad per tick
+  int32_t             hfiTheta_Q31; /** High-frequency injection angle */
+  volatile uint32_t   eSettleStartTick = 0;
+  volatile IdStage    idStage;
+  volatile IdSubStage idSub;
+  volatile uint16_t   sampleCnt; /** Remaining samples for current step. */
+  // Results
+  PmsmModel model;
 };

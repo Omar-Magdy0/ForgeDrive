@@ -1,15 +1,9 @@
 #pragma once
-#include "PmsmControl/PmsmControlCore.h"
-#include "platform.h"
-#include <array>
-#include <cstdint>
+#include "PmsmControl/PmsmControl.h"
 #include <stdio.h>
 #include <string.h>
 //=======================================================
-#include "Abf.h"
-#include "Drv.h"
 #include "Rpc.h"
-#include "Usbxch.h"
 #include "fdmc.rpc.h"
 #include <etl/span.h>
 #ifdef __cplusplus
@@ -30,7 +24,7 @@ class Sys {
   inline static StackType_t     lcom_stack[LCOM_STACK_SIZE];
   // lcom_end
 public:
-  inline static PmsmControlCore  pmsm1 = PmsmControlCore(onPmsmFault, configGen);
+  inline static PmsmControl      pmsm1 = PmsmControl(onPmsmFault, configGen);
   static void                    init(void);
   inline static TaskHandle_t     lcom_handle = nullptr;
   inline static Rpc::RpcServer<> rpcServer   = Rpc::RpcServer(Fdmc::registry);

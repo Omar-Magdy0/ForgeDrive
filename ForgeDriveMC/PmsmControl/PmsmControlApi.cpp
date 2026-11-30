@@ -1,4 +1,5 @@
-PmsmErr SetSetpoint(Setpoint sp) {
+#include "PmsmControl.h"
+PmsmErr PmsmControl::SetSetpoint(Setpoint sp) {
   if (sp.mechMode != MechMode_Unspecified) {
     if (sp.mechMode < MechMode_Torque || sp.mechMode > MechMode_Position) { return PmsmErr_ConfigBad; }
     control.mechMode = sp.mechMode;
@@ -22,7 +23,7 @@ PmsmErr SetSetpoint(Setpoint sp) {
   }
   return PmsmErr_Ok;
 }
-Setpoint GetSetpoint() {
+Setpoint PmsmControl::GetSetpoint() const {
   switch (control.mechMode) {
   case MechMode_Speed: {
     constexpr float scale = (float)(INT16_MAX / Fd::Pi);
@@ -40,13 +41,14 @@ Setpoint GetSetpoint() {
   }
 }
 // Configuration
-PmsmErr SetModel(PmsmModel m) {
+PmsmErr PmsmControl::SetModel(PmsmModel m) {
   if (control.mcMode != McMode_Idle) { return PmsmErr_ConfigNotAllowed; }
   this->model = m;
   ModelUpdate();
   return PmsmErr_Ok;
 }
-PmsmErr SetControlMode(ControlMode mode) {
+PmsmModel PmsmControl::GetModel() const { return model; }
+PmsmErr   PmsmControl::SetControlMode(ControlMode mode) {
   if (mode.mcMode != McMode_Idle && control.mcMode != McMode_Idle) { return PmsmErr_ConfigNotAllowed; }
   uint32_t mask = FdDrv_AtomicStart();
   SetControlMode(mode.mcMode);
@@ -54,7 +56,8 @@ PmsmErr SetControlMode(ControlMode mode) {
   FdDrv_AtomicEnd(mask);
   return PmsmErr_Ok;
 }
-PmsmErr SetConfigPwm(ConfigPwm cfg) {
+ControlMode PmsmControl::GetControlMode() const { return {control.mcMode, control.mechMode}; }
+PmsmErr     PmsmControl::SetConfigPwm(ConfigPwm cfg) {
   if (control.mcMode == McMode_Scomm) { return PmsmErr_ConfigNotAllowed; } // don't allow pwm reconfiguring during self commissioning
   if (cfg.pwm_hz > conf.maxPwm_hz || cfg.pwm_hz < conf.minPwm_hz) { return PmsmErr_ConfigBad; }
   if (cfg.deadtime_ns > conf.maxDeadtime_ns || cfg.deadtime_ns < conf.minDeadtime_ns) { return PmsmErr_ConfigBad; }
@@ -65,7 +68,17 @@ PmsmErr SetConfigPwm(ConfigPwm cfg) {
   FdDrv_AtomicEnd(mask);
   return PmsmErr_Ok;
 }
-PmsmErr SetConfigAnalog(ConfigAnalog cfg) {
+ConfigPwm PmsmControl::GetConfigPwm() const {
+  ConfigPwm cfg;
+  cfg.deadtime_ns = MC3P1.config.deadtime_ns;
+  cfg.maxDuty     = (float)MC3P1.config.maxDuty;
+  cfg.minDuty     = (float)MC3P1.config.minDuty;
+  cfg.pwm_hz      = MC3P1.config.pwm_hz;
+  cfg.dtcActive   = MC3P1.config.dtcActive;
+  cfg.dtcThresh   = MC3P1.config.dtcThresh;
+  return cfg;
+}
+PmsmErr PmsmControl::SetConfigAnalog(ConfigAnalog cfg) {
   auto& mcp3_inst = MC3P1;
   if (control.mcMode != McMode_Idle || mcp3_inst.mode != FdMc3pMode_None) {
     return PmsmErr_ConfigNotAllowed;
@@ -84,7 +97,7 @@ PmsmErr SetConfigAnalog(ConfigAnalog cfg) {
   mcp3_inst.config.offsetCalib = cfg.offsetCalib;
   return PmsmErr_Ok;
 }
-ConfigAnalog GetConfigAnalog() {
+ConfigAnalog PmsmControl::GetConfigAnalog() const {
   ConfigAnalog cfg;
   auto&        mcp3_inst = MC3P1;
 #define GET_SCALE(inst, id, dst, op)      \
@@ -101,14 +114,14 @@ ConfigAnalog GetConfigAnalog() {
   cfg.offsetCalib = mcp3_inst.config.offsetCalib;
   return cfg;
 }
-PmsmErr SetPid(Pid pid) {
+PmsmErr PmsmControl::SetPid(Pid pid) {
   pid.kp        = Fd::Clamp(pid.kp, -1, 1);
   pid.ki        = Fd::Clamp(pid.ki, -1, 1);
   pid.kd        = Fd::Clamp(pid.kd, -1, 1);
   uint32_t mask = FdDrv_AtomicStart();
   switch (pid.type) {
-  case PidType_CD: foc.state.pidCD.GainUpdate(pid.kp, pid.ki, pid.kd); break;
-  case PidType_CQ: foc.state.pidCQ.GainUpdate(pid.kp, pid.ki, pid.kd); break;
+  case PidType_CD: focState.pidCD.GainUpdate(pid.kp, pid.ki, pid.kd); break;
+  case PidType_CQ: focState.pidCQ.GainUpdate(pid.kp, pid.ki, pid.kd); break;
   case PidType_Position: control.pidPosition.GainUpdate(pid.kp, pid.ki, pid.kd); break;
   case PidType_Speed: control.pidSpeed.GainUpdate(pid.kp, pid.ki, pid.kd); break;
   default: break;
@@ -116,31 +129,11 @@ PmsmErr SetPid(Pid pid) {
   FdDrv_AtomicEnd(mask);
   return PmsmErr_Ok;
 }
-PmsmErr SetConfigScomm(ConfigScomm cfg) {
-  if (control.mcMode != McMode_Idle) { return PmsmErr_ConfigNotAllowed; }
-  if (cfg.dcVinj <= 0 || cfg.dcVinj > FDMC3P_VS_SCALE) { return PmsmErr_ConfigBad; }
-  if (cfg.hfiVinj <= 0 || cfg.hfiVinj > FDMC3P_VS_SCALE) { return PmsmErr_ConfigBad; }
-  scomm.conf = cfg;
-  return PmsmErr_Ok;
-}
-ControlMode GetControlMode() { return {control.mcMode, control.mechMode}; }
-ConfigScomm GetConfigScomm() { return scomm.conf; }
-PmsmModel   GetModel() { return model; }
-ConfigPwm   GetConfigPwm() {
-  ConfigPwm cfg;
-  cfg.deadtime_ns = MC3P1.config.deadtime_ns;
-  cfg.maxDuty     = (float)MC3P1.config.maxDuty;
-  cfg.minDuty     = (float)MC3P1.config.minDuty;
-  cfg.pwm_hz      = MC3P1.config.pwm_hz;
-  cfg.dtcActive   = MC3P1.config.dtcActive;
-  cfg.dtcThresh   = MC3P1.config.dtcThresh;
-  return cfg;
-}
-Pid GetPid(PidType n) {
+Pid PmsmControl::GetPid(PidType n) const {
   Pid pid;
   switch (n) {
-  case PidType_CD: foc.state.pidCD.GetGain(pid.kp, pid.ki, pid.kd); break;
-  case PidType_CQ: foc.state.pidCQ.GetGain(pid.kp, pid.ki, pid.kd); break;
+  case PidType_CD: focState.pidCD.GetGain(pid.kp, pid.ki, pid.kd); break;
+  case PidType_CQ: focState.pidCQ.GetGain(pid.kp, pid.ki, pid.kd); break;
   case PidType_Position: control.pidPosition.GetGain(pid.kp, pid.ki, pid.kd); break;
   case PidType_Speed: control.pidSpeed.GetGain(pid.kp, pid.ki, pid.kd); break;
   default:
@@ -152,9 +145,17 @@ Pid GetPid(PidType n) {
   pid.type = n;
   return pid;
 }
+PmsmErr PmsmControl::SetConfigScomm(ConfigScomm cfg) {
+  if (control.mcMode != McMode_Idle) { return PmsmErr_ConfigNotAllowed; }
+  if (cfg.dcVinj <= 0 || cfg.dcVinj > FDMC3P_VS_SCALE) { return PmsmErr_ConfigBad; }
+  if (cfg.hfiVinj <= 0 || cfg.hfiVinj > FDMC3P_VS_SCALE) { return PmsmErr_ConfigBad; }
+  scommCfg = cfg;
+  return PmsmErr_Ok;
+}
+ConfigScomm PmsmControl::GetConfigScomm() const { return scommCfg; }
 // Status and Error
-uint32_t GetFault() const { return state.fault; }
-PmsmErr  ClearFault() {
+PmsmErr PmsmControl::ClearFault() {
   state.fault = (uint32_t)PmsmFault_Ok;
   return PmsmErr_Ok;
 }
+uint32_t PmsmControl::GetFault() const { return state.fault; }

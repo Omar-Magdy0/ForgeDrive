@@ -136,9 +136,10 @@ set(POSDRIVER "${CMAKE_CURRENT_SOURCE_DIR}/PosDriver/PosDriverVIRT.cpp")
 endif()
 
 set(APPLICATION_SRC
-    ${PMSMCONTROL_DIR}/PmsmControlCore.cpp
-    ${PMSMCONTROL_DIR}/PmsmControlCore_Foc.cpp
-    ${PMSMCONTROL_DIR}/PmsmControlCore_SComm.cpp
+    ${PMSMCONTROL_DIR}/PmsmControl.cpp
+    ${PMSMCONTROL_DIR}/PmsmControlApi.cpp
+    ${PMSMCONTROL_DIR}/PmsmControlFoc.cpp
+    ${PMSMCONTROL_DIR}/PmsmControlScomm.cpp
     ${PMSMCONTROL_DIR}/Sys.cpp
     ${PMSMCONTROL_DIR}/FdmcRpcDef.cpp
     ${POSDRIVER}

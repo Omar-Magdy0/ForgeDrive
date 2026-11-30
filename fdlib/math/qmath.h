@@ -73,7 +73,7 @@ public:
     A[2] = (int32_t)(temp * INT32_MAX);
     return true;
   }
-  void GetGain(float& kp, float& ki, float& kd) {
+  void GetGain(float& kp, float& ki, float& kd) const {
     constexpr float Q31_SCALE = 1.0f / INT32_MAX;
     float           a0        = A[0] * Q31_SCALE;
     float           a1        = A[1] * Q31_SCALE;
