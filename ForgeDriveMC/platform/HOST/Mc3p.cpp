@@ -3,7 +3,11 @@
 #include "platform.h"
 #include "sil.h"
 #include "silgui.h"
-#define SIL_DEFAULT_VCC 36.0f
+#define SIL_DEFAULT_VCC  36.0f
+#define ADC_RES          12
+#define LL_ADC_RES_M(n)  LL_ADC_RES_M_(n)
+#define LL_ADC_RES_M_(n) LL_ADC_RESOLUTION_##n##B
+#define LL_ADC_RES       LL_ADC_RES_M(ADC_RES)
 // Number of SIL steps to run for each PWM update
 //(for better resolution in the scope plots, better simulation quality and for marginally low time constants)
 FdMc3pPhaseState MC3P1_phase_state[3];
@@ -89,18 +93,18 @@ void FdMc3p_MC3P1_ReadSync(FdMc3pHandle* h, void* data) {
   uint8_t is_svm  = IS_SVM_SECTOR(h->sectorLast);
   uint8_t is_trap = IS_TRAP_SECTOR(h->sectorLast);
   if (is_svm) {
-    // Convert float currents to Q31 format for the control algorithm
+    // Convert float currents to Q15 format for the control algorithm
     // Scaling: 1.0A = X counts (adjust FD_MC3P_CS_SCALE to tune sensitivity)
-    ((FdMc3pSvmData*)(data))->vBus_Q31 = FDMC3P_F2VS(sil_input.vcc);
-    ((FdMc3pSvmData*)(data))->cU_Q31   = FDMC3P_F2CS(sil.state.ip[0]);
-    ((FdMc3pSvmData*)(data))->cV_Q31   = FDMC3P_F2CS(sil.state.ip[1]);
-    ((FdMc3pSvmData*)(data))->cW_Q31   = FDMC3P_F2CS(sil.state.ip[2]);
-    PrvMc3p_DtcUpdatePolarity(h, ((FdMc3pSvmData*)(data))->cU_Q31, (1 << 0));
-    PrvMc3p_DtcUpdatePolarity(h, ((FdMc3pSvmData*)(data))->cV_Q31, (1 << 1));
-    PrvMc3p_DtcUpdatePolarity(h, ((FdMc3pSvmData*)(data))->cW_Q31, (1 << 2));
+    ((FdMc3pSvmData*)(data))->vBus_Q15 = FDMC3P_F2VS(sil_input.vcc);
+    ((FdMc3pSvmData*)(data))->cU_Q15   = FDMC3P_F2CS(sil.state.ip[0]);
+    ((FdMc3pSvmData*)(data))->cV_Q15   = FDMC3P_F2CS(sil.state.ip[1]);
+    ((FdMc3pSvmData*)(data))->cW_Q15   = FDMC3P_F2CS(sil.state.ip[2]);
+    PrvMc3p_DtcUpdatePolarity(h, ((FdMc3pSvmData*)(data))->cU_Q15, (1 << 0));
+    PrvMc3p_DtcUpdatePolarity(h, ((FdMc3pSvmData*)(data))->cV_Q15, (1 << 1));
+    PrvMc3p_DtcUpdatePolarity(h, ((FdMc3pSvmData*)(data))->cW_Q15, (1 << 2));
   } else if (is_trap) {
     // Back-EMF would be: Ke * ωe where ωe = pp * ω_mech
-    ((FdMc3pSvmData*)(data))->vBus_Q31 = FDMC3P_F2VS(sil_input.vcc);
+    ((FdMc3pSvmData*)(data))->vBus_Q15 = FDMC3P_F2VS(sil_input.vcc);
     float adc_syncRank1, adc_syncRank2;
     switch (h->sectorLast) {
     case FdMc3pSector_Trap1:
@@ -129,11 +133,11 @@ void FdMc3p_MC3P1_ReadSync(FdMc3pHandle* h, void* data) {
       break;
     default: break;
     }
-    ((FdMc3pTrapData*)(data))->vBemf_Q31 = FDMC3P_F2VS(adc_syncRank1);
-    ((FdMc3pTrapData*)(data))->cBus_Q31  = FDMC3P_F2CS(adc_syncRank2);
-    PrvMc3p_DtcUpdatePolarity(h, ((FdMc3pTrapData*)(data))->cBus_Q31, (1 << 3));
+    ((FdMc3pTrapData*)(data))->vBemf_Q15 = FDMC3P_F2VS(adc_syncRank1);
+    ((FdMc3pTrapData*)(data))->cBus_Q15  = FDMC3P_F2CS(adc_syncRank2);
+    PrvMc3p_DtcUpdatePolarity(h, ((FdMc3pTrapData*)(data))->cBus_Q15, (1 << 3));
   } else {
-    ((FdMc3pSvmData*)(data))->vBus_Q31 = FDMC3P_F2VS(sil_input.vcc);
+    ((FdMc3pSvmData*)(data))->vBus_Q15 = FDMC3P_F2VS(sil_input.vcc);
   }
 }
 void FdMc3p_MC3P1_WritePhaseState(FdMc3pHandle* h, FdMc3pPhaseState state_u, FdMc3pPhaseState state_v, FdMc3pPhaseState state_w) {
@@ -144,11 +148,11 @@ void FdMc3p_MC3P1_WritePhaseState(FdMc3pHandle* h, FdMc3pPhaseState state_u, FdM
   MC3P1_phase_state[1] = state_v;
   MC3P1_phase_state[2] = state_w;
 }
-void FdMc3p_MC3P1_WritePhaseDuty(FdMc3pHandle* h, int16_t duty_u_q15, int16_t duty_v_q15, int16_t duty_w_q15) {
-  duty_u_q15    = (uint32_t)MC3P_SATURATE(duty_u_q15, h->minDuty, h->maxDuty);
-  duty_v_q15    = (uint32_t)MC3P_SATURATE(duty_v_q15, h->minDuty, h->maxDuty);
-  duty_w_q15    = (uint32_t)MC3P_SATURATE(duty_w_q15, h->minDuty, h->maxDuty);
-  float duty[3] = {((float)duty_u_q15 / INT16_MAX), ((float)duty_v_q15 / INT16_MAX), ((float)duty_w_q15 / INT16_MAX)};
+void FdMc3p_MC3P1_WritePhaseDuty(FdMc3pHandle* h, int16_t dutyU_Q15, int16_t dutyV_Q15, int16_t dutyW_Q15) {
+  dutyU_Q15     = MC3P_SATURATE(dutyU_Q15, h->minDuty, h->maxDuty);
+  dutyV_Q15     = MC3P_SATURATE(dutyV_Q15, h->minDuty, h->maxDuty);
+  dutyW_Q15     = MC3P_SATURATE(dutyW_Q15, h->minDuty, h->maxDuty);
+  float duty[3] = {((float)dutyU_Q15 / 32768.0f), ((float)dutyV_Q15 / 32768.0f), ((float)dutyW_Q15 / 32768.0f)};
   for (int i = 0; i < 3; i++) {
     if (MC3P1_phase_state[i] == FdMc3pPhaseState_LOn) {
       duty[i] = 0;
@@ -157,4 +161,20 @@ void FdMc3p_MC3P1_WritePhaseDuty(FdMc3pHandle* h, int16_t duty_u_q15, int16_t du
     }
     sil_input.duty[i] = duty[i];
   }
+}
+void FdMc3p_ScaleSet(FdMc3pHandle* h, FdMc3pSync syncIdx, float gain, float offset) {
+  float scale = 0;
+  if (syncIdx >= FdMc3pSync_VsBus && syncIdx <= FdMc3pSync_VsW) scale = FDMC3P_VS_SCALE;
+  else if (syncIdx >= FdMc3pSync_CsBus && syncIdx <= FdMc3pSync_CsW) scale = FDMC3P_CS_SCALE;
+  else return;
+  h->syncScale[syncIdx][0] = (int16_t)roundf((gain / scale) * DRV.adc2Vlt * 32768.0f * (1UL << ADC_RES));
+  h->syncScale[syncIdx][1] = (int16_t)roundf(offset / DRV.adc2Vlt);
+}
+void FdMc3p_ScaleGet(FdMc3pHandle* h, FdMc3pSync syncIdx, float* gain, float* offset) {
+  float scale = 0;
+  if (syncIdx >= FdMc3pSync_VsBus && syncIdx <= FdMc3pSync_VsW) scale = FDMC3P_VS_SCALE;
+  else if (syncIdx >= FdMc3pSync_CsBus && syncIdx <= FdMc3pSync_CsW) scale = FDMC3P_CS_SCALE;
+  else return;
+  *gain   = ((float)h->syncScale[syncIdx][0] * scale) / (DRV.adc2Vlt * 32768.0f * (1UL << ADC_RES));
+  *offset = (float)h->syncScale[syncIdx][1] * DRV.adc2Vlt;
 }

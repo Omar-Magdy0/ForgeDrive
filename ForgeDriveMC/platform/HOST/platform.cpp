@@ -1,6 +1,4 @@
 #include "platform.h"
-#include <stdio.h>
-#include <stdlib.h>
 #include "IconsFontAwesome7.h"
 #include "silgui.h"
 #include <GLFW/glfw3.h>
@@ -10,7 +8,7 @@
 #include <implot.h>
 #include <iostream>
 #include <math.h>
-#include <vector>
+#include <stdlib.h>
 #define GL_SILENCE_DEPRECATION
 #if defined(IMGUI_IMPL_OPENGL_ES2)
 #include <GLES2/gl2.h>

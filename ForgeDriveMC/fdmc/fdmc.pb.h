@@ -96,6 +96,7 @@ typedef struct _ConfigPwm {
     uint32_t deadtime_ns;
     float minDuty;
     float maxDuty;
+    float maxModIdx;
     float dtcThresh;
     bool dtcActive;
 } ConfigPwm;
@@ -153,6 +154,8 @@ typedef struct _ConfigGen {
     float maxCMag;
     float minVBus;
     float maxVBus;
+    float tripCMag;
+    float tripCBus;
     uint32_t xtick_hz;
     uint32_t posRate;
 } ConfigGen;
@@ -301,12 +304,12 @@ extern "C" {
 
 /* Initializer values for message structs */
 #define ProfilePoint2D_init_default              {0, 0, 0}
-#define ConfigPwm_init_default                   {0, 0, 0, 0, 0, 0}
+#define ConfigPwm_init_default                   {0, 0, 0, 0, 0, 0, 0}
 #define ElecSensorConfig_init_default            {0, 0}
 #define ConfigAnalog_init_default                {false, ElecSensorConfig_init_default, false, ElecSensorConfig_init_default, false, ElecSensorConfig_init_default, false, ElecSensorConfig_init_default, false, ElecSensorConfig_init_default, false, ElecSensorConfig_init_default, false, ElecSensorConfig_init_default, 0}
 #define ConfigScomm_init_default                 {0, 0, 0, 0, 0}
 #define PmsmModel_init_default                   {0, 0, 0, 0, 0, 0, 0}
-#define ConfigGen_init_default                   {0, 0, 0, 0, 0, 0, 0, 0, 0}
+#define ConfigGen_init_default                   {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
 #define Pid_init_default                         {0, 0, 0, _PidType_MIN}
 #define Setpoint_init_default                    {0, _MechMode_MIN}
 #define ControlMode_init_default                 {_McMode_MIN, _MechMode_MIN}
@@ -315,12 +318,12 @@ extern "C" {
 #define PmsmErrRet_init_default                  {_PmsmErr_MIN}
 #define Empty_init_default                       {0}
 #define ProfilePoint2D_init_zero                 {0, 0, 0}
-#define ConfigPwm_init_zero                      {0, 0, 0, 0, 0, 0}
+#define ConfigPwm_init_zero                      {0, 0, 0, 0, 0, 0, 0}
 #define ElecSensorConfig_init_zero               {0, 0}
 #define ConfigAnalog_init_zero                   {false, ElecSensorConfig_init_zero, false, ElecSensorConfig_init_zero, false, ElecSensorConfig_init_zero, false, ElecSensorConfig_init_zero, false, ElecSensorConfig_init_zero, false, ElecSensorConfig_init_zero, false, ElecSensorConfig_init_zero, 0}
 #define ConfigScomm_init_zero                    {0, 0, 0, 0, 0}
 #define PmsmModel_init_zero                      {0, 0, 0, 0, 0, 0, 0}
-#define ConfigGen_init_zero                      {0, 0, 0, 0, 0, 0, 0, 0, 0}
+#define ConfigGen_init_zero                      {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
 #define Pid_init_zero                            {0, 0, 0, _PidType_MIN}
 #define Setpoint_init_zero                       {0, _MechMode_MIN}
 #define ControlMode_init_zero                    {_McMode_MIN, _MechMode_MIN}
@@ -337,8 +340,9 @@ extern "C" {
 #define ConfigPwm_deadtime_ns_tag                2
 #define ConfigPwm_minDuty_tag                    3
 #define ConfigPwm_maxDuty_tag                    4
-#define ConfigPwm_dtcThresh_tag                  5
-#define ConfigPwm_dtcActive_tag                  6
+#define ConfigPwm_maxModIdx_tag                  5
+#define ConfigPwm_dtcThresh_tag                  6
+#define ConfigPwm_dtcActive_tag                  7
 #define ElecSensorConfig_offset_tag              1
 #define ElecSensorConfig_gain_tag                2
 #define ConfigAnalog_vsBus_tag                   1
@@ -366,10 +370,12 @@ extern "C" {
 #define ConfigGen_maxDeadtime_ns_tag             3
 #define ConfigGen_minDeadtime_ns_tag             4
 #define ConfigGen_maxCMag_tag                    5
-#define ConfigGen_minVBus_tag                    6
-#define ConfigGen_maxVBus_tag                    7
-#define ConfigGen_xtick_hz_tag                   8
-#define ConfigGen_posRate_tag                    9
+#define ConfigGen_minVBus_tag                    7
+#define ConfigGen_maxVBus_tag                    8
+#define ConfigGen_tripCMag_tag                   9
+#define ConfigGen_tripCBus_tag                   10
+#define ConfigGen_xtick_hz_tag                   11
+#define ConfigGen_posRate_tag                    12
 #define Pid_kp_tag                               1
 #define Pid_ki_tag                               2
 #define Pid_kd_tag                               3
@@ -395,8 +401,9 @@ X(a, STATIC,   SINGULAR, UINT32,   pwm_hz,            1) \
 X(a, STATIC,   SINGULAR, UINT32,   deadtime_ns,       2) \
 X(a, STATIC,   SINGULAR, FLOAT,    minDuty,           3) \
 X(a, STATIC,   SINGULAR, FLOAT,    maxDuty,           4) \
-X(a, STATIC,   SINGULAR, FLOAT,    dtcThresh,         5) \
-X(a, STATIC,   SINGULAR, BOOL,     dtcActive,         6)
+X(a, STATIC,   SINGULAR, FLOAT,    maxModIdx,         5) \
+X(a, STATIC,   SINGULAR, FLOAT,    dtcThresh,         6) \
+X(a, STATIC,   SINGULAR, BOOL,     dtcActive,         7)
 #define ConfigPwm_CALLBACK NULL
 #define ConfigPwm_DEFAULT NULL
 
@@ -451,10 +458,12 @@ X(a, STATIC,   SINGULAR, UINT32,   minPwm_hz,         2) \
 X(a, STATIC,   SINGULAR, UINT32,   maxDeadtime_ns,    3) \
 X(a, STATIC,   SINGULAR, UINT32,   minDeadtime_ns,    4) \
 X(a, STATIC,   SINGULAR, FLOAT,    maxCMag,           5) \
-X(a, STATIC,   SINGULAR, FLOAT,    minVBus,           6) \
-X(a, STATIC,   SINGULAR, FLOAT,    maxVBus,           7) \
-X(a, STATIC,   SINGULAR, UINT32,   xtick_hz,          8) \
-X(a, STATIC,   SINGULAR, UINT32,   posRate,           9)
+X(a, STATIC,   SINGULAR, FLOAT,    minVBus,           7) \
+X(a, STATIC,   SINGULAR, FLOAT,    maxVBus,           8) \
+X(a, STATIC,   SINGULAR, FLOAT,    tripCMag,          9) \
+X(a, STATIC,   SINGULAR, FLOAT,    tripCBus,         10) \
+X(a, STATIC,   SINGULAR, UINT32,   xtick_hz,         11) \
+X(a, STATIC,   SINGULAR, UINT32,   posRate,          12)
 #define ConfigGen_CALLBACK NULL
 #define ConfigGen_DEFAULT NULL
 
@@ -531,8 +540,8 @@ extern const pb_msgdesc_t Empty_msg;
 
 /* Maximum encoded size of messages (where known) */
 #define ConfigAnalog_size                        86
-#define ConfigGen_size                           51
-#define ConfigPwm_size                           29
+#define ConfigGen_size                           61
+#define ConfigPwm_size                           34
 #define ConfigScomm_size                         28
 #define ControlMode_size                         4
 #define ElecSensorConfig_size                    10

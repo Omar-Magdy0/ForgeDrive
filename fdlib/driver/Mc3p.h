@@ -27,6 +27,9 @@ extern "C"
 /** @brief Number of synchronized ADC channels for MC3P. */
 #define FDMC3P_SYNC_CHANNELS_MAX 7
 #define FDMC3P_BG_CHANNELS_MAX 8
+#define FDMC3P_VS_SCALE {{mc3p.vs_scale}}
+#define FDMC3P_CS_SCALE {{mc3p.cs_scale}}
+#define FDMC3P_SCALE 15
 #define MC3P_SATURATE(v, min, max) (((v) > (max)) ? (max) : (((v) < (min)) ? (min) : (v)))
 static inline int16_t FdMc3p_SaturateQ15(int32_t value)
 {
@@ -149,43 +152,42 @@ static inline int16_t FdMc3p_SaturateQ15(int32_t value)
         int16_t dutyU;
         int16_t dutyV;
         int16_t dutyW;
-        int32_t syncScale[FDMC3P_SYNC_CHANNELS_MAX][2];
+        int16_t syncScale[FDMC3P_SYNC_CHANNELS_MAX][2];
         uint16_t bgData[FDMC3P_BG_CHANNELS_MAX];
         uint8_t bgChannels;
-        int32_t rankScale[4][2];
-        uint16_t dtcComp_Q15;
-        int32_t dtcThresh_Q31;
+        int16_t rankScale[4][2];
+        int16_t dtcComp_Q15;
+        int16_t dtcThresh_Q15;
         uint8_t dtcState;
     } FdMc3pHandle;
 
     /** @brief Data structure for SVM-specific measurements. */
     typedef struct
     {
-        int32_t vBus_Q31;
-        int32_t cU_Q31;
-        int32_t cV_Q31;
-        int32_t cW_Q31;
+        int16_t vBus_Q15;
+        int16_t cU_Q15;
+        int16_t cV_Q15;
+        int16_t cW_Q15;
     } FdMc3pSvmData;
 
     /** @brief Data structure for Trapezoidal-specific measurements. */
     typedef struct
     {
-        int32_t vBus_Q31;
-        int32_t vBemf_Q31;
-        int32_t cBus_Q31;
+        int16_t vBus_Q15;
+        int16_t vBemf_Q15;
+        int16_t cBus_Q15;
     } FdMc3pTrapData;
 
 /* Conversion Macros */
-#define FDMC3P_VS_SCALE {{mc3p.vs_scale}}
-#define FDMC3P_CS_SCALE {{mc3p.cs_scale}}
-#define FDMC3P_VS2F(vs) ((float)((int64_t)(vs) * FDMC3P_VS_SCALE) / INT32_MAX)
-#define FDMC3P_CS2F(cs) ((float)((int64_t)(cs) * FDMC3P_CS_SCALE) / INT32_MAX)
-#define FDMC3P_F2VS(f) ((int32_t)(((float)(f) / FDMC3P_VS_SCALE) * INT32_MAX))
-#define FDMC3P_F2CS(f) ((int32_t)(((float)(f) / FDMC3P_CS_SCALE) * INT32_MAX))
-static inline void PrvMc3p_DtcUpdatePolarity(FdMc3pHandle *h, int32_t current, uint8_t bit)
+
+#define FDMC3P_VS2F(vs) ((float)((double)(vs) * FDMC3P_VS_SCALE / float(1<<FDMC3P_SCALE)))
+#define FDMC3P_CS2F(cs) ((float)((double)(cs) * FDMC3P_CS_SCALE / float(1<<FDMC3P_SCALE)))
+#define FDMC3P_F2VS(f) ((int16_t)((double)(f) / FDMC3P_VS_SCALE * float(1<<FDMC3P_SCALE)))
+#define FDMC3P_F2CS(f) ((int16_t)((double)(f) / FDMC3P_CS_SCALE * float(1<<FDMC3P_SCALE)))
+static inline void PrvMc3p_DtcUpdatePolarity(FdMc3pHandle *h, int16_t current, uint8_t bit)
 {
-    if (current > h->dtcThresh_Q31) h->dtcState |= bit;
-    else if (current < -h->dtcThresh_Q31) h->dtcState &= (uint8_t)~bit;
+    if (current > h->dtcThresh_Q15) h->dtcState |= bit;
+    else if (current < -h->dtcThresh_Q15) h->dtcState &= (uint8_t)~bit;
 }
 static inline int16_t PrvMc3p_DtcComp(FdMc3pHandle *h, uint8_t bit){return (h->dtcState & bit)? h->dtcComp_Q15 : -h->dtcComp_Q15;}
 static inline void PrvMc3p_DtcUpdateComp(FdMc3pHandle *h){h->dtcComp_Q15 = h->config.dtcActive?(int16_t)(((float)h->config.deadtime_ns*h->config.pwm_hz/1e9)*INT16_MAX + 0.5) : 0;}
@@ -209,7 +211,7 @@ static inline void FdMc3p_{{inst.name}}_Init(FdMc3pHandle *h)
 {
     h->maxDuty = (uint16_t)((h->config.maxDuty) * 0x7FFF);
     h->minDuty = (uint16_t)((h->config.minDuty) * 0x7FFF);
-    h->dtcThresh_Q31 = FDMC3P_F2CS(h->config.dtcThresh);
+    h->dtcThresh_Q15 = FDMC3P_F2CS(h->config.dtcThresh);
     //compute deadtme compensation
     PrvMc3p_DtcUpdateComp(h);
     
@@ -300,6 +302,8 @@ static inline void FdMc3p_{{inst.name}}_WriteSvm(FdMc3pHandle *h, int16_t alpha,
     FdMc3p_{{inst.name}}_WritePhaseDuty(h, h->dutyU, h->dutyV, h->dutyW);
     h->sectorLast = sector;
 }
+void FdMc3p_ScaleSet(FdMc3pHandle* h, FdMc3pSync syncIdx, float gain, float offset);
+void FdMc3p_ScaleGet(FdMc3pHandle* h, FdMc3pSync syncIdx, float* gain, float* offset);
 __attribute__((weak)) void FdMc3p_{{inst.name}}_SyncPostScanCallback(void);
 __attribute__((weak)) void FdMc3p_{{inst.name}}_BgPostScanCallback(void);
 extern FdMc3pHandle {{inst.name}};
@@ -311,7 +315,6 @@ extern FdMc3pHandle {{inst.name}};
 
 #define FDMC3P_DISPATCH_IMPL(inst, suffix) FdMc3p_##inst##suffix
 #define FDMC3P_DISPATCH(inst, suffix) FDMC3P_DISPATCH_IMPL(inst, suffix)
-
 #define FdMc3p_Init(inst) FDMC3P_DISPATCH(inst, _Init)(&(inst))
 #define FdMc3p_ReconfigurePwm(inst) FDMC3P_DISPATCH(inst, _ReconfigurePwm)(&(inst))
 #define FdMc3p_BgStartConv(inst) FDMC3P_DISPATCH(inst, _BgStartConv)(&(inst))

@@ -87,6 +87,8 @@ ConfigGen Sys::configGen = {.maxPwm_hz      = 40000,
                             .maxCMag        = 20,
                             .minVBus        = 30,
                             .maxVBus        = 40,
+                            .tripCMag       = 60,
+                            .tripCBus       = 60,
                             .xtick_hz       = 4000,
                             .posRate        = 10};
 void      Sys::init() {
@@ -101,7 +103,7 @@ void      Sys::init() {
   {
     PmsmErr      err[8];
     uint8_t      i        = 0;
-    ConfigPwm    pwm      = {.pwm_hz = 20000, .deadtime_ns = 600, .minDuty = 0, .maxDuty = 0.95, .dtcThresh = 0, .dtcActive = false};
+    ConfigPwm    pwm      = {.pwm_hz = 20000, .deadtime_ns = 600, .minDuty = 0, .maxDuty = 0.95, .maxModIdx = 1.0, .dtcThresh = 0, .dtcActive = false};
     ConfigAnalog analog   = {.vsBus       = {.offset = 1, .gain = 1},
                              .vsU         = {.offset = 1, .gain = 1},
                              .vsV         = {.offset = 1, .gain = 1},

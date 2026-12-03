@@ -1,29 +1,32 @@
 #include "PmsmControl.h"
 #include "PosDriver/PosDriver.h"
 #include "qmath.h"
+#include "trig.h"
 PmsmErr PmsmControl::Init() {
   pTicks = 0;
   xTicks = 0;
   ModelUpdate();
   ConfigGenUpdate();
   /* mode initialization*/
-  vs2f(state.vBus_Q31);
-  cs2f(state.cBus_Q31);
-  theta2f(state.eTheta_Q31);
+  vs2f(state.vBus_Q15);
+  cs2f(state.cBus_Q15);
+  Fd::Q15ToRad(state.eTheta_Q15);
   state.fault = PmsmFault_Ok;
   ScommInit();
   FocInit();
   /* hardware initialization */
-  POS1.init();
+  POS1.Init();
   FdMc3p_Init(MC3P1);
   FdMc3p_WriteFloat(MC3P1);
   return PmsmErr_Ok;
 };
 void PmsmControl::ConfigGenUpdate() {
-  control.maxCMag_UQ31 = FDMC3P_F2CS(Fd::Clamp(Fd::Abs(conf.maxCMag), 0, FDMC3P_CS_SCALE));
-  control.minVBus_UQ31 = FDMC3P_F2VS(Fd::Clamp(Fd::Abs(conf.minVBus), 0, FDMC3P_VS_SCALE));
-  control.maxVBus_UQ31 = FDMC3P_F2VS(Fd::Clamp(Fd::Abs(conf.maxVBus), 0, FDMC3P_VS_SCALE));
-  xTicksPeriod_ns      = 1'000'000'000 / conf.xtick_hz;
+  control.maxCMag_UQ15  = Fd::FToUQ15(Fd::Abs(conf.maxCMag / FDMC3P_CS_SCALE));
+  control.tripCMag_UQ15 = Fd::FToUQ15(Fd::Abs(conf.tripCMag / FDMC3P_CS_SCALE));
+  control.tripCBus_UQ15 = Fd::FToUQ15(Fd::Abs(conf.tripCBus / FDMC3P_CS_SCALE));
+  control.minVBus_UQ15  = Fd::FToUQ15(Fd::Abs(conf.minVBus / FDMC3P_VS_SCALE));
+  control.maxVBus_UQ15  = Fd::FToUQ15(Fd::Abs(conf.maxVBus / FDMC3P_VS_SCALE));
+  xTicksPeriod_ns       = 1'000'000'000 / conf.xtick_hz;
 }
 void PmsmControl::ModelUpdate() {
   const float kt = model.flux_wb * model.polePairs;

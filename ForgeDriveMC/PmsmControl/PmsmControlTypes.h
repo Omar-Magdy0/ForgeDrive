@@ -6,24 +6,25 @@ extern "C" {
 }
 struct CoreState {
   uint32_t fault;
-  int32_t  vBus_Q31; /** DC bus voltage (V). */
-  int32_t  cBus_Q31;
-  uint32_t cMag_UQ31;
-  int32_t  power_Q31;
-  int32_t  eTheta_Q31; /** Electrical angle (rad) (-Pi to Pi
-                          https://arm-software.github.io/CMSIS-DSP/v1.14.0/group__SinCos.html#gae9e4ddebff9d4eb5d0a093e28e0bc504). */
-  int64_t theta_Q31;
-  int64_t thetaSp_Q31;
-  int32_t omega_Q15; /** Mechanical Angular velocity rad per second*/
-  int32_t omegaSp_Q15;
-  int32_t eTorqueSp_Q31;
+  uint16_t vBus_Q15; /** DC bus voltage (V). */
+  int32_t  cBus_Q15;
+  uint16_t cMag_UQ15;
+  int32_t  power_Q30;
+  int16_t  eTheta_Q15;
+  int64_t  theta_Q31;
+  int64_t  thetaSp_Q31;
+  int32_t  omega_Q15; /** Mechanical Angular velocity rad per second*/
+  int32_t  omegaSp_Q15;
+  int16_t  eTorqueSp_Q15;
 };
 struct CoreControl {
   float       invKt;
-  uint32_t    maxCMag_UQ31;
-  uint32_t    maxCBus_UQ31;
-  uint32_t    maxVBus_UQ31;
-  uint32_t    minVBus_UQ31;
+  uint16_t    maxCMag_UQ15;
+  uint16_t    maxVMag_UQ15;
+  uint16_t    maxVBus_UQ15;
+  uint16_t    minVBus_UQ15;
+  uint16_t    tripCMag_UQ15;
+  uint32_t    tripCBus_UQ15;
   Fd::Pid_Q31 pidPosition;
   Fd::Pid_Q31 pidSpeed;
   uint8_t     posLoopCnt = 0;
@@ -31,33 +32,30 @@ struct CoreControl {
   MechMode    mechMode;                 /** Mechanical control type */
   ElecMode    elecMode;                 /** Current error type. */
 };
-constexpr uint16_t InvSqrt3_UQ15 = int16_t(0.5773502691896258 * INT16_MAX);
 struct FocState {
-  Fd::Pid_Q31 pidCD               = Fd::Pid_Q31(0, 0, 0);
-  Fd::Pid_Q31 pidCQ               = Fd::Pid_Q31(0, 0, 0);
-  int32_t     vD_Q31              = 0;
-  int32_t     vQ_Q31              = 0;
-  int32_t     cD_Q31              = 0;
-  int32_t     cQ_Q31              = 0;
-  int32_t     dSp_Q31             = 0;
-  int32_t     qSp_Q31             = 0;
-  bool        mptaActive          = false;
-  uint16_t    modIdxInvSqrt3_UQ15 = InvSqrt3_UQ15;
+  Fd::Pid_Q15 pidCD                  = Fd::Pid_Q15(0, 0, 0);
+  Fd::Pid_Q15 pidCQ                  = Fd::Pid_Q15(0, 0, 0);
+  int16_t     vD_Q15                 = 0;
+  int16_t     vQ_Q15                 = 0;
+  int16_t     cD_Q15                 = 0;
+  int16_t     cQ_Q15                 = 0;
+  int16_t     dSp_Q15                = 0;
+  int16_t     qSp_Q15                = 0;
+  bool        mptaActive             = false;
+  uint16_t    maxModIdxInvSqrt3_UQ15 = Fd::InvSqrt3_Q15;
 };
 struct ScommState {
-  static constexpr float HFI_ANGLE_SCALE = 2.0f; // HFI angle spans 2 radians per cycle
-  // Config runtime
-  int32_t dcVinj_Q31;
-  int32_t hfiVinj_Q31;
+  int16_t dcVinj_Q15;
+  int16_t hfiVinj_Q15;
   // States
-  int64_t             accumulate0;
-  int64_t             accumulate1;
-  int32_t             hfiOmegaRpt;  // Rad per tick
-  int32_t             hfiTheta_Q31; /** High-frequency injection angle */
-  volatile uint32_t   eSettleStartTick = 0;
-  volatile IdStage    idStage;
-  volatile IdSubStage idSub;
-  volatile uint16_t   sampleCnt; /** Remaining samples for current step. */
+  int64_t    acc[2];       /// 0 for D-axis, 1 for Q-axis
+  int16_t    cStack[3][2]; /// Current Record per stage filtered, 2x current 0 for D-axis, 1 for Q-axis
+  uint32_t   sampleCnt;    /** Remaining samples for current step. */
+  int16_t    hfiOmegaRpt;  // Rad per tick
+  int16_t    hfiTheta_Q15; /** High-frequency injection angle */
+  uint32_t   eSettleStartTick = 0;
+  IdStage    idStage;
+  IdSubStage idSub;
   // Results
   PmsmModel model;
 };

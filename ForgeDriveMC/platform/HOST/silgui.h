@@ -7,9 +7,7 @@
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_opengl3.h>
 #include <implot.h>
-#include <iostream>
 #include <pthread.h>
-#include <vector>
 #define GL_SILENCE_DEPRECATION
 #if defined(IMGUI_IMPL_OPENGL_ES2)
 #include <GLES2/gl2.h>
@@ -30,7 +28,6 @@ inline float           sample_time_us = 0.0f;
 inline float           sil_time_s     = 0.0f;
 enum class VoltagePlotType { Line_To_Ground, Line_To_Line, Line_To_Neutral, Line_To_Neutral_Filtered, PhaseEmf, AlphaBeta, DQ };
 enum class CurrentPlotType { Phase, AlphaBeta, DQ };
-enum class DisplayMode { Trapezoidal, FOC };
 const ImVec4 phase_colors[] = {
     ImVec4(0.95f, 0.20f, 0.20f, 1.0f), // Ia - Red
     ImVec4(0.20f, 0.50f, 1.00f, 1.0f), // Ib - Blue
@@ -38,10 +35,8 @@ const ImVec4 phase_colors[] = {
 };
 inline const char*     voltage_plot_names[] = {"Line to Ground", "Line to Line", "Line to Neutral", "Line to Neutral Filtered", "Phase EMF", "AlphaBeta", "DQ"};
 inline const char*     current_plot_names[] = {"Phase", "AlphaBeta", "DQ"};
-inline const char*     display_mode_names[] = {"Trapezoidal", "FOC"};
 inline VoltagePlotType voltage_plot_type    = VoltagePlotType::Line_To_Neutral;
 inline CurrentPlotType current_plot_type    = CurrentPlotType::Phase;
-inline DisplayMode     display_mode         = DisplayMode::Trapezoidal;
 struct DataSummary {
   double       rms_phase_current;
   double       rms_phase_voltage;
@@ -80,18 +75,9 @@ static void drawControlPanel() {
   ImGui::InputFloat("Trigger", &scope.trigLvl, 0.1, 1, "%.6g");
   ImGui::InputFloat("Hysteresis", &scope.hysteresisLvl, 0.1, 1, "%.6g");
   ImGui::Separator();
-  if (ImGui::BeginCombo("Display", display_mode_names[(int)display_mode])) {
-    for (int i = 0; i < IM_ARRAYSIZE(display_mode_names); i++) {
-      bool is_selected = ((int)display_mode == i);
-      if (ImGui::Selectable(display_mode_names[i], is_selected)) { display_mode = (DisplayMode)i; }
-      if (is_selected) { ImGui::SetItemDefaultFocus(); }
-    }
-    ImGui::EndCombo();
-  }
   ImGui::Text("Voltage Plot");
   if (ImGui::BeginCombo("Type##Voltage", voltage_plot_names[(int)voltage_plot_type])) {
     for (int i = 0; i < IM_ARRAYSIZE(voltage_plot_names); i++) {
-      if (display_mode == DisplayMode::Trapezoidal && (i == (int)VoltagePlotType::AlphaBeta || i == (int)VoltagePlotType::DQ)) continue;
       bool is_selected = ((int)voltage_plot_type == i);
       if (ImGui::Selectable(voltage_plot_names[i], is_selected)) { voltage_plot_type = (VoltagePlotType)i; }
       if (is_selected) { ImGui::SetItemDefaultFocus(); }
@@ -101,7 +87,6 @@ static void drawControlPanel() {
   ImGui::Text("Current Plot");
   if (ImGui::BeginCombo("Type##Current", current_plot_names[(int)current_plot_type])) {
     for (int i = 0; i < IM_ARRAYSIZE(current_plot_names); i++) {
-      if (display_mode == DisplayMode::Trapezoidal && (i == (int)CurrentPlotType::AlphaBeta || i == (int)CurrentPlotType::DQ)) continue;
       bool is_selected = ((int)current_plot_type == i);
       if (ImGui::Selectable(current_plot_names[i], is_selected)) { current_plot_type = (CurrentPlotType)i; }
       if (is_selected) { ImGui::SetItemDefaultFocus(); }

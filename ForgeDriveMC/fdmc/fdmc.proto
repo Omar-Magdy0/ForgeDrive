@@ -87,8 +87,9 @@ message ConfigPwm {
   uint32 deadtime_ns = 2;
   float minDuty = 3;
   float maxDuty = 4;
-  float dtcThresh = 5;
-  bool dtcActive = 6;
+  float maxModIdx = 5;
+  float dtcThresh = 6;
+  bool dtcActive = 7;
 }
 
 message ElecSensorConfig {
@@ -135,10 +136,12 @@ message ConfigGen {
   uint32 maxDeadtime_ns = 3;
   uint32 minDeadtime_ns = 4;
   float maxCMag = 5;
-  float minVBus = 6;
-  float maxVBus = 7;
-  uint32 xtick_hz = 8;
-  uint32 posRate = 9;
+  float minVBus = 7;
+  float maxVBus = 8;
+  float tripCMag = 9;
+  float tripCBus = 10;
+  uint32 xtick_hz = 11;
+  uint32 posRate = 12;
 }
 
 // PID controller

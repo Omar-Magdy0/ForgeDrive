@@ -10,6 +10,8 @@ FdDrv DRV;
 void FdDrv_Init(FdDrv *h)
 {
     SilTick::Init(SilTick::Mode::INTERNAL);
+    h->adc2Vlt = 3.3/4096;
+    h->adcRefVlt = 3.3;
 }
 
 __attribute__((weak)) void FdDrv_DwtInit(){};

@@ -1,9 +1,9 @@
 
 #include "Mc3p.h"
 #include "Adc.h"
-#include <string.h>
 #include "Drv.h"
 #include "System.h"
+#include <math.h>
 #include "stm32{{device.family}}xx_ll_adc.h"
 #include "stm32{{device.family}}xx_ll_tim.h"
 #include "stm32{{device.family}}xx_ll_bus.h"
@@ -15,6 +15,12 @@
 //TODO:Single Shunt current sensing implementation
 /// Instance templated code with jinja2 codegen
 //TODO: add break feature, BKIN as a core feature
+
+
+#define ADC_RES          12
+#define LL_ADC_RES_M(n)  LL_ADC_RES_M_(n)
+#define LL_ADC_RES_M_(n) LL_ADC_RESOLUTION_##n##B
+#define LL_ADC_RES       LL_ADC_RES_M(ADC_RES)
 
 #define CC1E_MASK       (TIM_CCER_CC1E)
 #define CC2E_MASK       (TIM_CCER_CC2E)
@@ -44,6 +50,31 @@ typedef struct {
     int8_t sign;
 } inj_rank_t;
 
+void FdMc3p_ScaleSet(FdMc3pHandle* h, FdMc3pSync syncIdx, float gain, float offset)
+{
+    float scale = 0;
+    if(syncIdx >= FdMc3pSync_VsBus && syncIdx <= FdMc3pSync_VsW)
+        scale = FDMC3P_VS_SCALE;
+    else if(syncIdx >= FdMc3pSync_CsBus && syncIdx <= FdMc3pSync_CsW)
+        scale = FDMC3P_CS_SCALE;
+    else 
+        return;
+
+    h->syncScale[syncIdx][0] = (int16_t)roundf((gain / scale) * DRV.adc2Vlt * 32768.0f * (1UL << ADC_RES));
+    h->syncScale[syncIdx][1] = (int16_t)roundf(offset / DRV.adc2Vlt);
+}
+void FdMc3p_ScaleGet(FdMc3pHandle* h, FdMc3pSync syncIdx, float* gain, float* offset)
+{
+    float scale = 0;
+    if(syncIdx >= FdMc3pSync_VsBus && syncIdx <= FdMc3pSync_VsW)
+        scale = FDMC3P_VS_SCALE;
+    else if(syncIdx >= FdMc3pSync_CsBus && syncIdx <= FdMc3pSync_CsW)
+        scale = FDMC3P_CS_SCALE;
+    else
+        return;
+    *gain   = ((float)h->syncScale[syncIdx][0] * scale) / (DRV.adc2Vlt * 32768.0f * (1UL << ADC_RES));
+    *offset = (float)h->syncScale[syncIdx][1] * DRV.adc2Vlt;
+}
 
 #define COPY_SCALE_SIGNED(dst, src, sign)do { \
     h->rankScale[dst][0] = (sign == -1)? -h->syncScale[src][0] : h->syncScale[src][0]; \
@@ -154,7 +185,7 @@ void {{inst.name}}_DmaIntInit(FdMc3pHandle *h)
     DMA_TypeDef *bg_dma = {{bg_dma.dma}};
     uint32_t bg_stream = {{bg_dma.stream}};
     uint32_t bg_channel = {{bg_dma.channel}};
-     uint32_t bg_prio = {{bg_dma.prio}};
+    uint32_t bg_prio = {{bg_dma.prio}};
     // =================================================================
     // DMA for Regular Scan (Slow Monitoring Channels)
     // =================================================================
@@ -205,7 +236,7 @@ void {{inst.name}}_AdcInit(FdMc3pHandle *h)
         LL_ADC_CommonInit(__LL_ADC_COMMON_INSTANCE(adc), &adcCommonInitStruct);
     }
     LL_ADC_InitTypeDef adcInitStruct = {
-        .Resolution = LL_ADC_RESOLUTION_12B,
+        .Resolution = LL_ADC_RES,
         .DataAlignment = LL_ADC_DATA_ALIGN_RIGHT,
         .SequencersScanMode = LL_ADC_SEQ_SCAN_ENABLE
     };
@@ -315,6 +346,8 @@ void {{inst.name}}_SvmSector(FdMc3pHandle *h, FdMc3pSector sector)
 {
     TIM_TypeDef * const tim = TIM{{inst.pwm.tim}};
     ADC_TypeDef *adc = ADC{{ inst.analog.adc }};
+    (void)tim;
+    (void)adc;
     {% if mc3p.current_sensing.topology == "three_shunt" %}
     {% elif mc3p.current_sensing.topology == "two_shunt" %}
     {% elif mc3p.current_sensing.topology == "two_inline" %}
@@ -482,38 +515,39 @@ void FdMc3p_{{inst.name}}_WritePhaseDuty(FdMc3pHandle *h, int16_t dutyU, int16_t
     tim->CCR{{inst.pwm["vh"][1]}} = compareV;
     tim->CCR{{inst.pwm["wh"][1]}} = compareW;
 }
-void FdMc3p_{{inst.name}}_read_sync(FdMc3pHandle *h, void *data)
+void FdMc3p_{{inst.name}}_ReadSync(FdMc3pHandle *h, void *data)
 {
     ADC_TypeDef *adc = ADC{{ inst.analog.adc }};
+    FdMc3pTrapData *trap = (FdMc3pTrapData *)data;
     uint8_t is_svm = IS_SVM_SECTOR(h->sectorLast);
     uint8_t is_trap = IS_TRAP_SECTOR(h->sectorLast);
-    ((FdMc3pTrapData *)(data))->vBus_Q31 = h->rankScale[0][0] * (LL_ADC_INJ_ReadConversionData12(adc, LL_ADC_INJ_RANK_1) - h->rankScale[0][1]);
+    trap->vBus_Q15 = ((int32_t)h->rankScale[0][0] * ((int32_t)LL_ADC_INJ_ReadConversionData12(adc, LL_ADC_INJ_RANK_1) - h->rankScale[0][1])) >> ADC_RES;
     if (is_svm)
     {
         FdMc3pSvmData *svm = (FdMc3pSvmData *)data;
         //Read Current Sensors in the same order we put the rank
         {% if mc3p.current_sensing.topology in ["three_shunt","two_shunt","two_inline"] %}
         {% for phase, adc in inst.analog.inj.items() if phase.startswith("cs")%} 
-        svm->c{{ phase[2:] | upper }}_Q31 = h->rankScale[{{loop.index}}][0] * (LL_ADC_INJ_ReadConversionData12(adc, LL_ADC_INJ_RANK_{{ loop.index + 1 }}) - h->rankScale[{{ loop.index }}][1]);
+        svm->c{{ phase[2:] | upper }}_Q15 = ((int32_t)h->rankScale[{{loop.index}}][0] * ((int32_t)LL_ADC_INJ_ReadConversionData12(adc, LL_ADC_INJ_RANK_{{ loop.index + 1 }}) - h->rankScale[{{ loop.index }}][1])) >> ADC_RES;
         {% endfor %}
         //Infer the third phase current from the 2x measured current for double measurements
         {% if mc3p.current_sensing.topology in ["two_shunt","two_inline"] %}
-        svm->c{{inst.cs_missing[0]  | upper }}_Q31 = -svm->c{{inst.cs_found[0]  | upper }}_Q31 -svm->c{{inst.cs_found[1]  | upper }}_Q31;
+        svm->c{{inst.cs_missing[0]  | upper }}_Q15 = -svm->c{{inst.cs_found[0]  | upper }}_Q15 -svm->c{{inst.cs_found[1]  | upper }}_Q15;
         {% endif %}
         {% elif mc3p.current_sensing.topology == "single_shunt" %}
         
         {% endif %}
         // Dead-time compensation
-        PrvMc3p_DtcUpdatePolarity(h, svm->cU_Q31, (1 << 0));
-        PrvMc3p_DtcUpdatePolarity(h, svm->cV_Q31, (1 << 1));
-        PrvMc3p_DtcUpdatePolarity(h, svm->cW_Q31, (1 << 2));
+        PrvMc3p_DtcUpdatePolarity(h, svm->cU_Q15, (1 << 0));
+        PrvMc3p_DtcUpdatePolarity(h, svm->cV_Q15, (1 << 1));
+        PrvMc3p_DtcUpdatePolarity(h, svm->cW_Q15, (1 << 2));
     }
     else if (is_trap)
     {
         FdMc3pTrapData *trap = (FdMc3pTrapData *)data;
-        trap->vBemf_Q31 = h->rankScale[1][0] * (LL_ADC_INJ_ReadConversionData12(adc, LL_ADC_INJ_RANK_2) - h->rankScale[1][1]);
-        trap->cBus_Q31 =  h->rankScale[2][0] * (LL_ADC_INJ_ReadConversionData12(adc, LL_ADC_INJ_RANK_3) - h->rankScale[2][1]);
-        PrvMc3p_DtcUpdatePolarity(h, trap->cBus_Q31, (1 << 3));
+        trap->vBemf_Q15 = ((int32_t)h->rankScale[1][0] * ((int32_t)LL_ADC_INJ_ReadConversionData12(adc, LL_ADC_INJ_RANK_2) - h->rankScale[1][1])) >> ADC_RES;
+        trap->cBus_Q15 =  ((int32_t)h->rankScale[2][0] * ((int32_t)LL_ADC_INJ_ReadConversionData12(adc, LL_ADC_INJ_RANK_3) - h->rankScale[2][1])) >> ADC_RES;
+        PrvMc3p_DtcUpdatePolarity(h, trap->cBus_Q15, (1 << 3));
     }
 }
 void FdMc3p_{{inst.name}}_BgStartConv(FdMc3pHandle *h)

@@ -19,13 +19,14 @@ struct PmsmControl {
   uint32_t          pwm_hz{};         /** PWM carrier frequency (Hz). */
   uint32_t          pTickPeriod_ns{}; /** PWM tick period (us). */
   void (*onFault)(void* ctx, PmsmFault f);
-  static constexpr inline float vs2f(int32_t voltage_q31) { return FDMC3P_VS2F(voltage_q31); }
-  static constexpr inline float cs2f(int32_t current_q31) { return FDMC3P_CS2F(current_q31); }
-  static constexpr inline float theta2f(int32_t eAngle_q31) { return (float)eAngle_q31 * (Fd::Pi / INT32_MAX); }
-  static constexpr inline float Torque2ETorque(float t, float inv_kt) { return (t * inv_kt); }
-  static constexpr inline float eTorque2Torque(float it, float kt) { return (it * kt); }
-  inline uint32_t               xTicks2us(uint32_t ticks) const { return ((uint64_t)ticks * xTicksPeriod_ns) / 1000; };
-  inline uint32_t               xTicks2ms(uint32_t ticks) const { return xTicks2us(ticks) / 1000; };
+  static constexpr inline float   vs2f(int16_t voltage) { return FDMC3P_VS2F(voltage); }
+  static constexpr inline float   cs2f(int16_t current) { return FDMC3P_CS2F(current); }
+  static constexpr inline int16_t f2vs(int16_t voltage) { return FDMC3P_F2VS(voltage); }
+  static constexpr inline int16_t f2cs(int16_t current) { return FDMC3P_F2CS(current); }
+  static constexpr inline float   Torque2ETorque(float t, float inv_kt) { return (t * inv_kt); }
+  static constexpr inline float   eTorque2Torque(float it, float kt) { return (it * kt); }
+  inline uint32_t                 xTicks2us(uint32_t ticks) const { return ((uint64_t)ticks * xTicksPeriod_ns) / 1000; };
+  inline uint32_t                 xTicks2ms(uint32_t ticks) const { return xTicks2us(ticks) / 1000; };
   union {
     FdMc3pSvmData  svm;
     FdMc3pTrapData trap;
