@@ -45,21 +45,21 @@ PmsmErr     PmsmControl::SetConfigPwm(ConfigPwm cfg) {
   if (cfg.deadtime_ns > conf.maxDeadtime_ns || cfg.deadtime_ns < conf.minDeadtime_ns) { return PmsmErr_ConfigBad; }
   if (cfg.minDuty < 0 || cfg.minDuty > 1) { return PmsmErr_ConfigBad; }
   if (cfg.minDuty > cfg.maxDuty) { return PmsmErr_ConfigBad; }
-  uint32_t mask                   = FdDrv_AtomicStart(); // Atomic operation we do this quick
-  focState.maxModIdxInvSqrt3_UQ15 = Fd::FToUQ15(cfg.maxModIdx * Fd::InvSqrt3);
+  uint32_t mask = FdDrv_AtomicStart(); // Atomic operation we do this quick
   PwmConfigUpdate(cfg);
   FdDrv_AtomicEnd(mask);
   return PmsmErr_Ok;
 }
 ConfigPwm PmsmControl::GetConfigPwm() const {
   ConfigPwm cfg;
-  cfg.deadtime_ns = MC3P1.config.deadtime_ns;
-  cfg.maxDuty     = (float)MC3P1.config.maxDuty;
-  cfg.minDuty     = (float)MC3P1.config.minDuty;
-  cfg.pwm_hz      = MC3P1.config.pwm_hz;
-  cfg.dtcActive   = MC3P1.config.dtcActive;
-  cfg.dtcThresh   = MC3P1.config.dtcThresh;
-  cfg.maxModIdx   = Fd::UQ15ToF(focState.maxModIdxInvSqrt3_UQ15) * Fd::Sqrt3;
+  cfg.deadtime_ns            = MC3P1.config.deadtime_ns;
+  cfg.maxDuty                = (float)MC3P1.config.maxDuty;
+  cfg.minDuty                = (float)MC3P1.config.minDuty;
+  cfg.pwm_hz                 = MC3P1.config.pwm_hz;
+  cfg.dtcActive              = MC3P1.config.dtcActive;
+  cfg.dtcThresh              = MC3P1.config.dtcThresh;
+  const int32_t dutySpan_Q15 = (int32_t)MC3P1.maxDuty - MC3P1.minDuty - (MC3P1.config.dtcActive ? 2 * MC3P1.dtcComp_Q15 : 0);
+  cfg.maxModIdx              = (dutySpan_Q15 > 0) ? ((float)focState.maxMod_Q15 / dutySpan_Q15) * Fd::Sqrt3 : 0.0f;
   return cfg;
 }
 PmsmErr PmsmControl::SetConfigAnalog(ConfigAnalog cfg) {

@@ -1,3 +1,4 @@
+#include "Mc3p.h"
 #include "PmsmControl.h"
 #include "PosDriver/PosDriver.h"
 #include "control.h"
@@ -49,7 +50,6 @@ void PmsmControl::FocXmcLoop() {
     focState.dSp_Q15 = ((int32_t)focState.dSp_Q15 * (int32_t)control.maxCMag_UQ15) / cMagSp_UQ15;
     focState.qSp_Q15 = ((int32_t)focState.qSp_Q15 * (int32_t)control.maxCMag_UQ15) / cMagSp_UQ15;
   }
-  control.maxVMag_UQ15 = (uint64_t(state.vBus_Q15) * (int32_t)((int32_t)(MC3P1.maxDuty - MC3P1.minDuty) * (int32_t)focState.maxModIdxInvSqrt3_UQ15)) >> 30;
   POS1.XTickExit();
 }
 void PmsmControl::FocPwmLoop() {
@@ -89,9 +89,10 @@ void PmsmControl::FocPwmLoop() {
     focState.vQ_Q15 = focState.qSp_Q15;
   }
   // Circular overmodulation clamping
-  uint16_t magV_UQ15 = Fd::MaxaMinb_UQ15(focState.vD_Q15, focState.vQ_Q15);
-  if (magV_UQ15 > control.maxVMag_UQ15) {
-    uint16_t scale_UQ15 = ((uint32_t)control.maxVMag_UQ15 << 15) / magV_UQ15;
+  uint16_t magV_UQ15    = Fd::MaxaMinb_UQ15(focState.vD_Q15, focState.vQ_Q15);
+  uint16_t maxVMag_UQ15 = (int32_t(state.vBus_Q15) * focState.maxMod_Q15) >> 15;
+  if (magV_UQ15 > maxVMag_UQ15) {
+    uint16_t scale_UQ15 = ((uint32_t)maxVMag_UQ15 << 15) / magV_UQ15;
     focState.vD_Q15     = ((int32_t)focState.vD_Q15 * (int32_t)scale_UQ15) >> 15;
     focState.vQ_Q15     = ((int32_t)focState.vQ_Q15 * (int32_t)scale_UQ15) >> 15;
   }

@@ -20,7 +20,6 @@ struct CoreState {
 struct CoreControl {
   float       invKt;
   uint16_t    maxCMag_UQ15;
-  uint16_t    maxVMag_UQ15;
   uint16_t    maxVBus_UQ15;
   uint16_t    minVBus_UQ15;
   uint16_t    tripCMag_UQ15;
@@ -33,16 +32,16 @@ struct CoreControl {
   ElecMode    elecMode;                 /** Current error type. */
 };
 struct FocState {
-  Fd::Pid_Q15 pidCD                  = Fd::Pid_Q15(0, 0, 0);
-  Fd::Pid_Q15 pidCQ                  = Fd::Pid_Q15(0, 0, 0);
-  int16_t     vD_Q15                 = 0;
-  int16_t     vQ_Q15                 = 0;
-  int16_t     cD_Q15                 = 0;
-  int16_t     cQ_Q15                 = 0;
-  int16_t     dSp_Q15                = 0;
-  int16_t     qSp_Q15                = 0;
-  bool        mptaActive             = false;
-  uint16_t    maxModIdxInvSqrt3_UQ15 = Fd::InvSqrt3_Q15;
+  Fd::Pid_Q15 pidCD      = Fd::Pid_Q15(0, 0, 0);
+  Fd::Pid_Q15 pidCQ      = Fd::Pid_Q15(0, 0, 0);
+  int16_t     vD_Q15     = 0;
+  int16_t     vQ_Q15     = 0;
+  int16_t     cD_Q15     = 0;
+  int16_t     cQ_Q15     = 0;
+  int16_t     dSp_Q15    = 0;
+  int16_t     qSp_Q15    = 0;
+  bool        mptaActive = false;
+  int16_t     maxMod_Q15 = 0;
 };
 struct ScommState {
   int16_t dcVinj_Q15;

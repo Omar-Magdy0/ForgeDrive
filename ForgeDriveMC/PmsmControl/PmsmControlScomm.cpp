@@ -114,7 +114,7 @@ void PmsmControl::ScommXmcLoop() {
         arm_sqrt_q15(Imag2, &Imag);
         float Zd                = vs2f(scommState.hfiVinj_Q15) / (cs2f(2 * Imag));
         float Xd                = sqrt(Zd * Zd - scommState.model.res_ohm * scommState.model.res_ohm);
-        scommState.model.indD_h = (Xd) / (Fd::Q15ToRad(scommState.hfiOmegaRpt) * pwm_hz);
+        scommState.model.indD_h = (Xd) / (Fd::Q15ToRad(scommState.hfiOmegaRpt) * MC3P1.config.pwm_hz);
         scommState.idSub        = IdSubStage_SettleStart;
         scommState.idStage      = IdStage_Rest0;
       }
@@ -169,7 +169,7 @@ void PmsmControl::ScommXmcLoop() {
         arm_sqrt_q15(Imag2, &Imag);
         float Zq                = vs2f(scommState.hfiVinj_Q15) / (cs2f(2 * Imag));
         float Xq                = sqrt(Zq * Zq - scommState.model.res_ohm * scommState.model.res_ohm);
-        scommState.model.indQ_h = (Xq) / (Fd::Q15ToRad(scommState.hfiOmegaRpt) * pwm_hz);
+        scommState.model.indQ_h = (Xq) / (Fd::Q15ToRad(scommState.hfiOmegaRpt) * MC3P1.config.pwm_hz);
         scommState.idSub        = IdSubStage_SettleStart;
         scommState.idStage      = IdStage_Res;
       }

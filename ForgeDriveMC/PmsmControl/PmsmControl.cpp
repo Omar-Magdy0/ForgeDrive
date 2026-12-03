@@ -1,4 +1,5 @@
 #include "PmsmControl.h"
+#include "Mc3p.h"
 #include "PosDriver/PosDriver.h"
 #include "qmath.h"
 #include "trig.h"
@@ -41,15 +42,16 @@ void PmsmControl::XmcLoop() {
   xTicks = xTicks + 1;
 }
 void PmsmControl::PwmConfigUpdate(ConfigPwm cfg) {
-  pwm_hz                   = cfg.pwm_hz;
-  pTickPeriod_ns           = static_cast<uint32_t>(1'000'000'000 / static_cast<float>(pwm_hz));
-  MC3P1.config.pwm_hz      = pwm_hz;
+  auto& mc3p_inst          = MC3P1;
+  pTickPeriod_ns           = static_cast<uint32_t>(1'000'000'000 / static_cast<float>(cfg.pwm_hz));
+  MC3P1.config.pwm_hz      = cfg.pwm_hz;
   MC3P1.config.deadtime_ns = cfg.deadtime_ns;
   MC3P1.config.minDuty     = cfg.minDuty;
   MC3P1.config.maxDuty     = cfg.maxDuty;
   MC3P1.config.dtcThresh   = cfg.dtcThresh;
   MC3P1.config.dtcActive   = cfg.dtcActive;
   FdMc3p_ReconfigurePwm(MC3P1);
+  focState.maxMod_Q15 = roundf(cfg.maxModIdx * Fd::InvSqrt3) * ((int32_t)MC3P1.maxDuty - MC3P1.minDuty - (MC3P1.config.dtcActive ? 2 * MC3P1.dtcComp_Q15 : 0));
 }
 void PmsmControl::PwmLoop() {
   uint32_t start = FdDrv_DwtTick();

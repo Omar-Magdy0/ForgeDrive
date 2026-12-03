@@ -16,7 +16,6 @@ struct PmsmControl {
   volatile uint32_t xTicks{};
   uint32_t          xTicksPeriod_ns{};
   volatile uint32_t pTicks{};         /** PWM period in ticks (timer ticks). */
-  uint32_t          pwm_hz{};         /** PWM carrier frequency (Hz). */
   uint32_t          pTickPeriod_ns{}; /** PWM tick period (us). */
   void (*onFault)(void* ctx, PmsmFault f);
   static constexpr inline float   vs2f(int16_t voltage) { return FDMC3P_VS2F(voltage); }
