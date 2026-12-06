@@ -7,29 +7,29 @@
 #include "stm32{{device.family}}xx_ll_rcc.h"
 #include "System.h"
 
-#if defined(DWT) && defined(DWT_CTRL_CYCCNTENA_Msk) && \
-    defined(CoreDebug_DEMCR_TRCENA_Msk)
-#define FD_DWT_CYCCNT_SUPPORTED 1
-#else
-#define FD_DWT_CYCCNT_SUPPORTED 0 
-#endif
+
 
 FdDrv DRV;
 
-void FdDrv_DwtInit(void)
+void FdDrv_CCntInit(void)
 {
-    #if FD_DWT_CYCCNT_SUPPORTED
+    #if FDDRV_CCNT_AVAILABLE
     CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
     DWT->CYCCNT = 0;
     DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
     #endif
 }
 
-uint32_t FdDrv_DwtTick(void)
+uint32_t FdDrv_CCnt(void)
 {
-    #if FD_DWT_CYCCNT_SUPPORTED
+    #if FDDRV_CCNT_AVAILABLE
     return DWT->CYCCNT;
     #endif
+}
+
+uint32_t FdDrv_CCntFreq(void)
+{
+    return FD_CPU_CLK;
 }
 
 uint32_t FdDrv_AtomicStart(void)

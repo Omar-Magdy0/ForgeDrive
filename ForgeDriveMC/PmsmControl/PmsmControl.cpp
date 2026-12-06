@@ -1,18 +1,31 @@
 #include "PmsmControl.h"
+#include "Atomic.h"
 #include "Mc3p.h"
 #include "PosDriver/PosDriver.h"
+#include "fdmc.pb.h"
 #include "qmath.h"
-#include "trig.h"
+PmsmControl::PmsmControl(void (*_onFault)(void*, PmsmFault), const ConfigGen& _conf) : onFault(_onFault) {
+  Fd::AtomicGuard guard;
+  control.maxCMag_UQ15  = Fd::FToUQ15(Fd::Abs(_conf.maxCMag / FDMC3P_CS_SCALE));
+  control.tripCMag_UQ15 = Fd::FToUQ15(Fd::Abs(_conf.tripCMag / FDMC3P_CS_SCALE));
+  control.tripCBus_UQ15 = Fd::FToUQ15(Fd::Abs(_conf.tripCBus / FDMC3P_CS_SCALE));
+  control.minVBus_UQ15  = Fd::FToUQ15(Fd::Abs(_conf.minVBus / FDMC3P_VS_SCALE));
+  control.maxVBus_UQ15  = Fd::FToUQ15(Fd::Abs(_conf.maxVBus / FDMC3P_VS_SCALE));
+  if (control.minVBus_UQ15 == 0) control.minVBus_UQ15 = Fd::FToUQ15(0.05f);
+  if (control.maxVBus_UQ15 == 0) control.maxVBus_UQ15 = Fd::FToUQ15(0.25f);
+  xTicksPeriod_ns = 1'000'000'000 / _conf.xtick_hz;
+  posRate         = _conf.posRate;
+  maxDt           = _conf.maxDeadtime_ns;
+  minDt           = _conf.minDeadtime_ns;
+  maxPwm_hz       = _conf.maxPwm_hz;
+  minPwm_hz       = _conf.minPwm_hz;
+};
 PmsmErr PmsmControl::Init() {
-  pTicks = 0;
-  xTicks = 0;
+  pTicks.store(0);
+  xTicks.store(0);
+  state.fault    = PmsmFault_Ok;
+  control.mcMode = McMode_Idle;
   ModelUpdate();
-  ConfigGenUpdate();
-  /* mode initialization*/
-  vs2f(state.vBus_Q15);
-  cs2f(state.cBus_Q15);
-  Fd::Q15ToRad(state.eTheta_Q15);
-  state.fault = PmsmFault_Ok;
   ScommInit();
   FocInit();
   /* hardware initialization */
@@ -21,19 +34,10 @@ PmsmErr PmsmControl::Init() {
   FdMc3p_WriteFloat(MC3P1);
   return PmsmErr_Ok;
 };
-void PmsmControl::ConfigGenUpdate() {
-  control.maxCMag_UQ15  = Fd::FToUQ15(Fd::Abs(conf.maxCMag / FDMC3P_CS_SCALE));
-  control.tripCMag_UQ15 = Fd::FToUQ15(Fd::Abs(conf.tripCMag / FDMC3P_CS_SCALE));
-  control.tripCBus_UQ15 = Fd::FToUQ15(Fd::Abs(conf.tripCBus / FDMC3P_CS_SCALE));
-  control.minVBus_UQ15  = Fd::FToUQ15(Fd::Abs(conf.minVBus / FDMC3P_VS_SCALE));
-  control.maxVBus_UQ15  = Fd::FToUQ15(Fd::Abs(conf.maxVBus / FDMC3P_VS_SCALE));
-  if (control.minVBus_UQ15 == 0) control.minVBus_UQ15 = Fd::FToUQ15(0.05f);
-  if (control.maxVBus_UQ15 == 0) control.maxVBus_UQ15 = Fd::FToUQ15(0.25f);
-  xTicksPeriod_ns = 1'000'000'000 / conf.xtick_hz;
-}
 void PmsmControl::ModelUpdate() {
-  const float kt = model.flux_wb * model.polePairs;
-  control.invKt  = (kt != 0.0f) ? (1.0f / kt) : 0.0f;
+  const float     kt = model.flux_wb * model.polePairs;
+  Fd::AtomicGuard guard;
+  control.invKt = (kt != 0.0f) ? (1.0f / kt) : 0.0f;
 }
 void PmsmControl::XmcLoop() {
   switch (control.mcMode) {
@@ -41,9 +45,10 @@ void PmsmControl::XmcLoop() {
   case McMode_Scomm: return ScommXmcLoop();
   default: break;
   }
-  xTicks = xTicks + 1;
+  xTicks.store(xTicks.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
 }
 void PmsmControl::PwmConfigUpdate(ConfigPwm cfg) {
+  Fd::AtomicGuard guard;
   pTickPeriod_ns          = static_cast<uint32_t>(1'000'000'000 / static_cast<float>(cfg.pwm_hz));
   mc3p.config.pwm_hz      = cfg.pwm_hz;
   mc3p.config.deadtime_ns = cfg.deadtime_ns;
@@ -56,7 +61,6 @@ void PmsmControl::PwmConfigUpdate(ConfigPwm cfg) {
   focState.maxMod_Q15        = (dutySpan_Q15 > 0) ? roundf(cfg.maxModIdx * Fd::InvSqrt3 * dutySpan_Q15) : 0;
 }
 void PmsmControl::PwmLoop() {
-  uint32_t start = FdDrv_DwtTick();
   FdMc3p_ReadSync(MC3P1, &eSyncMeas);
   switch (control.mcMode) {
   case McMode_Idle: FdMc3p_WriteFloat(MC3P1); break;
@@ -64,8 +68,7 @@ void PmsmControl::PwmLoop() {
   case McMode_Scomm: ScommPwmLoop(); break;
   default: break;
   }
-  pTicks                    = pTicks + 1;
-  volatile uint32_t elapsed = FdDrv_DwtTick() - start;
+  pTicks.store(pTicks.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
 }
 void PmsmControl::SetControlMode(McMode mcMode) {
   if (control.mcMode != mcMode) {

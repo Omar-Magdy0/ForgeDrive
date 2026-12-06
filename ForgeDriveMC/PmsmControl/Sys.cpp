@@ -16,7 +16,11 @@ extern "C" void vApplicationStackOverflowHook(TaskHandle_t task, char* name) {
   taskDISABLE_INTERRUPTS();
   for (;;) {}
 }
-void FdMc3p_MC3P1_SyncPostScanCallback(void) { Sys::pmsm1.PwmLoop(); }
+void FdMc3p_MC3P1_SyncPostScanCallback(void) {
+  uint32_t start = FdDrv_CCnt();
+  Sys::pmsm1.PwmLoop();
+  uint32_t elapsed = FdDrv_CCnt() - start;
+}
 void FdMc3p_MC3P1_BgPostScanCallback(void) {}
 void FdTimer_TIMERxMC_PeriodCallback(void) { Sys::pmsm1.XmcLoop(); }
 // dispatch incoming rpc command and respond
@@ -102,6 +106,7 @@ ConfigGen Sys::configGen = {.maxPwm_hz      = 40000,
                             .posRate        = 10};
 void      Sys::init() {
   FdDrv_Init(&DRV); // Driver initialization
+  FdDrv_CCntInit();
   platform_init();
   FdUsbxch_Init(USB1);
   FdTimer_Init(TIMERxMC, configGen.xtick_hz);
@@ -138,13 +143,12 @@ void      Sys::init() {
     /*5*/ err[i++] = pmsm1.SetPid(pidCQ);
     /*6*/ err[i++] = pmsm1.SetPid(pidPos);
     /*7*/ err[i++] = pmsm1.SetPid(pidSpeed);
-    ctrl.mcMode    = McMode_Foc;
-    /*8*/ err[i++] = pmsm1.SetControlMode(ctrl);
     for (int i = 0; i < 8; i++)
       if (err[i] != PmsmErr_Ok) config_ok = false;
   }
   while (!config_ok);
   pmsm1.Init();
+  pmsm1.SetControlMode({McMode_Foc, MechMode_Torque});
   pmsm1.SetSetpoint({5});
 // FreeRtos initialization
 #ifndef FDDRV_PLATFORM_HOST

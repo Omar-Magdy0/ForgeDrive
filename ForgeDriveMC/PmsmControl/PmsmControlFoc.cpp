@@ -1,3 +1,4 @@
+#include "Atomic.h"
 #include "Mc3p.h"
 #include "PmsmControl.h"
 #include "PosDriver/PosDriver.h"
@@ -16,11 +17,11 @@ void              PmsmControl::FocOnEnter(McMode prev_mct) {
   control.pidSpeed.Reset();
   control.posLoopCnt = 0;
   control.elecMode   = ElecMode_Current;
-  ModelUpdate();
 }
 void PmsmControl::FocOnExit() {}
 void PmsmControl::FocXmcLoop() {
-  POS1.XTickEnter(pTicks);
+  const uint32_t pTick = pTicks.load(std::memory_order_relaxed);
+  POS1.XTickEnter(pTick);
   POS1.GetThetaOmega(state.theta_Q31, state.omega_Q15, model.polePairs);
   if (control.posLoopCnt == 0) {
     if (control.mechMode == MechMode_Position) {
@@ -29,7 +30,7 @@ void PmsmControl::FocXmcLoop() {
     } else {
       control.pidPosition.Step(0);
     }
-    control.posLoopCnt = conf.posRate;
+    control.posLoopCnt = posRate;
   }
   control.posLoopCnt--;
   if (control.mechMode == MechMode_Position || control.mechMode == MechMode_Speed) {
@@ -38,17 +39,21 @@ void PmsmControl::FocXmcLoop() {
   } else {
     control.pidSpeed.Step(0);
   }
-  // TODO: Ultra optimized fixed point MPTA , precompute cooffetients, max-alpha-min-beta square root, turning it into semi linear
-  // Normal Mode, Iq = T/Kt = Iq = G*T
-  if (!focState.mptaActive) {
-    focState.qSp_Q15 = (state.eTorqueSp_Q15);
-    focState.dSp_Q15 = 0;
-  } else {
+  int16_t qSp = 0, dSp = 0;
+  if (!focState.mptaActive) { // Normal Mode, Iq = T/Kt = Iq = G*T
+    qSp = (state.eTorqueSp_Q15);
+    dSp = 0;
+  } else { // TODO: Ultra optimized fixed point MPTA , precompute cooffetients,
   }
-  uint16_t cMagSp_UQ15 = Fd::MaxaMinb_UQ15(focState.qSp_Q15, focState.dSp_Q15);
+  uint16_t cMagSp_UQ15 = Fd::MaxaMinb_UQ15(qSp, dSp);
   if (cMagSp_UQ15 > control.maxCMag_UQ15) {
-    focState.dSp_Q15 = ((int32_t)focState.dSp_Q15 * (int32_t)control.maxCMag_UQ15) / cMagSp_UQ15;
-    focState.qSp_Q15 = ((int32_t)focState.qSp_Q15 * (int32_t)control.maxCMag_UQ15) / cMagSp_UQ15;
+    dSp = ((int32_t)dSp * (int32_t)control.maxCMag_UQ15) / cMagSp_UQ15;
+    qSp = ((int32_t)qSp * (int32_t)control.maxCMag_UQ15) / cMagSp_UQ15;
+  }
+  {
+    Fd::AtomicGuard guard;
+    focState.dSp_Q15 = dSp;
+    focState.qSp_Q15 = qSp;
   }
   POS1.XTickExit();
 }

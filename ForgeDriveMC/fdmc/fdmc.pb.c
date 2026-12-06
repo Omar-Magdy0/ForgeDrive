@@ -27,6 +27,15 @@ PB_BIND(PmsmModel, PmsmModel, AUTO)
 PB_BIND(ConfigGen, ConfigGen, AUTO)
 
 
+PB_BIND(MechTele, MechTele, AUTO)
+
+
+PB_BIND(ElecTele, ElecTele, AUTO)
+
+
+PB_BIND(FocTele, FocTele, AUTO)
+
+
 PB_BIND(Pid, Pid, AUTO)
 
 

@@ -161,6 +161,29 @@ typedef struct _ConfigGen {
     uint32_t posRate;
 } ConfigGen;
 
+typedef struct _MechTele {
+    float theta; /* Mechanical position (rad) */
+    float omega; /* Mechanical angular velocity (rad/s) */
+    float torque; /* Estimated electromagnetic torque (Nm) */
+} MechTele;
+
+typedef struct _ElecTele {
+    float vBus; /* DC bus voltage (V) */
+    float cBus; /* DC bus current (A) */
+    float cMag; /* Current vector magnitude (A) */
+    float power; /* Electrical power (W)} */
+    float eTheta; /* Electrical angle (rad) */
+} ElecTele;
+
+typedef struct _FocTele {
+    float dSp;
+    float qSp;
+    float cD; /* D-axis current (A) */
+    float cQ; /* Q-axis current (A) */
+    float vD; /* D-axis voltage (V) */
+    float vQ; /* Q-axis voltage (V)} */
+} FocTele;
+
 /* PID controller */
 typedef struct _Pid {
     float kp;
@@ -290,6 +313,9 @@ extern "C" {
 
 
 
+
+
+
 #define Pid_type_ENUMTYPE PidType
 
 #define Setpoint_mechMode_ENUMTYPE MechMode
@@ -312,6 +338,9 @@ extern "C" {
 #define ConfigScomm_init_default                 {0, 0, 0, 0, 0}
 #define PmsmModel_init_default                   {0, 0, 0, 0, 0, 0, 0}
 #define ConfigGen_init_default                   {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
+#define MechTele_init_default                    {0, 0, 0}
+#define ElecTele_init_default                    {0, 0, 0, 0, 0}
+#define FocTele_init_default                     {0, 0, 0, 0, 0, 0}
 #define Pid_init_default                         {0, 0, 0, _PidType_MIN}
 #define Setpoint_init_default                    {0, _MechMode_MIN}
 #define ControlMode_init_default                 {_McMode_MIN, _MechMode_MIN}
@@ -326,6 +355,9 @@ extern "C" {
 #define ConfigScomm_init_zero                    {0, 0, 0, 0, 0}
 #define PmsmModel_init_zero                      {0, 0, 0, 0, 0, 0, 0}
 #define ConfigGen_init_zero                      {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
+#define MechTele_init_zero                       {0, 0, 0}
+#define ElecTele_init_zero                       {0, 0, 0, 0, 0}
+#define FocTele_init_zero                        {0, 0, 0, 0, 0, 0}
 #define Pid_init_zero                            {0, 0, 0, _PidType_MIN}
 #define Setpoint_init_zero                       {0, _MechMode_MIN}
 #define ControlMode_init_zero                    {_McMode_MIN, _MechMode_MIN}
@@ -378,6 +410,20 @@ extern "C" {
 #define ConfigGen_tripCBus_tag                   10
 #define ConfigGen_xtick_hz_tag                   11
 #define ConfigGen_posRate_tag                    12
+#define MechTele_theta_tag                       1
+#define MechTele_omega_tag                       2
+#define MechTele_torque_tag                      3
+#define ElecTele_vBus_tag                        1
+#define ElecTele_cBus_tag                        2
+#define ElecTele_cMag_tag                        3
+#define ElecTele_power_tag                       4
+#define ElecTele_eTheta_tag                      5
+#define FocTele_dSp_tag                          1
+#define FocTele_qSp_tag                          2
+#define FocTele_cD_tag                           3
+#define FocTele_cQ_tag                           4
+#define FocTele_vD_tag                           5
+#define FocTele_vQ_tag                           6
 #define Pid_kp_tag                               1
 #define Pid_ki_tag                               2
 #define Pid_kd_tag                               3
@@ -469,6 +515,32 @@ X(a, STATIC,   SINGULAR, UINT32,   posRate,          12)
 #define ConfigGen_CALLBACK NULL
 #define ConfigGen_DEFAULT NULL
 
+#define MechTele_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, FLOAT,    theta,             1) \
+X(a, STATIC,   SINGULAR, FLOAT,    omega,             2) \
+X(a, STATIC,   SINGULAR, FLOAT,    torque,            3)
+#define MechTele_CALLBACK NULL
+#define MechTele_DEFAULT NULL
+
+#define ElecTele_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, FLOAT,    vBus,              1) \
+X(a, STATIC,   SINGULAR, FLOAT,    cBus,              2) \
+X(a, STATIC,   SINGULAR, FLOAT,    cMag,              3) \
+X(a, STATIC,   SINGULAR, FLOAT,    power,             4) \
+X(a, STATIC,   SINGULAR, FLOAT,    eTheta,            5)
+#define ElecTele_CALLBACK NULL
+#define ElecTele_DEFAULT NULL
+
+#define FocTele_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, FLOAT,    dSp,               1) \
+X(a, STATIC,   SINGULAR, FLOAT,    qSp,               2) \
+X(a, STATIC,   SINGULAR, FLOAT,    cD,                3) \
+X(a, STATIC,   SINGULAR, FLOAT,    cQ,                4) \
+X(a, STATIC,   SINGULAR, FLOAT,    vD,                5) \
+X(a, STATIC,   SINGULAR, FLOAT,    vQ,                6)
+#define FocTele_CALLBACK NULL
+#define FocTele_DEFAULT NULL
+
 #define Pid_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, FLOAT,    kp,                1) \
 X(a, STATIC,   SINGULAR, FLOAT,    ki,                2) \
@@ -516,6 +588,9 @@ extern const pb_msgdesc_t ConfigAnalog_msg;
 extern const pb_msgdesc_t ConfigScomm_msg;
 extern const pb_msgdesc_t PmsmModel_msg;
 extern const pb_msgdesc_t ConfigGen_msg;
+extern const pb_msgdesc_t MechTele_msg;
+extern const pb_msgdesc_t ElecTele_msg;
+extern const pb_msgdesc_t FocTele_msg;
 extern const pb_msgdesc_t Pid_msg;
 extern const pb_msgdesc_t Setpoint_msg;
 extern const pb_msgdesc_t ControlMode_msg;
@@ -532,6 +607,9 @@ extern const pb_msgdesc_t Empty_msg;
 #define ConfigScomm_fields &ConfigScomm_msg
 #define PmsmModel_fields &PmsmModel_msg
 #define ConfigGen_fields &ConfigGen_msg
+#define MechTele_fields &MechTele_msg
+#define ElecTele_fields &ElecTele_msg
+#define FocTele_fields &FocTele_msg
 #define Pid_fields &Pid_msg
 #define Setpoint_fields &Setpoint_msg
 #define ControlMode_fields &ControlMode_msg
@@ -547,9 +625,12 @@ extern const pb_msgdesc_t Empty_msg;
 #define ConfigScomm_size                         28
 #define ControlMode_size                         4
 #define ElecSensorConfig_size                    10
+#define ElecTele_size                            25
 #define Empty_size                               0
 #define FDMC_V1_FDMC_PB_H_MAX_SIZE               ConfigAnalog_size
+#define FocTele_size                             30
 #define GetPidArg_size                           2
+#define MechTele_size                            15
 #define Pid_size                                 17
 #define PmsmErrRet_size                          2
 #define PmsmFaultRet_size                        6
@@ -575,6 +656,9 @@ extern const pb_msgdesc_t Empty_msg;
 #define fdmc_v1_ConfigScomm ConfigScomm
 #define fdmc_v1_PmsmModel PmsmModel
 #define fdmc_v1_ConfigGen ConfigGen
+#define fdmc_v1_MechTele MechTele
+#define fdmc_v1_ElecTele ElecTele
+#define fdmc_v1_FocTele FocTele
 #define fdmc_v1_Pid Pid
 #define fdmc_v1_Setpoint Setpoint
 #define fdmc_v1_ControlMode ControlMode
@@ -619,6 +703,9 @@ extern const pb_msgdesc_t Empty_msg;
 #define fdmc_v1_ConfigScomm_init_default ConfigScomm_init_default
 #define fdmc_v1_PmsmModel_init_default PmsmModel_init_default
 #define fdmc_v1_ConfigGen_init_default ConfigGen_init_default
+#define fdmc_v1_MechTele_init_default MechTele_init_default
+#define fdmc_v1_ElecTele_init_default ElecTele_init_default
+#define fdmc_v1_FocTele_init_default FocTele_init_default
 #define fdmc_v1_Pid_init_default Pid_init_default
 #define fdmc_v1_Setpoint_init_default Setpoint_init_default
 #define fdmc_v1_ControlMode_init_default ControlMode_init_default
@@ -633,6 +720,9 @@ extern const pb_msgdesc_t Empty_msg;
 #define fdmc_v1_ConfigScomm_init_zero ConfigScomm_init_zero
 #define fdmc_v1_PmsmModel_init_zero PmsmModel_init_zero
 #define fdmc_v1_ConfigGen_init_zero ConfigGen_init_zero
+#define fdmc_v1_MechTele_init_zero MechTele_init_zero
+#define fdmc_v1_ElecTele_init_zero ElecTele_init_zero
+#define fdmc_v1_FocTele_init_zero FocTele_init_zero
 #define fdmc_v1_Pid_init_zero Pid_init_zero
 #define fdmc_v1_Setpoint_init_zero Setpoint_init_zero
 #define fdmc_v1_ControlMode_init_zero ControlMode_init_zero

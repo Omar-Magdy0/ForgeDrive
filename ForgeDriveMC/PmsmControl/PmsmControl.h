@@ -1,5 +1,6 @@
 
 #pragma once
+#include "Atomic.h"
 #include "Mc3p.h"
 #include "PmsmControlTypes.h"
 #include "fdmc.pb.h"
@@ -12,11 +13,15 @@
   void mode##PwmLoop();                \
   void mode##XmcLoop();
 struct PmsmControl {
-  const ConfigGen   conf;
-  volatile uint32_t xTicks{};
-  uint32_t          xTicksPeriod_ns{};
-  volatile uint32_t pTicks{};         /** PWM period in ticks (timer ticks). */
-  uint32_t          pTickPeriod_ns{}; /** PWM tick period (us). */
+  Fd::Atomic<uint32_t> xTicks{};
+  uint32_t             xTicksPeriod_ns{};
+  Fd::Atomic<uint32_t> pTicks{};         /** PWM period in ticks (timer ticks). */
+  uint32_t             pTickPeriod_ns{}; /** PWM tick period (us). */
+  uint32_t             maxPwm_hz;
+  uint32_t             minPwm_hz;
+  uint16_t             maxDt;
+  uint16_t             minDt;
+  unsigned char        posRate;
   void (*onFault)(void* ctx, PmsmFault f);
   static constexpr inline float   vs2f(int16_t voltage) { return FDMC3P_VS2F(voltage); }
   static constexpr inline float   cs2f(int16_t current) { return FDMC3P_CS2F(current); }
@@ -68,10 +73,9 @@ struct PmsmControl {
   // Internal Set/Get/Transition
   void SetControlMode(McMode mcMode);
   void PwmConfigUpdate(ConfigPwm cfg);
-  void ConfigGenUpdate();
   void ModelUpdate();
   // API
-  PmsmControl(void (*_onFault)(void*, PmsmFault), const ConfigGen& _conf) : conf(_conf), onFault(_onFault) {};
+  PmsmControl(void (*_onFault)(void*, PmsmFault), const ConfigGen& _conf);
   PmsmErr      SetSetpoint(Setpoint sp);
   Setpoint     GetSetpoint() const;
   PmsmErr      SetModel(PmsmModel m);
@@ -86,6 +90,9 @@ struct PmsmControl {
   Pid          GetPid(PidType n) const;
   PmsmErr      SetConfigScomm(ConfigScomm cfg);
   ConfigScomm  GetConfigScomm() const;
+  MechTele     GetMechTele() const;
+  ElecTele     GetElecTele() const;
+  FocTele      GetFocTele() const;
   PmsmErr      ClearFault();
   uint32_t     GetFault() const;
   PmsmErr      Init();

@@ -9,10 +9,10 @@ namespace Fdmc
 {
 #define FDRPC_MAX(a, b) ( ((a) > (b)) ? (a) : (b))
 using namespace Rpc;
-constexpr uint16_t MaxArgEncodeSz = FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(0, Setpoint_size), Empty_size), PmsmModel_size), Empty_size), ControlMode_size), Empty_size), ConfigPwm_size), Empty_size), ConfigAnalog_size), Empty_size), Pid_size), GetPidArg_size), ConfigScomm_size), Empty_size), Empty_size), Empty_size);
-constexpr uint16_t MaxRetEncodeSz = FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(0, PmsmErrRet_size), Setpoint_size), PmsmErrRet_size), PmsmModel_size), PmsmErrRet_size), ControlMode_size), PmsmErrRet_size), ConfigPwm_size), PmsmErrRet_size), ConfigAnalog_size), PmsmErrRet_size), Pid_size), PmsmErrRet_size), ConfigScomm_size), PmsmErrRet_size), PmsmFaultRet_size);
-constexpr uint16_t MaxArgStructSz = FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(0, sizeof(Setpoint)), sizeof(Empty)), sizeof(PmsmModel)), sizeof(Empty)), sizeof(ControlMode)), sizeof(Empty)), sizeof(ConfigPwm)), sizeof(Empty)), sizeof(ConfigAnalog)), sizeof(Empty)), sizeof(Pid)), sizeof(GetPidArg)), sizeof(ConfigScomm)), sizeof(Empty)), sizeof(Empty)), sizeof(Empty));
-constexpr uint16_t MaxRetStructSz = FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(0, sizeof(PmsmErrRet)), sizeof(Setpoint)), sizeof(PmsmErrRet)), sizeof(PmsmModel)), sizeof(PmsmErrRet)), sizeof(ControlMode)), sizeof(PmsmErrRet)), sizeof(ConfigPwm)), sizeof(PmsmErrRet)), sizeof(ConfigAnalog)), sizeof(PmsmErrRet)), sizeof(Pid)), sizeof(PmsmErrRet)), sizeof(ConfigScomm)), sizeof(PmsmErrRet)), sizeof(PmsmFaultRet));
+constexpr uint16_t MaxArgEncodeSz = FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(0, Setpoint_size), Empty_size), PmsmModel_size), Empty_size), ControlMode_size), Empty_size), ConfigPwm_size), Empty_size), ConfigAnalog_size), Empty_size), Pid_size), GetPidArg_size), ConfigScomm_size), Empty_size), Empty_size), Empty_size), Empty_size), Empty_size), Empty_size);
+constexpr uint16_t MaxRetEncodeSz = FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(0, PmsmErrRet_size), Setpoint_size), PmsmErrRet_size), PmsmModel_size), PmsmErrRet_size), ControlMode_size), PmsmErrRet_size), ConfigPwm_size), PmsmErrRet_size), ConfigAnalog_size), PmsmErrRet_size), Pid_size), PmsmErrRet_size), ConfigScomm_size), PmsmErrRet_size), PmsmFaultRet_size), MechTele_size), ElecTele_size), FocTele_size);
+constexpr uint16_t MaxArgStructSz = FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(0, sizeof(Setpoint)), sizeof(Empty)), sizeof(PmsmModel)), sizeof(Empty)), sizeof(ControlMode)), sizeof(Empty)), sizeof(ConfigPwm)), sizeof(Empty)), sizeof(ConfigAnalog)), sizeof(Empty)), sizeof(Pid)), sizeof(GetPidArg)), sizeof(ConfigScomm)), sizeof(Empty)), sizeof(Empty)), sizeof(Empty)), sizeof(Empty)), sizeof(Empty)), sizeof(Empty));
+constexpr uint16_t MaxRetStructSz = FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(0, sizeof(PmsmErrRet)), sizeof(Setpoint)), sizeof(PmsmErrRet)), sizeof(PmsmModel)), sizeof(PmsmErrRet)), sizeof(ControlMode)), sizeof(PmsmErrRet)), sizeof(ConfigPwm)), sizeof(PmsmErrRet)), sizeof(ConfigAnalog)), sizeof(PmsmErrRet)), sizeof(Pid)), sizeof(PmsmErrRet)), sizeof(ConfigScomm)), sizeof(PmsmErrRet)), sizeof(PmsmFaultRet)), sizeof(MechTele)), sizeof(ElecTele)), sizeof(FocTele));
 enum Id : uint16_t {
     Id_SetSetpoint = 2,
     Id_GetSetpoint = 3,
@@ -30,6 +30,9 @@ enum Id : uint16_t {
     Id_GetConfigScomm = 15,
     Id_ClearFault = 16,
     Id_GetFault = 17,
+    Id_GetMechTele = 128,
+    Id_GetElecTele = 129,
+    Id_GetFocTele = 130,
 };
 template<Id id>
 struct MethodTraits;
@@ -49,6 +52,9 @@ Rpc::DispatchSts SetConfigScomm(DispatchStack);
 Rpc::DispatchSts GetConfigScomm(DispatchStack);
 Rpc::DispatchSts ClearFault(DispatchStack);
 Rpc::DispatchSts GetFault(DispatchStack);
+Rpc::DispatchSts GetMechTele(DispatchStack);
+Rpc::DispatchSts GetElecTele(DispatchStack);
+Rpc::DispatchSts GetFocTele(DispatchStack);
 inline constexpr Method registry[] = {
   { Id_SetSetpoint, &Setpoint_msg, &PmsmErrRet_msg, SetSetpoint },
   { Id_GetSetpoint, &Empty_msg, &Setpoint_msg, GetSetpoint },
@@ -66,6 +72,9 @@ inline constexpr Method registry[] = {
   { Id_GetConfigScomm, &Empty_msg, &ConfigScomm_msg, GetConfigScomm },
   { Id_ClearFault, &Empty_msg, &PmsmErrRet_msg, ClearFault },
   { Id_GetFault, &Empty_msg, &PmsmFaultRet_msg, GetFault },
+  { Id_GetMechTele, &Empty_msg, &MechTele_msg, GetMechTele },
+  { Id_GetElecTele, &Empty_msg, &ElecTele_msg, GetElecTele },
+  { Id_GetFocTele, &Empty_msg, &FocTele_msg, GetFocTele },
 };
 template<> struct MethodTraits<Fdmc::Id::Id_SetSetpoint> {
     using Arg = Setpoint;
@@ -130,6 +139,18 @@ template<> struct MethodTraits<Fdmc::Id::Id_ClearFault> {
 template<> struct MethodTraits<Fdmc::Id::Id_GetFault> {
     using Arg = Empty;
     using Ret = PmsmFaultRet;
+};
+template<> struct MethodTraits<Fdmc::Id::Id_GetMechTele> {
+    using Arg = Empty;
+    using Ret = MechTele;
+};
+template<> struct MethodTraits<Fdmc::Id::Id_GetElecTele> {
+    using Arg = Empty;
+    using Ret = ElecTele;
+};
+template<> struct MethodTraits<Fdmc::Id::Id_GetFocTele> {
+    using Arg = Empty;
+    using Ret = FocTele;
 };
 #undef FDRPC_MAX 
 }

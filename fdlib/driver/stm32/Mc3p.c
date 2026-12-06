@@ -50,18 +50,17 @@ typedef struct {
     int8_t sign;
 } inj_rank_t;
 
-void FdMc3p_ScaleSet(FdMc3pHandle* h, FdMc3pSync syncIdx, float gain, float offset)
+void FdMc3p_ScaleCompute(FdMc3pSync syncIdx, float gain, float offset, int16_t scale[2])
 {
-    float scale = 0;
+    float puScale = 0;
     if(syncIdx >= FdMc3pSync_VsBus && syncIdx <= FdMc3pSync_VsW)
-        scale = FDMC3P_VS_SCALE;
+        puScale = FDMC3P_VS_SCALE;
     else if(syncIdx >= FdMc3pSync_CsBus && syncIdx <= FdMc3pSync_CsW)
-        scale = FDMC3P_CS_SCALE;
+        puScale = FDMC3P_CS_SCALE;
     else 
         return;
-
-    h->syncScale[syncIdx][0] = (int16_t)roundf((gain / scale) * DRV.adc2Vlt * 32768.0f * (1UL << ADC_RES));
-    h->syncScale[syncIdx][1] = (int16_t)roundf(offset / DRV.adc2Vlt);
+    scale[0] = (int16_t)roundf((gain / puScale) * DRV.adc2Vlt * 32768.0f * (1UL << ADC_RES));
+    scale[1] = (int16_t)roundf(offset / DRV.adc2Vlt);
 }
 void FdMc3p_ScaleGet(FdMc3pHandle* h, FdMc3pSync syncIdx, float* gain, float* offset)
 {

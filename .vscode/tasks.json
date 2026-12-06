@@ -4,65 +4,65 @@
         {
             "label": "ForgeDriveMC: MCU Release",
             "type": "shell",
-            "command": "cd ForgeDriveMC/build  && cmake .. -DCMAKE_BUILD_TYPE=Release -DDEVICE=stm32f401rc && make -j4", 
+            "command": "cd ForgeDriveMC/build  && cmake .. -DCMAKE_BUILD_TYPE=Release -DDEVICE=stm32f401rc && make",
         },
         {
             "label": "ForgeDriveMC: MCU Debug",
             "type": "shell",
-            "command": "cd ForgeDriveMC/build  && cmake .. -DCMAKE_BUILD_TYPE=Debug -DDEVICE=stm32f401rc && make -j4", 
+            "command": "cd ForgeDriveMC/build  && cmake .. -DCMAKE_BUILD_TYPE=Debug -DDEVICE=stm32f401rc && make",
         },
-        {   
+        {
             "label": "ForgeDriveMC: Clean",
-            "type": "shell", 
-            "command": "cd ForgeDriveMC/build  && rm -rf *", 
+            "type": "shell",
+            "command": "cd ForgeDriveMC/build  && rm -rf *",
         },
         {
             "label": "ForgeDriveMC: Host Debug",
             "type": "shell",
-            "command": "cd ForgeDriveMC/build  && cmake .. -DCMAKE_BUILD_TYPE=Debug -DDEVICE=host && make -j4", 
+            "command": "cd ForgeDriveMC/build  && cmake .. -DCMAKE_BUILD_TYPE=Debug -DDEVICE=host && make",
         },
-       // ForgeTool
+        // ForgeTool
         {
             "label": "ForgeTool: Debug",
             "type": "shell",
-            "command": "cd ForgeTool/build && cmake .. -DCMAKE_BUILD_TYPE=Debug && make -j4", 
+            "command": "cd ForgeTool/build && cmake .. -DCMAKE_BUILD_TYPE=Debug && make",
         },
         {
             "label": "ForgeTool: Release",
             "type": "shell",
-            "command": "cd ForgeTool/build && cmake .. -DCMAKE_BUILD_TYPE=Release && make -j4", 
+            "command": "cd ForgeTool/build && cmake .. -DCMAKE_BUILD_TYPE=Release && make",
         },
         {
             "label": "ForgeTool: Clean",
             "type": "shell",
-            "command": "cd ForgeTool/build && rm -rf *", 
+            "command": "cd ForgeTool/build && rm -rf *",
         },
         // Unit testing
         {
             "label": "Test: Debug",
             "type": "shell",
-            "command": "cd test/build && cmake .. -DCMAKE_BUILD_TYPE=Debug && make -j4", 
+            "command": "cd test/build && cmake .. -DCMAKE_BUILD_TYPE=Debug && make",
         },
-                {
+        {
             "label": "Test: Clean",
             "type": "shell",
-            "command": "cd test/build && rm -rf *", 
+            "command": "cd test/build && rm -rf *",
         },
         // EcoJM
         {
             "label": "EcoJM: MCU Release",
             "type": "shell",
-            "command": "cd EcoJM/build  && cmake .. -DCMAKE_BUILD_TYPE=Release -DPLATFORM_NAME=stm32f1 && make -j4", 
+            "command": "cd EcoJM/build  && cmake .. -DCMAKE_BUILD_TYPE=Release -DPLATFORM_NAME=stm32f1 && make",
         },
         {
             "label": "EcoJM: MCU Debug",
             "type": "shell",
-            "command": "cd EcoJM/build  && cmake .. -DCMAKE_BUILD_TYPE=Debug -DPLATFORM_NAME=stm32f1 && make -j4", 
+            "command": "cd EcoJM/build  && cmake .. -DCMAKE_BUILD_TYPE=Debug -DPLATFORM_NAME=stm32f1 && make",
         },
-        {   
+        {
             "label": "EcoJM: Clean",
-            "type": "shell", 
-            "command": "cd EcoJM/build  && rm -rf *", 
+            "type": "shell",
+            "command": "cd EcoJM/build  && rm -rf *",
         },
     ]
 }

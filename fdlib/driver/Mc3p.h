@@ -190,7 +190,7 @@ static inline void PrvMc3p_DtcUpdatePolarity(FdMc3pHandle *h, int16_t current, u
     else if (current < -h->dtcThresh_Q15) h->dtcState &= (uint8_t)~bit;
 }
 static inline int16_t PrvMc3p_DtcComp(FdMc3pHandle *h, uint8_t bit){return (h->dtcState & bit)? h->dtcComp_Q15 : -h->dtcComp_Q15;}
-static inline void PrvMc3p_DtcUpdateComp(FdMc3pHandle *h){h->dtcComp_Q15 = h->config.dtcActive?(int16_t)(((float)h->config.deadtime_ns*h->config.pwm_hz/1e9)*INT16_MAX + 0.5) : 0;}
+static inline void PrvMc3p_DtcUpdateComp(FdMc3pHandle *h){h->dtcComp_Q15 = h->config.dtcActive?(int16_t)(((float)h->config.deadtime_ns*h->config.pwm_hz*1e-9f)*INT16_MAX + 0.5f) : 0;}
 {% for inst in mc3p.instances %}
 void PrvMc3p_{{inst.name}}_SectorUpdate(FdMc3pHandle *h, FdMc3pSector sector);
 void PrvMc3p_{{inst.name}}_HwInit(FdMc3pHandle *h);
@@ -302,8 +302,13 @@ static inline void FdMc3p_{{inst.name}}_WriteSvm(FdMc3pHandle *h, int16_t alpha,
     FdMc3p_{{inst.name}}_WritePhaseDuty(h, h->dutyU, h->dutyV, h->dutyW);
     h->sectorLast = sector;
 }
-void FdMc3p_ScaleSet(FdMc3pHandle* h, FdMc3pSync syncIdx, float gain, float offset);
+void FdMc3p_ScaleCompute(FdMc3pSync syncIdx, float gain, float offset, int16_t scale[2]);
 void FdMc3p_ScaleGet(FdMc3pHandle* h, FdMc3pSync syncIdx, float* gain, float* offset);
+__attribute__((always_inline)) static inline void FdMc3p_ScaleSet(FdMc3pHandle* h, FdMc3pSync syncIdx, const int16_t scale[2])
+{
+    h->syncScale[syncIdx][0] = scale[0];
+    h->syncScale[syncIdx][1] = scale[1];
+}
 __attribute__((weak)) void FdMc3p_{{inst.name}}_SyncPostScanCallback(void);
 __attribute__((weak)) void FdMc3p_{{inst.name}}_BgPostScanCallback(void);
 extern FdMc3pHandle {{inst.name}};

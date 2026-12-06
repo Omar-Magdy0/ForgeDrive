@@ -5,12 +5,17 @@ struct Pid_Q31 {
 public:
   int32_t A[3]{};
   int32_t x[3]{};
-  bool    GainUpdate(float kp, float ki, float kd) {
-    A[0] = FToQ31(kp + ki + kd);
-    A[1] = FToQ31(-kp - 2.0f * kd);
-    A[2] = FToQ31(kd);
+  struct Gains {
+    int32_t A[3];
+  };
+  static Gains GainCompute(float kp, float ki, float kd) { return {{FToQ31(kp + ki + kd), FToQ31(-kp - 2.0f * kd), FToQ31(kd)}}; }
+  bool         GainUpdate(const Gains& gains) {
+    A[0] = gains.A[0];
+    A[1] = gains.A[1];
+    A[2] = gains.A[2];
     return true;
   }
+  bool GainUpdate(float kp, float ki, float kd) { return GainUpdate(GainCompute(kp, ki, kd)); }
   void GetGain(float& kp, float& ki, float& kd) const {
     float a0 = Q31ToF(A[0]);
     float a1 = Q31ToF(A[1]);
@@ -43,12 +48,17 @@ struct Pid_Q15 {
 public:
   int16_t A[3]{};
   int16_t x[3]{};
-  bool    GainUpdate(float kp, float ki, float kd) {
-    A[0] = FToQ15(kp + ki + kd);
-    A[1] = FToQ15(-kp - 2.0f * kd);
-    A[2] = FToQ15(kd);
+  struct Gains {
+    int16_t A[3];
+  };
+  static Gains GainCompute(float kp, float ki, float kd) { return {{FToQ15(kp + ki + kd), FToQ15(-kp - 2.0f * kd), FToQ15(kd)}}; }
+  bool         GainUpdate(const Gains& gains) {
+    A[0] = gains.A[0];
+    A[1] = gains.A[1];
+    A[2] = gains.A[2];
     return true;
   }
+  bool GainUpdate(float kp, float ki, float kd) { return GainUpdate(GainCompute(kp, ki, kd)); }
   void GetGain(float& kp, float& ki, float& kd) const {
     float a0 = Q15ToF(A[0]);
     float a1 = Q15ToF(A[1]);

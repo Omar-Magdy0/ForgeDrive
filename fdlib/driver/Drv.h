@@ -7,10 +7,17 @@ extern "C"{
 #endif
 
 
+
 #define FDDRV_DEVICE_{{device.name | upper}}
 #define FDDRV_PLATFORM_{{device.platform | upper}}
 #define FDDRV_FAMILY_{{device.family | upper}}
 #define FDDRV_DEVICE_CPUCORE_{{device.cpu_core | upper}}
+#if defined(DWT) && defined(DWT_CTRL_CYCCNTENA_Msk) && \
+    defined(CoreDebug_DEMCR_TRCENA_Msk)
+#define FDDRV_CCNT_AVAILABLE 1
+#else
+#define FDDRV_CCNT_AVAILABLE 0 
+#endif
 
 #define __FDGEN__IRQ_BIND(irq_name, handler)
 #define __FDGEN__IRQ_EN(irq_name, prio)
@@ -26,12 +33,16 @@ typedef struct {
 
 extern FdDrv DRV;
 
+typedef uint32_t FdDrvAtomicState;
+typedef uint32_t CCnt;
+
 void FdDrv_Init(FdDrv *h);
-uint32_t FdDrv_AtomicStart(void);
-void FdDrv_AtomicEnd(uint32_t primask);
+FdDrvAtomicState FdDrv_AtomicStart(void);
+void FdDrv_AtomicEnd(uint32_t FdDrvAtomicState);
 void FdDrv_Delay(uint32_t delay_ms);
-void FdDrv_DwtInit(void);
-uint32_t FdDrv_DwtTick(void);
+void FdDrv_CCntInit(void);
+uint32_t FdDrv_CCnt(void);
+uint32_t FdDrv_CCntFreq(void);
 
 
 #ifdef __cplusplus

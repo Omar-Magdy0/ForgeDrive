@@ -145,6 +145,26 @@ message ConfigGen {
   uint32 posRate = 12;
 }
 
+message MechTele {
+  float theta = 1; // Mechanical position (rad)
+  float omega = 2; // Mechanical angular velocity (rad/s)
+  float torque = 3; // Estimated electromagnetic torque (Nm)
+}
+message ElecTele {
+  float vBus = 1; // DC bus voltage (V)
+  float cBus = 2; // DC bus current (A)
+  float cMag = 3; // Current vector magnitude (A)
+  float power = 4; // Electrical power (W)}
+  float eTheta = 5; // Electrical angle (rad)
+}
+message FocTele {
+  float dSp = 1;
+  float qSp = 2;
+  float cD = 3; // D-axis current (A)
+  float cQ = 4; // Q-axis current (A)
+  float vD = 5; // D-axis voltage (V)
+  float vQ = 6; // Q-axis voltage (V)}
+}
 // PID controller
 message Pid {
   float kp = 1;
@@ -240,5 +260,14 @@ service Fdmc {
   }
   rpc GetFault(Empty) returns (PmsmFaultRet) {
     option (fdrpc.id) = 17;
+  }
+  rpc GetMechTele(Empty) returns (MechTele) {
+    option (fdrpc.id) = 128;
+  }
+  rpc GetElecTele(Empty) returns (ElecTele) {
+    option (fdrpc.id) = 129;
+  }
+  rpc GetFocTele(Empty) returns (FocTele) {
+    option (fdrpc.id) = 130;
   }
 }
