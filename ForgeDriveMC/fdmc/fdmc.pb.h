@@ -176,8 +176,6 @@ typedef struct _ElecTele {
 } ElecTele;
 
 typedef struct _FocTele {
-    float dSp;
-    float qSp;
     float cD; /* D-axis current (A) */
     float cQ; /* Q-axis current (A) */
     float vD; /* D-axis voltage (V) */
@@ -340,7 +338,7 @@ extern "C" {
 #define ConfigGen_init_default                   {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
 #define MechTele_init_default                    {0, 0, 0}
 #define ElecTele_init_default                    {0, 0, 0, 0, 0}
-#define FocTele_init_default                     {0, 0, 0, 0, 0, 0}
+#define FocTele_init_default                     {0, 0, 0, 0}
 #define Pid_init_default                         {0, 0, 0, _PidType_MIN}
 #define Setpoint_init_default                    {0, _MechMode_MIN}
 #define ControlMode_init_default                 {_McMode_MIN, _MechMode_MIN}
@@ -357,7 +355,7 @@ extern "C" {
 #define ConfigGen_init_zero                      {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
 #define MechTele_init_zero                       {0, 0, 0}
 #define ElecTele_init_zero                       {0, 0, 0, 0, 0}
-#define FocTele_init_zero                        {0, 0, 0, 0, 0, 0}
+#define FocTele_init_zero                        {0, 0, 0, 0}
 #define Pid_init_zero                            {0, 0, 0, _PidType_MIN}
 #define Setpoint_init_zero                       {0, _MechMode_MIN}
 #define ControlMode_init_zero                    {_McMode_MIN, _MechMode_MIN}
@@ -418,8 +416,6 @@ extern "C" {
 #define ElecTele_cMag_tag                        3
 #define ElecTele_power_tag                       4
 #define ElecTele_eTheta_tag                      5
-#define FocTele_dSp_tag                          1
-#define FocTele_qSp_tag                          2
 #define FocTele_cD_tag                           3
 #define FocTele_cQ_tag                           4
 #define FocTele_vD_tag                           5
@@ -532,8 +528,6 @@ X(a, STATIC,   SINGULAR, FLOAT,    eTheta,            5)
 #define ElecTele_DEFAULT NULL
 
 #define FocTele_FIELDLIST(X, a) \
-X(a, STATIC,   SINGULAR, FLOAT,    dSp,               1) \
-X(a, STATIC,   SINGULAR, FLOAT,    qSp,               2) \
 X(a, STATIC,   SINGULAR, FLOAT,    cD,                3) \
 X(a, STATIC,   SINGULAR, FLOAT,    cQ,                4) \
 X(a, STATIC,   SINGULAR, FLOAT,    vD,                5) \
@@ -628,7 +622,7 @@ extern const pb_msgdesc_t Empty_msg;
 #define ElecTele_size                            25
 #define Empty_size                               0
 #define FDMC_V1_FDMC_PB_H_MAX_SIZE               ConfigAnalog_size
-#define FocTele_size                             30
+#define FocTele_size                             20
 #define GetPidArg_size                           2
 #define MechTele_size                            15
 #define Pid_size                                 17

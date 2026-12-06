@@ -158,8 +158,6 @@ message ElecTele {
   float eTheta = 5; // Electrical angle (rad)
 }
 message FocTele {
-  float dSp = 1;
-  float qSp = 2;
   float cD = 3; // D-axis current (A)
   float cQ = 4; // Q-axis current (A)
   float vD = 5; // D-axis voltage (V)

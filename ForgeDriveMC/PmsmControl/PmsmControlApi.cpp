@@ -194,14 +194,11 @@ ElecTele PmsmControl::GetElecTele() const {
   return ret;
 }
 FocTele PmsmControl::GetFocTele() const {
-  int16_t  dSp_Q15, qSp_Q15;
   int16_t  cD_Q15, cQ_Q15;
   int16_t  vD_Q15, vQ_Q15;
   ElecMode elecMode;
   {
     Fd::AtomicGuard guard;
-    dSp_Q15  = focState.dSp_Q15;
-    qSp_Q15  = focState.qSp_Q15;
     cD_Q15   = focState.cD_Q15;
     cQ_Q15   = focState.cQ_Q15;
     vD_Q15   = focState.vD_Q15;
@@ -210,12 +207,10 @@ FocTele PmsmControl::GetFocTele() const {
   }
   const float spScale = (elecMode == ElecMode_Current) ? FDMC3P_CS_SCALE : FDMC3P_VS_SCALE;
   FocTele     ret{};
-  ret.dSp = Fd::Q15ToF(dSp_Q15) * spScale;
-  ret.qSp = Fd::Q15ToF(qSp_Q15) * spScale;
-  ret.cD  = Fd::Q15ToF(cD_Q15) * FDMC3P_CS_SCALE;
-  ret.cQ  = Fd::Q15ToF(cQ_Q15) * FDMC3P_CS_SCALE;
-  ret.vD  = Fd::Q15ToF(vD_Q15) * FDMC3P_VS_SCALE;
-  ret.vQ  = Fd::Q15ToF(vQ_Q15) * FDMC3P_VS_SCALE;
+  ret.cD = Fd::Q15ToF(cD_Q15) * FDMC3P_CS_SCALE;
+  ret.cQ = Fd::Q15ToF(cQ_Q15) * FDMC3P_CS_SCALE;
+  ret.vD = Fd::Q15ToF(vD_Q15) * FDMC3P_VS_SCALE;
+  ret.vQ = Fd::Q15ToF(vQ_Q15) * FDMC3P_VS_SCALE;
   return ret;
 }
 PmsmErr PmsmControl::ClearFault() {
