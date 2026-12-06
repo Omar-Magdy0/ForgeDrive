@@ -49,6 +49,7 @@ enum PmsmFault {
   PmsmFault_CurrentSense = 8;
   PmsmFault_Overtemp = 16;
   PmsmFault_Overcurrent = 32;
+  PmsmFault_TaskStack = 64;
 }
 
 enum PmsmErr {
@@ -111,7 +112,7 @@ message ConfigAnalog {
 
 // Serial communication configuration
 message ConfigScomm {
-  uint32 oversampleBits = 1;
+  uint32 sampleCycles = 1;
   uint32 minSettleTicks = 2;
   uint32 hfiN = 3;
   float dcVinj = 4;

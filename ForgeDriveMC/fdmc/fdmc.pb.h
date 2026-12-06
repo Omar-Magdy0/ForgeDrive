@@ -56,7 +56,8 @@ typedef enum _PmsmFault {
     PmsmFault_Overload = 4,
     PmsmFault_CurrentSense = 8,
     PmsmFault_Overtemp = 16,
-    PmsmFault_Overcurrent = 32
+    PmsmFault_Overcurrent = 32,
+    PmsmFault_TaskStack = 64
 } PmsmFault;
 
 typedef enum _PmsmErr {
@@ -127,7 +128,7 @@ typedef struct _ConfigAnalog {
 
 /* Serial communication configuration */
 typedef struct _ConfigScomm {
-    uint32_t oversampleBits;
+    uint32_t sampleCycles;
     uint32_t minSettleTicks;
     uint32_t hfiN;
     float dcVinj;
@@ -245,8 +246,8 @@ extern "C" {
 #define StopMode_StopMode_EmergencyPlug StopMode_EmergencyPlug
 
 #define _PmsmFault_MIN PmsmFault_Ok
-#define _PmsmFault_MAX PmsmFault_Overcurrent
-#define _PmsmFault_ARRAYSIZE ((PmsmFault)(PmsmFault_Overcurrent+1))
+#define _PmsmFault_MAX PmsmFault_TaskStack
+#define _PmsmFault_ARRAYSIZE ((PmsmFault)(PmsmFault_TaskStack+1))
 #define PmsmFault_PmsmFault_Ok PmsmFault_Ok
 #define PmsmFault_PmsmFault_Uvlo PmsmFault_Uvlo
 #define PmsmFault_PmsmFault_Ovlo PmsmFault_Ovlo
@@ -254,6 +255,7 @@ extern "C" {
 #define PmsmFault_PmsmFault_CurrentSense PmsmFault_CurrentSense
 #define PmsmFault_PmsmFault_Overtemp PmsmFault_Overtemp
 #define PmsmFault_PmsmFault_Overcurrent PmsmFault_Overcurrent
+#define PmsmFault_PmsmFault_TaskStack PmsmFault_TaskStack
 
 #define _PmsmErr_MIN PmsmErr_Ok
 #define _PmsmErr_MAX PmsmErr_ConfigBad
@@ -353,7 +355,7 @@ extern "C" {
 #define ConfigAnalog_csV_tag                     6
 #define ConfigAnalog_csW_tag                     7
 #define ConfigAnalog_offsetCalib_tag             8
-#define ConfigScomm_oversampleBits_tag           1
+#define ConfigScomm_sampleCycles_tag             1
 #define ConfigScomm_minSettleTicks_tag           2
 #define ConfigScomm_hfiN_tag                     3
 #define ConfigScomm_dcVinj_tag                   4
@@ -433,7 +435,7 @@ X(a, STATIC,   SINGULAR, BOOL,     offsetCalib,       8)
 #define ConfigAnalog_csW_MSGTYPE ElecSensorConfig
 
 #define ConfigScomm_FIELDLIST(X, a) \
-X(a, STATIC,   SINGULAR, UINT32,   oversampleBits,    1) \
+X(a, STATIC,   SINGULAR, UINT32,   sampleCycles,      1) \
 X(a, STATIC,   SINGULAR, UINT32,   minSettleTicks,    2) \
 X(a, STATIC,   SINGULAR, UINT32,   hfiN,              3) \
 X(a, STATIC,   SINGULAR, FLOAT,    dcVinj,            4) \

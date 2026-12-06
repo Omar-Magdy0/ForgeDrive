@@ -180,10 +180,10 @@ static inline int16_t FdMc3p_SaturateQ15(int32_t value)
 
 /* Conversion Macros */
 
-#define FDMC3P_VS2F(vs) ((float)((double)(vs) * FDMC3P_VS_SCALE / float(1<<FDMC3P_SCALE)))
-#define FDMC3P_CS2F(cs) ((float)((double)(cs) * FDMC3P_CS_SCALE / float(1<<FDMC3P_SCALE)))
-#define FDMC3P_F2VS(f) ((int16_t)((double)(f) / FDMC3P_VS_SCALE * float(1<<FDMC3P_SCALE)))
-#define FDMC3P_F2CS(f) ((int16_t)((double)(f) / FDMC3P_CS_SCALE * float(1<<FDMC3P_SCALE)))
+#define FDMC3P_VS2F(vs) (((float)(vs) * FDMC3P_VS_SCALE / (float)(1<<FDMC3P_SCALE)))
+#define FDMC3P_CS2F(cs) (((float)(cs) * FDMC3P_CS_SCALE / (float)(1<<FDMC3P_SCALE)))
+#define FDMC3P_F2VS(f) ((int16_t)((float)(f) / FDMC3P_VS_SCALE * (float)(1<<FDMC3P_SCALE)))
+#define FDMC3P_F2CS(f) ((int16_t)((float)(f) / FDMC3P_CS_SCALE * (float)(1<<FDMC3P_SCALE)))
 static inline void PrvMc3p_DtcUpdatePolarity(FdMc3pHandle *h, int16_t current, uint8_t bit)
 {
     if (current > h->dtcThresh_Q15) h->dtcState |= bit;

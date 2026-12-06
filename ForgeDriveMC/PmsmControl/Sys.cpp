@@ -80,6 +80,15 @@ void lcom(void* _ctx) {
     vTaskDelayUntil(&last_wake, period);
   }
 }
+void ctrl(void* _ctx) {
+  TickType_t             last_wake   = xTaskGetTickCount();
+  constexpr unsigned int CTRL_PERIOD = 5; // 5ms
+  constexpr TickType_t   period      = pdMS_TO_TICKS(CTRL_PERIOD);
+  for (;;) {
+    Sys::pmsm1.TaskLoop();
+    vTaskDelayUntil(&last_wake, period);
+  }
+}
 ConfigGen Sys::configGen = {.maxPwm_hz      = 40000,
                             .minPwm_hz      = 5000,
                             .maxDeadtime_ns = 1000,
@@ -97,7 +106,8 @@ void      Sys::init() {
   FdUsbxch_Init(USB1);
   FdTimer_Init(TIMERxMC, configGen.xtick_hz);
   FdTimer_Enable(TIMERxMC, true);
-  lcom_handle    = xTaskCreateStatic(lcom, "lcom", LCOM_STACK_SIZE, NULL, LCOM_PRIO, lcom_stack, &lcom_buf);
+  lcomHandle     = xTaskCreateStatic(lcom, "lcom", std::size(lcomStack), NULL, LCOM_PRIO, lcomStack, &lcomBuf);
+  ctrlHandle     = xTaskCreateStatic(ctrl, "ctrl", std::size(ctrlStack), NULL, CTRL_PRIO, ctrlStack, &ctrlBuf);
   bool config_ok = true;
   // enable motor control
   {
@@ -112,7 +122,7 @@ void      Sys::init() {
                              .csV         = {.offset = 1, .gain = 1},
                              .csW         = {.offset = 1, .gain = 1},
                              .offsetCalib = true};
-    ConfigScomm  scomm    = {.oversampleBits = 10, .minSettleTicks = 100, .hfiN = 20, .dcVinj = 2.5, .hfiVinj = 2};
+    ConfigScomm  scomm    = {.sampleCycles = 20000, .minSettleTicks = 10000, .hfiN = 20, .dcVinj = 2.5, .hfiVinj = 2};
     PmsmModel    model    = {.res_ohm = 0.1, .indD_h = 0.001, .indQ_h = 0.001, .flux_wb = 1, .inertia_kgm2 = 0.1, .friction_nms = 0.1, .polePairs = 1};
     Pid          pidCD    = {.kp = 0.1, .ki = 0.01, .kd = 0, .type = PidType_CD};
     Pid          pidCQ    = {.kp = 0.1, .ki = 0.01, .kd = 0, .type = PidType_CQ};

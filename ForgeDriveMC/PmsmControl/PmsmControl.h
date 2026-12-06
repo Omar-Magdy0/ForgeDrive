@@ -20,12 +20,35 @@ struct PmsmControl {
   void (*onFault)(void* ctx, PmsmFault f);
   static constexpr inline float   vs2f(int16_t voltage) { return FDMC3P_VS2F(voltage); }
   static constexpr inline float   cs2f(int16_t current) { return FDMC3P_CS2F(current); }
-  static constexpr inline int16_t f2vs(int16_t voltage) { return FDMC3P_F2VS(voltage); }
-  static constexpr inline int16_t f2cs(int16_t current) { return FDMC3P_F2CS(current); }
+  static constexpr inline int16_t f2vs(float voltage) { return FDMC3P_F2VS(voltage); }
+  static constexpr inline int16_t f2cs(float current) { return FDMC3P_F2CS(current); }
   static constexpr inline float   Torque2ETorque(float t, float inv_kt) { return (t * inv_kt); }
   static constexpr inline float   eTorque2Torque(float it, float kt) { return (it * kt); }
   inline uint32_t                 xTicks2us(uint32_t ticks) const { return ((uint64_t)ticks * xTicksPeriod_ns) / 1000; };
   inline uint32_t                 xTicks2ms(uint32_t ticks) const { return xTicks2us(ticks) / 1000; };
+  FdMc3pHandle&                   mc3p = MC3P1;
+  using Task                           = void (PmsmControl::*)();
+  Task tasks[4]{};
+  bool PushTask(Task tsk) {
+    if (tsk == nullptr) return false;
+    for (auto& task : tasks) {
+      if (task == nullptr) {
+        task = tsk;
+        return true;
+      }
+    }
+    return false;
+  };
+  bool RemTask(Task tsk) {
+    if (tsk == nullptr) return false;
+    for (auto& task : tasks) {
+      if (task == tsk) {
+        task = nullptr;
+        return true;
+      }
+    }
+    return false;
+  };
   union {
     FdMc3pSvmData  svm;
     FdMc3pTrapData trap;
@@ -40,6 +63,7 @@ struct PmsmControl {
   // Scom
   ScommState  scommState;
   ConfigScomm scommCfg;
+  void        ScommTask();
   PMSMCONTROL_MODEDECL(Scomm);
   // Internal Set/Get/Transition
   void SetControlMode(McMode mcMode);
@@ -67,4 +91,5 @@ struct PmsmControl {
   PmsmErr      Init();
   void         PwmLoop();
   void         XmcLoop();
+  void         TaskLoop();
 };

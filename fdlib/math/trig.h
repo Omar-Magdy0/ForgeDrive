@@ -4,17 +4,17 @@
 #include "qmath.h"
 namespace Fd {
 template <typename T = int32_t> FORCE_INLINE T RadToQ31(float rad) {
-  double phase = std::fmod(static_cast<double>(rad), 2.0 * M_PI);
-  if (phase < 0.0) phase += 2.0 * M_PI;
-  return static_cast<T>(static_cast<int64_t>(phase * (1073741824.0 / M_PI)) & 0x7FFFFFFF);
+  double phase = std::fmod(static_cast<double>(rad), 2.0 * Fd::Pi);
+  if (phase < 0.0) phase += 2.0 * Fd::Pi;
+  return static_cast<T>(static_cast<int64_t>(phase * (1073741824.0 / Fd::Pi)) & 0x7FFFFFFF);
 }
-template <typename T> FORCE_INLINE float       Q31ToRad(T angle) { return (angle & 0x7FFFFFFF) * (M_PI / 1073741824.0); }
+template <typename T> FORCE_INLINE float       Q31ToRad(T angle) { return (angle & 0x7FFFFFFF) * (Fd::Pi / 1073741824.0); }
 template <typename T = int16_t> FORCE_INLINE T RadToQ15(float rad) {
-  double phase = std::fmod(static_cast<double>(rad), 2.0 * M_PI);
-  if (phase < 0.0) phase += 2.0 * M_PI;
-  return static_cast<T>(static_cast<int32_t>(phase * (16384.0 / M_PI)) & 0x7FFF);
+  double phase = std::fmod(static_cast<double>(rad), 2.0 * Fd::Pi);
+  if (phase < 0.0) phase += 2.0 * Fd::Pi;
+  return static_cast<T>(static_cast<int32_t>(phase * (16384.0 / Fd::Pi)) & 0x7FFF);
 }
-template <typename T> FORCE_INLINE float Q15ToRad(T angle) { return (angle & 0x7FFF) * (M_PI / 16384.0); }
+template <typename T> FORCE_INLINE float Q15ToRad(T angle) { return (angle & 0x7FFF) * (Fd::Pi / 16384.0); }
 //
 FORCE_INLINE float   Sin(float angle) { return arm_sin_f32(angle); }
 FORCE_INLINE float   Cos(float angle) { return arm_cos_f32(angle); }

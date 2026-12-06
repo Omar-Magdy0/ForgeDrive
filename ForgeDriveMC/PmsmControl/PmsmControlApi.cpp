@@ -52,42 +52,40 @@ PmsmErr     PmsmControl::SetConfigPwm(ConfigPwm cfg) {
 }
 ConfigPwm PmsmControl::GetConfigPwm() const {
   ConfigPwm cfg;
-  cfg.deadtime_ns            = MC3P1.config.deadtime_ns;
-  cfg.maxDuty                = (float)MC3P1.config.maxDuty;
-  cfg.minDuty                = (float)MC3P1.config.minDuty;
-  cfg.pwm_hz                 = MC3P1.config.pwm_hz;
-  cfg.dtcActive              = MC3P1.config.dtcActive;
-  cfg.dtcThresh              = MC3P1.config.dtcThresh;
-  const int32_t dutySpan_Q15 = (int32_t)MC3P1.maxDuty - MC3P1.minDuty - (MC3P1.config.dtcActive ? 2 * MC3P1.dtcComp_Q15 : 0);
+  cfg.deadtime_ns            = mc3p.config.deadtime_ns;
+  cfg.maxDuty                = (float)mc3p.config.maxDuty;
+  cfg.minDuty                = (float)mc3p.config.minDuty;
+  cfg.pwm_hz                 = mc3p.config.pwm_hz;
+  cfg.dtcActive              = mc3p.config.dtcActive;
+  cfg.dtcThresh              = mc3p.config.dtcThresh;
+  const int32_t dutySpan_Q15 = (int32_t)mc3p.maxDuty - mc3p.minDuty - (mc3p.config.dtcActive ? 2 * mc3p.dtcComp_Q15 : 0);
   cfg.maxModIdx              = (dutySpan_Q15 > 0) ? ((float)focState.maxMod_Q15 / dutySpan_Q15) * Fd::Sqrt3 : 0.0f;
   return cfg;
 }
 PmsmErr PmsmControl::SetConfigAnalog(ConfigAnalog cfg) {
-  auto& mc3p_inst = MC3P1;
-  if (control.mcMode != McMode_Idle || mc3p_inst.mode != FdMc3pMode_None) {
+  if (control.mcMode != McMode_Idle || mc3p.mode != FdMc3pMode_None) {
     return PmsmErr_ConfigNotAllowed;
   } // don't allow pwm reconfiguring during self commissioning
-  FdMc3p_ScaleSet(&mc3p_inst, FdMc3pSync_VsBus, cfg.vsBus.gain, cfg.vsBus.offset);
-  FdMc3p_ScaleSet(&mc3p_inst, FdMc3pSync_VsU, cfg.vsU.gain, cfg.vsU.offset);
-  FdMc3p_ScaleSet(&mc3p_inst, FdMc3pSync_VsV, cfg.vsV.gain, cfg.vsV.offset);
-  FdMc3p_ScaleSet(&mc3p_inst, FdMc3pSync_VsW, cfg.vsW.gain, cfg.vsW.offset);
-  FdMc3p_ScaleSet(&mc3p_inst, FdMc3pSync_CsU, cfg.csU_csBus.gain, cfg.csU_csBus.offset);
-  FdMc3p_ScaleSet(&mc3p_inst, FdMc3pSync_CsV, cfg.csV.gain, cfg.csV.offset);
-  FdMc3p_ScaleSet(&mc3p_inst, FdMc3pSync_CsW, cfg.csW.gain, cfg.csW.offset);
-  mc3p_inst.config.offsetCalib = cfg.offsetCalib;
+  FdMc3p_ScaleSet(&mc3p, FdMc3pSync_VsBus, cfg.vsBus.gain, cfg.vsBus.offset);
+  FdMc3p_ScaleSet(&mc3p, FdMc3pSync_VsU, cfg.vsU.gain, cfg.vsU.offset);
+  FdMc3p_ScaleSet(&mc3p, FdMc3pSync_VsV, cfg.vsV.gain, cfg.vsV.offset);
+  FdMc3p_ScaleSet(&mc3p, FdMc3pSync_VsW, cfg.vsW.gain, cfg.vsW.offset);
+  FdMc3p_ScaleSet(&mc3p, FdMc3pSync_CsU, cfg.csU_csBus.gain, cfg.csU_csBus.offset);
+  FdMc3p_ScaleSet(&mc3p, FdMc3pSync_CsV, cfg.csV.gain, cfg.csV.offset);
+  FdMc3p_ScaleSet(&mc3p, FdMc3pSync_CsW, cfg.csW.gain, cfg.csW.offset);
+  mc3p.config.offsetCalib = cfg.offsetCalib;
   return PmsmErr_Ok;
 }
 ConfigAnalog PmsmControl::GetConfigAnalog() const {
   ConfigAnalog cfg;
-  auto&        mc3p_inst = MC3P1;
-  FdMc3p_ScaleGet(&mc3p_inst, FdMc3pSync_VsBus, &cfg.vsBus.gain, &cfg.vsBus.offset);
-  FdMc3p_ScaleGet(&mc3p_inst, FdMc3pSync_VsU, &cfg.vsU.gain, &cfg.vsU.offset);
-  FdMc3p_ScaleGet(&mc3p_inst, FdMc3pSync_VsV, &cfg.vsV.gain, &cfg.vsV.offset);
-  FdMc3p_ScaleGet(&mc3p_inst, FdMc3pSync_VsW, &cfg.vsW.gain, &cfg.vsW.offset);
-  FdMc3p_ScaleGet(&mc3p_inst, FdMc3pSync_CsU, &cfg.csU_csBus.gain, &cfg.csU_csBus.offset);
-  FdMc3p_ScaleGet(&mc3p_inst, FdMc3pSync_CsV, &cfg.csV.gain, &cfg.csV.offset);
-  FdMc3p_ScaleGet(&mc3p_inst, FdMc3pSync_CsW, &cfg.csW.gain, &cfg.csW.offset);
-  cfg.offsetCalib = mc3p_inst.config.offsetCalib;
+  FdMc3p_ScaleGet(&mc3p, FdMc3pSync_VsBus, &cfg.vsBus.gain, &cfg.vsBus.offset);
+  FdMc3p_ScaleGet(&mc3p, FdMc3pSync_VsU, &cfg.vsU.gain, &cfg.vsU.offset);
+  FdMc3p_ScaleGet(&mc3p, FdMc3pSync_VsV, &cfg.vsV.gain, &cfg.vsV.offset);
+  FdMc3p_ScaleGet(&mc3p, FdMc3pSync_VsW, &cfg.vsW.gain, &cfg.vsW.offset);
+  FdMc3p_ScaleGet(&mc3p, FdMc3pSync_CsU, &cfg.csU_csBus.gain, &cfg.csU_csBus.offset);
+  FdMc3p_ScaleGet(&mc3p, FdMc3pSync_CsV, &cfg.csV.gain, &cfg.csV.offset);
+  FdMc3p_ScaleGet(&mc3p, FdMc3pSync_CsW, &cfg.csW.gain, &cfg.csW.offset);
+  cfg.offsetCalib = mc3p.config.offsetCalib;
   return cfg;
 }
 PmsmErr PmsmControl::SetPid(Pid pid) {
@@ -116,7 +114,16 @@ Pid PmsmControl::GetPid(PidType n) const {
 }
 PmsmErr PmsmControl::SetConfigScomm(ConfigScomm cfg) {
   if (control.mcMode != McMode_Idle) { return PmsmErr_ConfigNotAllowed; }
-  scommCfg = cfg;
+  const float maxV    = FDMC3P_VS_SCALE * (32767.0f / 32768.0f);
+  cfg.hfiVinj         = Fd::Clamp(cfg.hfiVinj, 0.0f, maxV);
+  cfg.dcVinj          = Fd::Clamp(cfg.dcVinj, -maxV, maxV);
+  const int32_t hfi   = f2vs(cfg.hfiVinj);
+  const int32_t maxDc = INT16_MAX - hfi;
+  const int32_t minDc = INT16_MIN + hfi;
+  const int32_t dc    = Fd::Clamp((int32_t)f2vs(cfg.dcVinj), minDc, maxDc);
+  if (cfg.hfiN != 0) { cfg.sampleCycles = Fd::Clamp(cfg.sampleCycles, 0, UINT16_MAX / cfg.hfiN); }
+  cfg.hfiVinj = vs2f(hfi);
+  scommCfg    = cfg;
   return PmsmErr_Ok;
 }
 ConfigScomm PmsmControl::GetConfigScomm() const { return scommCfg; }

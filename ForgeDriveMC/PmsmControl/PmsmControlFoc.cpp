@@ -98,8 +98,8 @@ void PmsmControl::FocPwmLoop() {
   }
   int16_t alpha_Q15, beta_Q15;
   Fd::InvPark_Q15(focState.vD_Q15, focState.vQ_Q15, sin, cos, valpha_Q15, vBeta_Q15);
-  alpha_Q15 = ((int32_t)valpha_Q15 << 15) / (state.vBus_Q15);
-  beta_Q15  = ((int32_t)vBeta_Q15 << 15) / (state.vBus_Q15);
+  alpha_Q15 = ((int32_t)valpha_Q15 * 32768) / (state.vBus_Q15);
+  beta_Q15  = ((int32_t)vBeta_Q15 * 32768) / (state.vBus_Q15);
   FdMc3p_WriteSvm(MC3P1, alpha_Q15, beta_Q15);
   POS1.PTickExit();
 }

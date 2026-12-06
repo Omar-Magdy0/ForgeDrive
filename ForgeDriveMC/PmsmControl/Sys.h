@@ -18,14 +18,17 @@ void onPmsmFault(void*, PmsmFault err);
 class Sys {
   static ConfigGen configGen;
   // lcom_begin
-  inline static StaticTask_t    lcom_buf;
-  static constexpr unsigned int LCOM_PRIO       = 3;
-  static constexpr size_t       LCOM_STACK_SIZE = 256; // lcom denotes, low priority communication (usb telemetry/commanding)
-  inline static StackType_t     lcom_stack[LCOM_STACK_SIZE];
+  inline static StaticTask_t    lcomBuf;
+  inline static StaticTask_t    ctrlBuf;
+  static constexpr unsigned int LCOM_PRIO = 3;
+  static constexpr unsigned int CTRL_PRIO = 2;
+  inline static StackType_t     lcomStack[256];
+  inline static StackType_t     ctrlStack[128];
   // lcom_end
 public:
   inline static PmsmControl      pmsm1 = PmsmControl(onPmsmFault, configGen);
   static void                    init(void);
-  inline static TaskHandle_t     lcom_handle = nullptr;
-  inline static Rpc::RpcServer<> rpcServer   = Rpc::RpcServer(Fdmc::registry);
+  inline static TaskHandle_t     lcomHandle = nullptr;
+  inline static TaskHandle_t     ctrlHandle = nullptr;
+  inline static Rpc::RpcServer<> rpcServer  = Rpc::RpcServer(Fdmc::registry);
 };
