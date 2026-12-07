@@ -21,9 +21,13 @@ config = {
     },
     "remap": {},
     "usbxch": {
-        "name": "USB1",
-        "tx_bufsize": 2048,
-        "rx_bufsize": 512,
+        "instances": [
+            {
+                "name": "USB1",
+                "tx_bufsize": 2048,
+                "rx_bufsize": 512,
+            }
+        ]
     },
     "timer": {
         "instances": [

@@ -1,9 +1,6 @@
-#ifndef USBXCH
-#define USBXCH
-#include <stdint.h>
-#include <stdbool.h>
+#pragma once
+#include "Drv.h"
 #include "CRing.h"
-
 
 #ifdef __cplusplus
 extern "C" {
@@ -34,7 +31,7 @@ typedef struct {
 
 /* ---- Public API ---- */
 
-{% set inst = usbxch %}
+{% for inst in usbxch.instances %}
 void FdUsbxch_{{inst.name}}_Init(FdUsbxchHandle *h);
 uint32_t FdUsbxch_{{inst.name}}_Write(FdUsbxchHandle *h, const uint8_t* data, uint32_t length);
 uint32_t FdUsbxch_{{inst.name}}_WriteAvailable(FdUsbxchHandle *h);
@@ -47,29 +44,27 @@ uint32_t FdUsbxch_{{inst.name}}_ReadAvailable(FdUsbxchHandle *h);
 bool FdUsbxch_{{inst.name}}_Connected(FdUsbxchHandle *h);
 void FdUsbxch_{{inst.name}}_Update(FdUsbxchHandle *h);
 extern FdUsbxchHandle {{inst.name}};
-
-
-// ==========================================
-// UNIFIED COMPILE-TIME DISPATCH MACROS
-// ==========================================
-
-#define FDUSBXCH_DISPATCH_IMPL(inst, suffix) FdUsbxch_##inst##suffix
-#define FDUSBXCH_DISPATCH(inst, suffix) FDUSBXCH_DISPATCH_IMPL(inst, suffix)
-
-#define FdUsbxch_Init(inst)                    FDUSBXCH_DISPATCH(inst, _Init)(&(inst))
-#define FdUsbxch_Write(inst, ...)              FDUSBXCH_DISPATCH(inst, _Write)(&(inst), ##__VA_ARGS__)
-#define FdUsbxch_WriteAvailable(inst)          FDUSBXCH_DISPATCH(inst, _WriteAvailable)(&(inst))
-#define FdUsbxch_Flush(inst)                   FDUSBXCH_DISPATCH(inst, _Flush)(&(inst))
-#define FdUsbxch_Clear(inst)                   FDUSBXCH_DISPATCH(inst, _Clear)(&(inst))
-#define FdUsbxch_Read(inst, ...)               FDUSBXCH_DISPATCH(inst, _Read)(&(inst), ##__VA_ARGS__)
-#define FdUsbxch_ReadReserve(inst, ...)        FDUSBXCH_DISPATCH(inst, _ReadReserve)(&(inst), ##__VA_ARGS__)
-#define FdUsbxch_ReadCommit(inst, ...)         FDUSBXCH_DISPATCH(inst, _ReadCommit)(&(inst), ##__VA_ARGS__)
-#define FdUsbxch_ReadAvailable(inst)           FDUSBXCH_DISPATCH(inst, _ReadAvailable)(&(inst))
-#define FdUsbxch_Connected(inst)               FDUSBXCH_DISPATCH(inst, _Connected)(&(inst))
-#define FdUsbxch_Update(inst)                  FDUSBXCH_DISPATCH(inst, _Update)(&(inst))
-
+{% endfor %}
 
 #ifdef __cplusplus
 }
 #endif
-#endif
+
+//===== Api
+
+{% from "gen/api.j2" import api, api_method %}
+
+{% call(mode, inst) api("FdUsbxch", "Usbxch", usbxch.instances) %}
+{{ api_method(mode, inst, "FdUsbxch", "Init") }}
+{{ api_method(mode, inst, "FdUsbxch", "Write", "const uint8_t* data, uint32_t length", ret="uint32_t") }}
+{{ api_method(mode, inst, "FdUsbxch", "WriteAvailable", ret="uint32_t") }}
+{{ api_method(mode, inst, "FdUsbxch", "Flush", ret="uint32_t") }}
+{{ api_method(mode, inst, "FdUsbxch", "Clear", ret="uint32_t") }}
+{{ api_method(mode, inst, "FdUsbxch", "Read", "uint8_t* data, uint32_t length", ret="uint32_t") }}
+{{ api_method(mode, inst, "FdUsbxch", "ReadReserve", "void** readptr1, uint16_t* cont1, void** readptr2, uint16_t* cont2", ret="bool") }}
+{{ api_method(mode, inst, "FdUsbxch", "ReadCommit", "size_t len", ret="bool") }}
+{{ api_method(mode, inst, "FdUsbxch", "ReadAvailable", ret="uint32_t") }}
+{{ api_method(mode, inst, "FdUsbxch", "Connected", ret="bool") }}
+{{ api_method(mode, inst, "FdUsbxch", "Update") }}
+{% endcall %}
+

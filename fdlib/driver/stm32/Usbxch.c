@@ -34,7 +34,7 @@ static void Usbxch_StartTx(FdUsbxchHandle *h);
 extern PCD_HandleTypeDef hpcd;
 static USBD_XCH_HandleTypeDef s_usbxch;
 
-{% set inst = usbxch %}
+{% for inst in usbxch.instances %}
 /* ---------------------------------------------------------------------------
  * Internal forward declarations
  * --------------------------------------------------------------------------- */
@@ -195,7 +195,7 @@ void FdUsbxch_{{inst.name}}_Update(FdUsbxchHandle *h)
     if (!(h->flags & FdUsbxchFlags_TxBusy) && FdCRing_Size(&h->tx) > 0)
         Usbxch_StartTx(h);
 }
-
+{% endfor %}
 /* ===========================================================================
  * Internal helpers
  * =========================================================================== */

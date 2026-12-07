@@ -48,7 +48,7 @@ void PmsmControl::ScommTask() { // Go step by step into identification process..
   const int16_t  dc      = f2vs(c.dcVinj);
   const int16_t  hfi     = f2vs(c.hfiVinj);
   const int16_t  rpt     = Fd::FToQ15(1.0f / c.hfiN);
-  const float    omega   = 2.0f * Fd::Pi * mc3p.config.pwm_hz * Fd::Q15ToF(rpt);
+  const float    omega   = 2.0f * Fd::Pi * Mc3p::Handle().config.pwm_hz * Fd::Q15ToF(rpt);
   const float    cNorm   = (double)FDMC3P_CS_SCALE / ((double)samples * (1UL << 30));
   const uint32_t pTick   = pTicks.load(std::memory_order_relaxed);
   auto           inject  = [this, pTick, &s](int16_t dc, int16_t hfi, float hfi_theta, int16_t rpt, bool axisD) {

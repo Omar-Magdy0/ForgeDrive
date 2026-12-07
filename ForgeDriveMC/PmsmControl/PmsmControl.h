@@ -13,6 +13,7 @@
   void mode##PwmLoop();                \
   void mode##XmcLoop();
 struct PmsmControl {
+  using Mc3p = Fd::MC3P1;
   Fd::Atomic<uint32_t> xTicks{};
   uint32_t             xTicksPeriod_ns{};
   Fd::Atomic<uint32_t> pTicks{};         /** PWM period in ticks (timer ticks). */
@@ -31,8 +32,7 @@ struct PmsmControl {
   static constexpr inline float   eTorque2Torque(float it, float kt) { return (it * kt); }
   inline uint32_t                 xTicks2us(uint32_t ticks) const { return ((uint64_t)ticks * xTicksPeriod_ns) / 1000; };
   inline uint32_t                 xTicks2ms(uint32_t ticks) const { return xTicks2us(ticks) / 1000; };
-  FdMc3pHandle&                   mc3p = MC3P1;
-  using Task                           = void (PmsmControl::*)();
+  using Task = void (PmsmControl::*)();
   Task tasks[4]{};
   bool PushTask(Task tsk) {
     if (tsk == nullptr) return false;

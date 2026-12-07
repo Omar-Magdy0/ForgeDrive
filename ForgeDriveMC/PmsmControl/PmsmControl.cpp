@@ -30,8 +30,8 @@ PmsmErr PmsmControl::Init() {
   FocInit();
   /* hardware initialization */
   POS1.Init();
-  FdMc3p_Init(MC3P1);
-  FdMc3p_WriteFloat(MC3P1);
+  Mc3p::Init();
+  Mc3p::WriteFloat();
   return PmsmErr_Ok;
 };
 void PmsmControl::ModelUpdate() {
@@ -49,6 +49,7 @@ void PmsmControl::XmcLoop() {
 }
 void PmsmControl::PwmConfigUpdate(ConfigPwm cfg) {
   Fd::AtomicGuard guard;
+  auto&           mc3p    = Mc3p::Handle();
   pTickPeriod_ns          = static_cast<uint32_t>(1'000'000'000 / static_cast<float>(cfg.pwm_hz));
   mc3p.config.pwm_hz      = cfg.pwm_hz;
   mc3p.config.deadtime_ns = cfg.deadtime_ns;
@@ -56,14 +57,14 @@ void PmsmControl::PwmConfigUpdate(ConfigPwm cfg) {
   mc3p.config.maxDuty     = cfg.maxDuty;
   mc3p.config.dtcThresh   = cfg.dtcThresh;
   mc3p.config.dtcActive   = cfg.dtcActive;
-  FdMc3p_ReconfigurePwm(MC3P1);
+  Mc3p::ReconfigurePwm();
   const int32_t dutySpan_Q15 = (int32_t)mc3p.maxDuty - mc3p.minDuty - (mc3p.config.dtcActive ? 2 * mc3p.dtcComp_Q15 : 0);
   focState.maxMod_Q15        = (dutySpan_Q15 > 0) ? roundf(cfg.maxModIdx * Fd::InvSqrt3 * dutySpan_Q15) : 0;
 }
 void PmsmControl::PwmLoop() {
-  FdMc3p_ReadSync(MC3P1, &eSyncMeas);
+  Mc3p::ReadSync(&eSyncMeas);
   switch (control.mcMode) {
-  case McMode_Idle: FdMc3p_WriteFloat(MC3P1); break;
+  case McMode_Idle: Mc3p::WriteFloat(); break;
   case McMode_Foc: FocPwmLoop(); break;
   case McMode_Scomm: ScommPwmLoop(); break;
   default: break;

@@ -78,7 +78,7 @@ void PmsmControl::FocPwmLoop() {
   }
   if (state.cMag_UQ15 > control.tripCMag_UQ15) state.fault |= (uint32_t)PmsmFault_Overcurrent;
   if (state.fault != (uint32_t)PmsmFault_Ok) {
-    FdMc3p_WriteFloat(MC3P1);
+    Mc3p::WriteFloat();
     POS1.PTickExit();
     return;
   }
@@ -105,6 +105,6 @@ void PmsmControl::FocPwmLoop() {
   Fd::InvPark_Q15(focState.vD_Q15, focState.vQ_Q15, sin, cos, valpha_Q15, vBeta_Q15);
   alpha_Q15 = ((int32_t)valpha_Q15 * 32768) / (state.vBus_Q15);
   beta_Q15  = ((int32_t)vBeta_Q15 * 32768) / (state.vBus_Q15);
-  FdMc3p_WriteSvm(MC3P1, alpha_Q15, beta_Q15);
+  Mc3p::WriteSvm(alpha_Q15, beta_Q15);
   POS1.PTickExit();
 }

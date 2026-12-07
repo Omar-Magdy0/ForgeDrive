@@ -14,9 +14,7 @@
  * DMA in circular double-buffer mode.
  */
 
-#ifndef MCADCPWM3P_H
-#define MCADCPWM3P_H
-
+#pragma once
 #include <stdint.h>
 #ifdef __cplusplus
 extern "C"
@@ -191,10 +189,6 @@ static inline void PrvMc3p_DtcUpdatePolarity(FdMc3pHandle *h, int16_t current, u
 }
 static inline int16_t PrvMc3p_DtcComp(FdMc3pHandle *h, uint8_t bit){return (h->dtcState & bit)? h->dtcComp_Q15 : -h->dtcComp_Q15;}
 static inline void PrvMc3p_DtcUpdateComp(FdMc3pHandle *h){h->dtcComp_Q15 = h->config.dtcActive?(int16_t)(((float)h->config.deadtime_ns*h->config.pwm_hz*1e-9f)*INT16_MAX + 0.5f) : 0;}
-{% for inst in mc3p.instances %}
-void PrvMc3p_{{inst.name}}_SectorUpdate(FdMc3pHandle *h, FdMc3pSector sector);
-void PrvMc3p_{{inst.name}}_HwInit(FdMc3pHandle *h);
-void PrvMc3p_{{inst.name}}_OffsetCalib(FdMc3pHandle *h);
 static inline FdMc3pMode FdMc3p_Sector2Mode(FdMc3pSector sector)
 {
     if (sector >= FdMc3pSector_Trap1 &&
@@ -207,6 +201,10 @@ static inline FdMc3pMode FdMc3p_Sector2Mode(FdMc3pSector sector)
 
     return FdMc3pMode_None;
 }
+{% for inst in mc3p.instances %}
+void PrvMc3p_{{inst.name}}_SectorUpdate(FdMc3pHandle *h, FdMc3pSector sector);
+void PrvMc3p_{{inst.name}}_HwInit(FdMc3pHandle *h);
+void PrvMc3p_{{inst.name}}_OffsetCalib(FdMc3pHandle *h);
 static inline void FdMc3p_{{inst.name}}_Init(FdMc3pHandle *h)
 {
     h->maxDuty = (uint16_t)((h->config.maxDuty) * 0x7FFF);
@@ -302,13 +300,6 @@ static inline void FdMc3p_{{inst.name}}_WriteSvm(FdMc3pHandle *h, int16_t alpha,
     FdMc3p_{{inst.name}}_WritePhaseDuty(h, h->dutyU, h->dutyV, h->dutyW);
     h->sectorLast = sector;
 }
-void FdMc3p_ScaleCompute(FdMc3pSync syncIdx, float gain, float offset, int16_t scale[2]);
-void FdMc3p_ScaleGet(FdMc3pHandle* h, FdMc3pSync syncIdx, float* gain, float* offset);
-__attribute__((always_inline)) static inline void FdMc3p_ScaleSet(FdMc3pHandle* h, FdMc3pSync syncIdx, const int16_t scale[2])
-{
-    h->syncScale[syncIdx][0] = scale[0];
-    h->syncScale[syncIdx][1] = scale[1];
-}
 __attribute__((weak)) void FdMc3p_{{inst.name}}_SyncPostScanCallback(void);
 __attribute__((weak)) void FdMc3p_{{inst.name}}_BgPostScanCallback(void);
 extern FdMc3pHandle {{inst.name}};
@@ -317,23 +308,35 @@ extern FdMc3pHandle {{inst.name}};
 // ==========================================
 // UNIFIED COMPILE-TIME DISPATCH MACROS
 // ==========================================
+// API 
 
-#define FDMC3P_DISPATCH_IMPL(inst, suffix) FdMc3p_##inst##suffix
-#define FDMC3P_DISPATCH(inst, suffix) FDMC3P_DISPATCH_IMPL(inst, suffix)
-#define FdMc3p_Init(inst) FDMC3P_DISPATCH(inst, _Init)(&(inst))
-#define FdMc3p_ReconfigurePwm(inst) FDMC3P_DISPATCH(inst, _ReconfigurePwm)(&(inst))
-#define FdMc3p_BgStartConv(inst) FDMC3P_DISPATCH(inst, _BgStartConv)(&(inst))
-#define FdMc3p_ReadSync(inst, data) FDMC3P_DISPATCH(inst, _ReadSync)(&(inst), data)
-#define FdMc3p_WritePhaseState(inst, state_u, state_v, state_w) FDMC3P_DISPATCH(inst, _WritePhaseState)(&(inst), state_u, state_v, state_w)
-#define FdMc3p_WritePhaseDuty(inst, duty_u, duty_v, duty_w) FDMC3P_DISPATCH(inst, _WritePhaseDuty)(&(inst), duty_u, duty_v, duty_w)
-#define FdMc3p_WriteFloat(inst) FDMC3P_DISPATCH(inst, _WriteFloat)(&(inst))
-#define FdMc3p_WriteTrap(inst, sector, duty) FDMC3P_DISPATCH(inst, _WriteTrap)(&(inst), sector, duty)
-#define FdMc3p_WriteSvm(inst, a, b) FDMC3P_DISPATCH(inst, _WriteSvm)(&(inst), a, b)
-
-
+void FdMc3pStatic_ScaleCompute(FdMc3pSync syncIdx, float gain, float offset, int16_t scale[2]);
+void FdMc3pHandle_ScaleGet(FdMc3pHandle* h, FdMc3pSync syncIdx, float* gain, float* offset);
+__attribute__((always_inline)) static inline void FdMc3pHandle_ScaleSet(FdMc3pHandle* h, FdMc3pSync syncIdx, const int16_t scale[2])
+{
+    h->syncScale[syncIdx][0] = scale[0];
+    h->syncScale[syncIdx][1] = scale[1];
+}
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif
+{% from "gen/api.j2" import api, api_method %}
+
+{% call(mode, inst) api("FdMc3p", "Mc3p", mc3p.instances) %}
+{{ api_method(mode, inst, "FdMc3p", "Init") }}
+{{ api_method(mode, inst, "FdMc3p", "ReconfigurePwm") }}
+{{ api_method(mode, inst, "FdMc3p", "BgStartConv") }}
+{{ api_method(mode, inst, "FdMc3p", "ReadSync", "void* scanData") }}
+{{ api_method(mode, inst, "FdMc3p", "WritePhaseState", "FdMc3pPhaseState state_u, FdMc3pPhaseState state_v, FdMc3pPhaseState state_w") }}
+{{ api_method(mode, inst, "FdMc3p", "WritePhaseDuty", "int16_t duty_u, int16_t duty_v, int16_t duty_w") }}
+{{ api_method(mode, inst, "FdMc3p", "WriteFloat") }}
+{{ api_method(mode, inst, "FdMc3p", "WriteTrap", "FdMc3pSector sector, int16_t duty") }}
+{{ api_method(mode, inst, "FdMc3p", "WriteSvm", "int16_t a, int16_t b") }}
+{{ api_method(mode, inst, "FdMc3p", "ScaleSet", "FdMc3pSync syncIdx, const int16_t scale[2]", kind="shared") }}
+{{ api_method(mode, inst, "FdMc3p", "ScaleGet", "FdMc3pSync syncIdx, float* gain, float* offset", kind="shared") }}
+{{ api_method(mode, inst, "FdMc3p", "ScaleCompute", "FdMc3pSync syncIdx, float gain, float offset, int16_t scale[2]", kind="static") }}
+{% endcall %}
+
+

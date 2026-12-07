@@ -1,5 +1,7 @@
 #pragma once
 #include "PmsmControl/PmsmControl.h"
+#include "Timer.h"
+#include "Usbxch.h"
 #include <stdio.h>
 #include <string.h>
 //=======================================================
@@ -14,6 +16,8 @@ extern "C" {
 #ifdef __cplusplus
 }
 #endif
+using Usb   = Fd::USB1;
+using TimMc = Fd::TIMERxMC;
 void onPmsmFault(void*, PmsmFault err);
 class Sys {
   static ConfigGen configGen;

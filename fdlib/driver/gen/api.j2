@@ -1,0 +1,107 @@
+{# Extract argument names from parameter declarations #}
+{% macro param_args(params) -%}
+{%- if params -%}
+{%- for param in params.split(',') -%}
+{{ param.strip().split()[-1].split('[')[0].lstrip('*&') }}
+{{- ', ' if not loop.last else '' -}}
+{%- endfor -%}
+{%- endif -%}
+{%- endmacro %}
+{# Generate static instance dispatch macro #}
+{% macro static_dispatch(prefix, method, params='', shared=false) -%}
+{% set args = param_args(params) -%}
+#define {{ prefix }}Inst_{{ method }}(inst{{ ', ' ~ args if args else '' }}) {% if shared %}{{ prefix }}Handle_{{ method
+}}{% else %}{{ prefix }}_##inst##_{{ method }}{% endif %}(&(inst){% for arg in args.split(',') if args %}, ({{
+arg.strip() }}){% endfor %})
+{%- endmacro %}
+{# Generate runtime instance dispatcher #}
+{% macro dispatch(prefix, instances, method, params='', ret='void', fallback='0') -%}
+{% set args = param_args(params) -%}
+static inline {{ ret }} {{ prefix }}_{{ method }}({{ prefix }}Inst inst{{ ', ' ~ params if params else '' }})
+{
+switch (inst) {
+{% for inst in instances %}
+case {{ prefix }}Inst_{{ inst.name }}: {{ 'return ' if ret != 'void' else '' }}{{ prefix }}Inst_{{ method }}({{ inst.name }}{{ ', ' ~ args if args else '' }});{% if ret == 'void' %}break;{% endif %}
+
+{% endfor %}
+default:{{ 'break' if ret == 'void' else 'return ' ~ fallback }};
+}
+}
+{%- endmacro %}
+{# Generate instance-bound C++ method #}
+{% macro cpp_template_method(prefix, inst, method, params='', ret='void') -%}
+{% set args = param_args(params) -%}
+static {{ ret }} {{ method }}({{ params }}){return {{ prefix }}Inst_{{ method }}({{ inst }}{{ ', ' ~ args if args else '' }});}
+{%- endmacro %}
+
+{# Generate instance-independent C++ method #}
+{% macro cpp_static_method(prefix, method, params='', ret='void') -%}
+static {{ ret }} {{ method }}({{ params }}){return ::{{ prefix }}Static_{{ method }}({{ param_args(params) }});}
+{%- endmacro %}
+{# Unified API method declaration #}
+{% macro api_method(mode, inst, prefix, method, params='', ret='void', fallback='0', kind='instance') -%}
+{% if kind == 'static' %}{% if mode == 'cpp_base' %}{{ cpp_static_method(prefix, method, params, ret) }}{% endif %}{% elif mode == 'c_static' %}{{ static_dispatch(prefix, method, params, kind == 'shared') }}{% elif mode == 'c_runtime' %}{{ dispatch(prefix, inst, method, params, ret, fallback) }}{% elif mode == 'cpp_instance' %}{{ cpp_template_method(prefix, inst, method, params, ret) }}{% endif %}
+{%- endmacro %}
+{# Generate complete C and C++ binding interfaces #}
+{% macro api(prefix, name, instances) -%}
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef enum {
+{% for inst in instances %}
+    {{ prefix }}Inst_{{ inst.name }} = {{ loop.index0 }},
+{% endfor %}
+    {{ prefix }}Inst_Count = {{ instances | length }},
+} {{ prefix }}Inst;
+
+/* Static C API */
+#define {{ prefix }}Inst_Handle(inst) (&(inst))
+{{ caller('c_static', none) }}
+/* Runtime C API */
+static inline {{ prefix }}Handle* {{ prefix }}_Handle({{ prefix }}Inst inst)
+{
+    switch (inst) {
+{% for inst in instances %}
+    case {{ prefix }}Inst_{{ inst.name }}: return &{{ inst.name }};
+{% endfor %}
+    default: return NULL;
+    }
+}
+{{ caller('c_runtime', instances) }}
+
+#ifdef __cplusplus
+} /* extern "C" */
+
+/* Static C++ API */
+namespace Fd {
+
+struct {{ name }}Base
+{
+    static constexpr unsigned Count(){return {{ prefix }}Inst_Count;}
+{{ caller('cpp_base', none) | trim | indent(4, true) }}
+};
+
+template<{{ prefix }}Inst Inst>
+struct {{ name }};
+
+{% for inst in instances %}
+template<>
+struct {{ name }}<{{ prefix }}Inst_{{ inst.name }}> : {{ name }}Base
+{
+    static constexpr {{ prefix }}Inst Instance(){return {{ prefix }}Inst_{{ inst.name }};}
+    static constexpr {{ prefix }}Handle& Handle(){return ::{{ inst.name }};}
+{{ caller('cpp_instance', inst.name) | trim | indent(4, true) }}
+};
+{% endfor %}
+
+{% for inst in instances %}
+using {{ inst.name }} = {{ name }}<{{ prefix }}Inst_{{ inst.name }}>;
+{% endfor %}
+
+} /* namespace Fd */
+
+#endif /* __cplusplus */
+
+{%- endmacro %}

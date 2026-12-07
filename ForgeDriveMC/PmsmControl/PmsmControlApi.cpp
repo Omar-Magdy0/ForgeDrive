@@ -65,6 +65,7 @@ PmsmErr     PmsmControl::SetConfigPwm(ConfigPwm cfg) {
 }
 ConfigPwm PmsmControl::GetConfigPwm() const {
   ConfigPwm cfg;
+  auto&     mc3p             = Mc3p::Handle();
   cfg.deadtime_ns            = mc3p.config.deadtime_ns;
   cfg.maxDuty                = (float)mc3p.config.maxDuty;
   cfg.minDuty                = (float)mc3p.config.minDuty;
@@ -76,37 +77,39 @@ ConfigPwm PmsmControl::GetConfigPwm() const {
   return cfg;
 }
 PmsmErr PmsmControl::SetConfigAnalog(ConfigAnalog cfg) {
+  auto& mc3p = Mc3p::Handle();
   if (control.mcMode != McMode_Idle || mc3p.mode != FdMc3pMode_None) { return PmsmErr_ConfigNotAllowed; }
   int16_t scale[FDMC3P_SYNC_CHANNELS_MAX][2];
-  FdMc3p_ScaleCompute(FdMc3pSync_VsBus, cfg.vsBus.gain, cfg.vsBus.offset, scale[FdMc3pSync_VsBus]);
-  FdMc3p_ScaleCompute(FdMc3pSync_VsU, cfg.vsU.gain, cfg.vsU.offset, scale[FdMc3pSync_VsU]);
-  FdMc3p_ScaleCompute(FdMc3pSync_VsV, cfg.vsV.gain, cfg.vsV.offset, scale[FdMc3pSync_VsV]);
-  FdMc3p_ScaleCompute(FdMc3pSync_VsW, cfg.vsW.gain, cfg.vsW.offset, scale[FdMc3pSync_VsW]);
-  FdMc3p_ScaleCompute(FdMc3pSync_CsU, cfg.csU_csBus.gain, cfg.csU_csBus.offset, scale[FdMc3pSync_CsU]);
-  FdMc3p_ScaleCompute(FdMc3pSync_CsV, cfg.csV.gain, cfg.csV.offset, scale[FdMc3pSync_CsV]);
-  FdMc3p_ScaleCompute(FdMc3pSync_CsW, cfg.csW.gain, cfg.csW.offset, scale[FdMc3pSync_CsW]);
+  Mc3p::ScaleCompute(FdMc3pSync_VsBus, cfg.vsBus.gain, cfg.vsBus.offset, scale[FdMc3pSync_VsBus]);
+  Mc3p::ScaleCompute(FdMc3pSync_VsU, cfg.vsU.gain, cfg.vsU.offset, scale[FdMc3pSync_VsU]);
+  Mc3p::ScaleCompute(FdMc3pSync_VsV, cfg.vsV.gain, cfg.vsV.offset, scale[FdMc3pSync_VsV]);
+  Mc3p::ScaleCompute(FdMc3pSync_VsW, cfg.vsW.gain, cfg.vsW.offset, scale[FdMc3pSync_VsW]);
+  Mc3p::ScaleCompute(FdMc3pSync_CsU, cfg.csU_csBus.gain, cfg.csU_csBus.offset, scale[FdMc3pSync_CsU]);
+  Mc3p::ScaleCompute(FdMc3pSync_CsV, cfg.csV.gain, cfg.csV.offset, scale[FdMc3pSync_CsV]);
+  Mc3p::ScaleCompute(FdMc3pSync_CsW, cfg.csW.gain, cfg.csW.offset, scale[FdMc3pSync_CsW]);
   {
     Fd::AtomicGuard guard;
-    FdMc3p_ScaleSet(&mc3p, FdMc3pSync_VsBus, scale[FdMc3pSync_VsBus]);
-    FdMc3p_ScaleSet(&mc3p, FdMc3pSync_VsU, scale[FdMc3pSync_VsU]);
-    FdMc3p_ScaleSet(&mc3p, FdMc3pSync_VsV, scale[FdMc3pSync_VsV]);
-    FdMc3p_ScaleSet(&mc3p, FdMc3pSync_VsW, scale[FdMc3pSync_VsW]);
-    FdMc3p_ScaleSet(&mc3p, FdMc3pSync_CsU, scale[FdMc3pSync_CsU]);
-    FdMc3p_ScaleSet(&mc3p, FdMc3pSync_CsV, scale[FdMc3pSync_CsV]);
-    FdMc3p_ScaleSet(&mc3p, FdMc3pSync_CsW, scale[FdMc3pSync_CsW]);
+    Mc3p::ScaleSet(FdMc3pSync_VsBus, scale[FdMc3pSync_VsBus]);
+    Mc3p::ScaleSet(FdMc3pSync_VsU, scale[FdMc3pSync_VsU]);
+    Mc3p::ScaleSet(FdMc3pSync_VsV, scale[FdMc3pSync_VsV]);
+    Mc3p::ScaleSet(FdMc3pSync_VsW, scale[FdMc3pSync_VsW]);
+    Mc3p::ScaleSet(FdMc3pSync_CsU, scale[FdMc3pSync_CsU]);
+    Mc3p::ScaleSet(FdMc3pSync_CsV, scale[FdMc3pSync_CsV]);
+    Mc3p::ScaleSet(FdMc3pSync_CsW, scale[FdMc3pSync_CsW]);
     mc3p.config.offsetCalib = cfg.offsetCalib;
   }
   return PmsmErr_Ok;
 }
 ConfigAnalog PmsmControl::GetConfigAnalog() const {
   ConfigAnalog cfg;
-  FdMc3p_ScaleGet(&mc3p, FdMc3pSync_VsBus, &cfg.vsBus.gain, &cfg.vsBus.offset);
-  FdMc3p_ScaleGet(&mc3p, FdMc3pSync_VsU, &cfg.vsU.gain, &cfg.vsU.offset);
-  FdMc3p_ScaleGet(&mc3p, FdMc3pSync_VsV, &cfg.vsV.gain, &cfg.vsV.offset);
-  FdMc3p_ScaleGet(&mc3p, FdMc3pSync_VsW, &cfg.vsW.gain, &cfg.vsW.offset);
-  FdMc3p_ScaleGet(&mc3p, FdMc3pSync_CsU, &cfg.csU_csBus.gain, &cfg.csU_csBus.offset);
-  FdMc3p_ScaleGet(&mc3p, FdMc3pSync_CsV, &cfg.csV.gain, &cfg.csV.offset);
-  FdMc3p_ScaleGet(&mc3p, FdMc3pSync_CsW, &cfg.csW.gain, &cfg.csW.offset);
+  auto&        mc3p = Mc3p::Handle();
+  Mc3p::ScaleGet(FdMc3pSync_VsBus, &cfg.vsBus.gain, &cfg.vsBus.offset);
+  Mc3p::ScaleGet(FdMc3pSync_VsU, &cfg.vsU.gain, &cfg.vsU.offset);
+  Mc3p::ScaleGet(FdMc3pSync_VsV, &cfg.vsV.gain, &cfg.vsV.offset);
+  Mc3p::ScaleGet(FdMc3pSync_VsW, &cfg.vsW.gain, &cfg.vsW.offset);
+  Mc3p::ScaleGet(FdMc3pSync_CsU, &cfg.csU_csBus.gain, &cfg.csU_csBus.offset);
+  Mc3p::ScaleGet(FdMc3pSync_CsV, &cfg.csV.gain, &cfg.csV.offset);
+  Mc3p::ScaleGet(FdMc3pSync_CsW, &cfg.csW.gain, &cfg.csW.offset);
   cfg.offsetCalib = mc3p.config.offsetCalib;
   return cfg;
 }

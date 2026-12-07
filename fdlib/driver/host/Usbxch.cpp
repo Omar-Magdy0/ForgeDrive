@@ -6,11 +6,11 @@
 #include <iostream>
 #include <vector>
 
-{% set inst = usbxch %}
+{% for inst in usbxch.instances %}
 FdUsbxchHandle {{inst.name}};
 
-std::vector<uint8_t> rxring_mock1;
-std::vector<uint8_t> rxring_mock2;
+std::vector<uint8_t> {{inst.name}}_rxring_mock1;
+std::vector<uint8_t> {{inst.name}}_rxring_mock2;
 
 void FdUsbxch_{{inst.name}}_Init(FdUsbxchHandle *h)
 {
@@ -91,11 +91,11 @@ bool FdUsbxch_{{inst.name}}_ReadReserve(FdUsbxchHandle *h,
         return false;
     auto split1 = std::rand() % (received + 1);
     auto split2 = received - split1;
-    rxring_mock1.assign(incoming.begin(), incoming.begin() + split1);
-    rxring_mock2.assign(incoming.begin() + split1, incoming.begin() + received);
+    {{inst.name}}_rxring_mock1.assign(incoming.begin(), incoming.begin() + split1);
+    {{inst.name}}_rxring_mock2.assign(incoming.begin() + split1, incoming.begin() + received);
     
-    *readptr1 = rxring_mock1.data();
-    *readptr2 = rxring_mock2.data();
+    *readptr1 = {{inst.name}}_rxring_mock1.data();
+    *readptr2 = {{inst.name}}_rxring_mock2.data();
     *cont1 = static_cast<uint16_t>(split1);
     *cont2 = static_cast<uint16_t>(split2);
     return true;
@@ -105,19 +105,20 @@ bool FdUsbxch_{{inst.name}}_ReadCommit(FdUsbxchHandle *h, size_t len)
 {
     (void)h;
 
-    size_t total = rxring_mock1.size() + rxring_mock2.size();
+    size_t total = {{inst.name}}_rxring_mock1.size() + {{inst.name}}_rxring_mock2.size();
 
     if (len > total)
         return false;
 
-    size_t consume1 = std::min(len, rxring_mock1.size());
+    size_t consume1 = std::min(len, {{inst.name}}_rxring_mock1.size());
     size_t consume2 = len - consume1;
 
-    rxring_mock1.erase(rxring_mock1.begin(),
-                       rxring_mock1.begin() + consume1);
+    {{inst.name}}_rxring_mock1.erase({{inst.name}}_rxring_mock1.begin(),
+                       {{inst.name}}_rxring_mock1.begin() + consume1);
 
-    rxring_mock2.erase(rxring_mock2.begin(),
-                       rxring_mock2.begin() + consume2);
+    {{inst.name}}_rxring_mock2.erase({{inst.name}}_rxring_mock2.begin(),
+                       {{inst.name}}_rxring_mock2.begin() + consume2);
 
     return true;
 }
+{% endfor %}

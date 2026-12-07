@@ -1,8 +1,6 @@
 #include "Sys.h"
 #include "Abf.h"
 #include "Drv.h"
-#include "Timer.h"
-#include "Usbxch.h"
 #include "fdmc.pb.h"
 #include "platform.h"
 #include <stdalign.h>
@@ -33,9 +31,9 @@ inline void RpcHandle(etl::span<uint8_t> data) {
   Rpc::DispatchStack           stack = {0, 0, argStack, retStack};
   Sys::rpcServer.Dispatch(data, txBuf, stack, toWrite);
   if (Abf_Write(abfHdr, txBuf, toWrite, (uint8_t)AbfId_Rpc) == AbfErr_Ok) {
-    FdUsbxch_Write(USB1, abfHdr, ABF_HDR_SZ);
-    FdUsbxch_Write(USB1, txBuf, toWrite);
-    FdUsbxch_Flush(USB1);
+    Usb::Write(abfHdr, ABF_HDR_SZ);
+    Usb::Write(txBuf, toWrite);
+    Usb::Flush();
   }
 }
 void FrameHandle(uint8_t id, etl::span<uint8_t> data) {
@@ -58,11 +56,11 @@ void lcom(void* _ctx) {
   Abf_InitReader(&frameReader);
   for (;;) {
     // Reading here
-    auto available = FdUsbxch_ReadAvailable(USB1);
+    auto available = Usb::ReadAvailable();
     if (available) {
       void *   r1, *r2;
       uint16_t c1, c2;
-      FdUsbxch_ReadReserve(USB1, &r1, &c1, &r2, &c2);
+      Usb::ReadReserve(&r1, &c1, &r2, &c2);
       auto Process = [&](const uint8_t* data, size_t length) {
         size_t offset = 0;
         while (offset < length) {
@@ -77,7 +75,7 @@ void lcom(void* _ctx) {
       };
       if (c1) Process(static_cast<const uint8_t*>(r1), c1);
       if (c2) Process(static_cast<const uint8_t*>(r2), c2);
-      FdUsbxch_ReadCommit(USB1, c1 + c2);
+      Usb::ReadCommit(c1 + c2);
     }
     // Check for writers requests
     // TODO: add daq stream / codec processing and writing
@@ -108,9 +106,9 @@ void      Sys::init() {
   FdDrv_Init(&DRV); // Driver initialization
   FdDrv_CCntInit();
   platform_init();
-  FdUsbxch_Init(USB1);
-  FdTimer_Init(TIMERxMC, configGen.xtick_hz);
-  FdTimer_Enable(TIMERxMC, true);
+  Usb::Init();
+  TimMc::Init(configGen.xtick_hz);
+  TimMc::Enable(true);
   lcomHandle     = xTaskCreateStatic(lcom, "lcom", std::size(lcomStack), NULL, LCOM_PRIO, lcomStack, &lcomBuf);
   ctrlHandle     = xTaskCreateStatic(ctrl, "ctrl", std::size(ctrlStack), NULL, CTRL_PRIO, ctrlStack, &ctrlBuf);
   bool config_ok = true;
