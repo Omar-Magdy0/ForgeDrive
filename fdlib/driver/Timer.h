@@ -18,10 +18,10 @@ static inline uint32_t FdTimer_{{ inst.name }}_PeriodNs(FdTimerHandle *h, uint32
     if (ns == 0U)return 0;
     return FdTimer_{{ inst.name }}_Frequency(h, 1000000000U / ns);
 }
-uint32_t FdTimer_{{inst.name}}_Enable(FdTimerHandle *h, uint8_t en);
+uint32_t FdTimer_{{inst.name}}_Enable(FdTimerHandle *h, bool en);
 
-__attribute__((weak)) void FdTimer_{{inst.name}}_PeriodCallback(void);
-__attribute__((weak)) void FdTimer_{{inst.name}}_ChannelCallback(uint8_t channelNum);
+void FdTimer_{{inst.name}}_OnPeriod(void);
+void FdTimer_{{inst.name}}_OnChannel(unsigned int channelNum);
 extern FdTimerHandle {{inst.name}};
 {% endfor %}
 
@@ -36,5 +36,5 @@ extern FdTimerHandle {{inst.name}};
 {{ api_method(mode, inst, "FdTimer", "Init", "uint32_t freq", ret="uint32_t") }}
 {{ api_method(mode, inst, "FdTimer", "Frequency", "uint32_t freq", ret="uint32_t") }}
 {{ api_method(mode, inst, "FdTimer", "PeriodNs", "uint32_t ns", ret="uint32_t") }}
-{{ api_method(mode, inst, "FdTimer", "Enable", "uint8_t en", ret="uint32_t") }}
+{{ api_method(mode, inst, "FdTimer", "Enable", "bool en", ret="uint32_t") }}
 {% endcall %}

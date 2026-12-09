@@ -50,7 +50,7 @@ typedef struct {
     int8_t sign;
 } inj_rank_t;
 
-void FdMc3p_ScaleCompute(FdMc3pSync syncIdx, float gain, float offset, int16_t scale[2])
+void FdMc3pStatic_ScaleCompute(FdMc3pSync syncIdx, float gain, float offset, int16_t scale[2])
 {
     float puScale = 0;
     if(syncIdx >= FdMc3pSync_VsBus && syncIdx <= FdMc3pSync_VsW)
@@ -62,7 +62,7 @@ void FdMc3p_ScaleCompute(FdMc3pSync syncIdx, float gain, float offset, int16_t s
     scale[0] = (int16_t)roundf((gain / puScale) * DRV.adc2Vlt * 32768.0f * (1UL << ADC_RES));
     scale[1] = (int16_t)roundf(offset / DRV.adc2Vlt);
 }
-void FdMc3p_ScaleGet(FdMc3pHandle* h, FdMc3pSync syncIdx, float* gain, float* offset)
+void FdMc3pHandle_ScaleGet(FdMc3pHandle* h, FdMc3pSync syncIdx, float* gain, float* offset)
 {
     float scale = 0;
     if(syncIdx >= FdMc3pSync_VsBus && syncIdx <= FdMc3pSync_VsW)
@@ -537,16 +537,16 @@ void FdMc3p_{{inst.name}}_ReadSync(FdMc3pHandle *h, void *data)
         
         {% endif %}
         // Dead-time compensation
-        PrvMc3p_DtcUpdatePolarity(h, svm->cU_Q15, (1 << 0));
-        PrvMc3p_DtcUpdatePolarity(h, svm->cV_Q15, (1 << 1));
-        PrvMc3p_DtcUpdatePolarity(h, svm->cW_Q15, (1 << 2));
+        PrvMc3p_DtcUpdatePolarity(h, svm->cU_Q15, 0);
+        PrvMc3p_DtcUpdatePolarity(h, svm->cV_Q15, 1);
+        PrvMc3p_DtcUpdatePolarity(h, svm->cW_Q15, 2);
     }
     else if (is_trap)
     {
         FdMc3pTrapData *trap = (FdMc3pTrapData *)data;
         trap->vBemf_Q15 = ((int32_t)h->rankScale[1][0] * ((int32_t)LL_ADC_INJ_ReadConversionData12(adc, LL_ADC_INJ_RANK_2) - h->rankScale[1][1])) >> ADC_RES;
         trap->cBus_Q15 =  ((int32_t)h->rankScale[2][0] * ((int32_t)LL_ADC_INJ_ReadConversionData12(adc, LL_ADC_INJ_RANK_3) - h->rankScale[2][1])) >> ADC_RES;
-        PrvMc3p_DtcUpdatePolarity(h, trap->cBus_Q15, (1 << 3));
+        PrvMc3p_DtcUpdatePolarity(h, trap->cBus_Q15, 3);
     }
 }
 void FdMc3p_{{inst.name}}_BgStartConv(FdMc3pHandle *h)
@@ -555,8 +555,6 @@ void FdMc3p_{{inst.name}}_BgStartConv(FdMc3pHandle *h)
 }
 
 //Create static instances here of fd mc3p
-__attribute__((weak)) void FdMc3p_{{inst.name}}_SyncPostScanCallback(void){}
-__attribute__((weak)) void FdMc3p_{{inst.name}}_BgPostScanCallback(void){}
 FdMc3pHandle {{inst.name}};
 
 void {{inst.name}}_bg_dma_irqhandler()
@@ -564,7 +562,7 @@ void {{inst.name}}_bg_dma_irqhandler()
     DMA_TypeDef *bg_dma = {{bg_dma.dma}};
     if (LL_DMA_IsActiveFlag_TC{{bg_dma.irq_flag_num}}(bg_dma)) {
         LL_DMA_ClearFlag_TC{{bg_dma.irq_flag_num}}(bg_dma);
-        FdMc3p_{{inst.name}}_BgPostScanCallback();
+        FdMc3p_{{inst.name}}_OnBgScan();
     }
 }
 void {{inst.name}}_adc_irqhandler()
@@ -572,7 +570,7 @@ void {{inst.name}}_adc_irqhandler()
     ADC_TypeDef *adc = ADC{{ inst.analog.adc }};
     if (LL_ADC_IsActiveFlag_JEOS(adc)) {
         LL_ADC_ClearFlag_JEOS(adc);
-        FdMc3p_{{ inst.name }}_SyncPostScanCallback();
+        FdMc3p_{{ inst.name }}_OnSyncScan();
     }
 }
 void {{inst.name}}_tim_up_irqhandler()

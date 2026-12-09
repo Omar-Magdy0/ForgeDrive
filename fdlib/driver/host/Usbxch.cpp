@@ -25,7 +25,7 @@ void FdUsbxch_{{inst.name}}_Init(FdUsbxchHandle *h)
     }
 }
 
-uint32_t FdUsbxch_{{inst.name}}_Write(FdUsbxchHandle *h, const uint8_t *data, uint32_t length)
+uint32_t FdUsbxch_{{inst.name}}_Write(FdUsbxchHandle *h, const unsigned char *data, uint32_t length)
 {
     SilServer &server = SilServer::Instance();
     size_t written = 0;
@@ -33,7 +33,7 @@ uint32_t FdUsbxch_{{inst.name}}_Write(FdUsbxchHandle *h, const uint8_t *data, ui
     return written;
 }
 
-uint32_t FdUsbxch_{{inst.name}}_Read(FdUsbxchHandle *h, uint8_t *data, uint32_t length)
+uint32_t FdUsbxch_{{inst.name}}_Read(FdUsbxchHandle *h, unsigned char *data, uint32_t length)
 {
     SilServer &server = SilServer::Instance();
     asio::error_code ec;

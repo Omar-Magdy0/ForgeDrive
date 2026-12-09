@@ -7,13 +7,13 @@
 extern "C" {
 #endif
 typedef struct {
-  uint8_t*          buffer;   // pointer to the buffer memory
+  unsigned char*    buffer;   // pointer to the buffer memory
   uint16_t          capacity; // total capacity of the buffer (number of elements)
   volatile uint16_t head;
   volatile uint16_t tail;
 } FdCRing;
 static inline void FdCRing_Init(FdCRing* cb, void* storage, uint16_t capacity) {
-  cb->buffer   = (uint8_t*)storage;
+  cb->buffer   = (unsigned char*)storage;
   cb->capacity = capacity;
   cb->head     = 0;
   cb->tail     = 0;

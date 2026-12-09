@@ -172,4 +172,3 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE
     FONTS_DIR="${THIRDPARTY_DIR}/fonts"
     SILSERVER_IP_ADDRESS="127.0.0.1"
 )
-

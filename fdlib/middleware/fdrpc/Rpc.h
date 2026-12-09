@@ -7,10 +7,10 @@
 #include <stdint.h>
 namespace Rpc {
 struct DispatchStack {
-  uint16_t           id;
-  uint16_t           rid;
-  etl::span<uint8_t> arg;
-  etl::span<uint8_t> ret;
+  uint16_t                 id;
+  uint16_t                 rid;
+  etl::span<unsigned char> arg;
+  etl::span<unsigned char> ret;
 };
 struct Method {
   const uint16_t      id;
@@ -44,7 +44,7 @@ public:
     }
     return DispatchSts_Ok;
   }
-  DispatchSts Dispatch(etl::span<uint8_t> rx, etl::span<uint8_t> tx, DispatchStack stack, size_t& written) {
+  DispatchSts Dispatch(etl::span<unsigned char> rx, etl::span<unsigned char> tx, DispatchStack stack, size_t& written) {
     written         = 0;
     uint16_t&   id  = stack.id;
     uint16_t&   rid = stack.rid;
@@ -58,10 +58,10 @@ public:
       sts = Decode(method->arg, rx.subspan(4), stack.arg.data());
       if (sts == DispatchSts_Ok) sts = method->cb(stack);
       if (sts == DispatchSts_Ok) {
-        tx[0]         = static_cast<uint8_t>(id);
-        tx[1]         = static_cast<uint8_t>(id >> 8);
-        tx[2]         = static_cast<uint8_t>(rid);
-        tx[3]         = static_cast<uint8_t>(rid >> 8);
+        tx[0]         = static_cast<unsigned char>(id);
+        tx[1]         = static_cast<unsigned char>(id >> 8);
+        tx[2]         = static_cast<unsigned char>(rid);
+        tx[3]         = static_cast<unsigned char>(rid >> 8);
         size_t ret_sz = 0;
         sts           = Encode(method->ret, stack.ret.data(), tx.subspan(4), ret_sz);
         written       = 4 + ret_sz;
@@ -70,27 +70,27 @@ public:
     if (sts != DispatchSts_Ok) sts = Err(id, rid, sts, tx, written);
     return sts;
   };
-  DispatchSts Encode(const pb_msgdesc_t* desc, const void* src, etl::span<uint8_t> output, size_t& written) {
+  DispatchSts Encode(const pb_msgdesc_t* desc, const void* src, etl::span<unsigned char> output, size_t& written) {
     pb_ostream_t stream = pb_ostream_from_buffer(output.data(), output.size());
     bool         Sts    = pb_encode(&stream, desc, src);
     written             = stream.bytes_written;
     return Sts ? DispatchSts_Ok : DispatchSts_InternalErr;
   }
-  DispatchSts Decode(const pb_msgdesc_t* desc, etl::span<const uint8_t> input, void* dst) {
+  DispatchSts Decode(const pb_msgdesc_t* desc, etl::span<const unsigned char> input, void* dst) {
     pb_istream_t stream = pb_istream_from_buffer(input.data(), input.size());
     bool         Sts    = pb_decode(&stream, desc, dst);
     return Sts ? DispatchSts_Ok : DispatchSts_InvalidArg;
   }
-  DispatchSts Err(uint16_t id, uint16_t rid, DispatchSts err, etl::span<uint8_t> buf, size_t& written) {
-    constexpr size_t headerSz = sizeof(uint16_t) * 3 + sizeof(uint8_t);
+  DispatchSts Err(uint16_t id, uint16_t rid, DispatchSts err, etl::span<unsigned char> buf, size_t& written) {
+    constexpr size_t headerSz = sizeof(uint16_t) * 3 + sizeof(unsigned char);
     if (buf.size() < headerSz) return DispatchSts_InternalErr;
     buf[0]  = 0;
     buf[1]  = 0;
-    buf[2]  = static_cast<uint8_t>(id);
-    buf[3]  = static_cast<uint8_t>(id >> 8);
-    buf[4]  = static_cast<uint8_t>(rid);
-    buf[5]  = static_cast<uint8_t>(rid >> 8);
-    buf[6]  = static_cast<uint8_t>(err);
+    buf[2]  = static_cast<unsigned char>(id);
+    buf[3]  = static_cast<unsigned char>(id >> 8);
+    buf[4]  = static_cast<unsigned char>(rid);
+    buf[5]  = static_cast<unsigned char>(rid >> 8);
+    buf[6]  = static_cast<unsigned char>(err);
     written = headerSz;
     return err;
   }

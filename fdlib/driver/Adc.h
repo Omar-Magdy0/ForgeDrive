@@ -1,7 +1,7 @@
 #pragma once
 #include <stdint.h>
-
+#include "Drv.h"
 
 uint16_t FdAdc_SampleSingle(uint32_t channel);
 void FdAdc_Calibrate();
-extern uint8_t FdAdc_CommonInitialized;
+extern bool FdAdc_CommonInitialized;

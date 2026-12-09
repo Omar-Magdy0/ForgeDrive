@@ -24,6 +24,8 @@ uint32_t FdDrv_CCnt(void)
 {
     #if FDDRV_CCNT_AVAILABLE
     return DWT->CYCCNT;
+    #else 
+    return 0;
     #endif
 }
 

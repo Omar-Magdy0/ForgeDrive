@@ -4,11 +4,12 @@ extern "C" {
 #include "fdmc.pb.h"
 }
 #include "Rpc.h"
+#include <stddef.h>
 
 namespace Fdmc
 {
-#define FDRPC_MAX(a, b) ( ((a) > (b)) ? (a) : (b))
-using namespace Rpc;
+static constexpr size_t FDRPC_MAX(size_t a, size_t b) { return a > b ? a : b; }
+
 constexpr uint16_t MaxArgEncodeSz = FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(0, Setpoint_size), Empty_size), PmsmModel_size), Empty_size), ControlMode_size), Empty_size), ConfigPwm_size), Empty_size), ConfigAnalog_size), Empty_size), Pid_size), GetPidArg_size), ConfigScomm_size), Empty_size), Empty_size), Empty_size), Empty_size), Empty_size), Empty_size);
 constexpr uint16_t MaxRetEncodeSz = FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(0, PmsmErrRet_size), Setpoint_size), PmsmErrRet_size), PmsmModel_size), PmsmErrRet_size), ControlMode_size), PmsmErrRet_size), ConfigPwm_size), PmsmErrRet_size), ConfigAnalog_size), PmsmErrRet_size), Pid_size), PmsmErrRet_size), ConfigScomm_size), PmsmErrRet_size), PmsmFaultRet_size), MechTele_size), ElecTele_size), FocTele_size);
 constexpr uint16_t MaxArgStructSz = FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(FDRPC_MAX(0, sizeof(Setpoint)), sizeof(Empty)), sizeof(PmsmModel)), sizeof(Empty)), sizeof(ControlMode)), sizeof(Empty)), sizeof(ConfigPwm)), sizeof(Empty)), sizeof(ConfigAnalog)), sizeof(Empty)), sizeof(Pid)), sizeof(GetPidArg)), sizeof(ConfigScomm)), sizeof(Empty)), sizeof(Empty)), sizeof(Empty)), sizeof(Empty)), sizeof(Empty)), sizeof(Empty));
@@ -36,26 +37,26 @@ enum Id : uint16_t {
 };
 template<Id id>
 struct MethodTraits;
-Rpc::DispatchSts SetSetpoint(DispatchStack);
-Rpc::DispatchSts GetSetpoint(DispatchStack);
-Rpc::DispatchSts SetModel(DispatchStack);
-Rpc::DispatchSts GetModel(DispatchStack);
-Rpc::DispatchSts SetControlMode(DispatchStack);
-Rpc::DispatchSts GetControlMode(DispatchStack);
-Rpc::DispatchSts SetConfigPwm(DispatchStack);
-Rpc::DispatchSts GetConfigPwm(DispatchStack);
-Rpc::DispatchSts SetConfigAnalog(DispatchStack);
-Rpc::DispatchSts GetConfigAnalog(DispatchStack);
-Rpc::DispatchSts SetPid(DispatchStack);
-Rpc::DispatchSts GetPid(DispatchStack);
-Rpc::DispatchSts SetConfigScomm(DispatchStack);
-Rpc::DispatchSts GetConfigScomm(DispatchStack);
-Rpc::DispatchSts ClearFault(DispatchStack);
-Rpc::DispatchSts GetFault(DispatchStack);
-Rpc::DispatchSts GetMechTele(DispatchStack);
-Rpc::DispatchSts GetElecTele(DispatchStack);
-Rpc::DispatchSts GetFocTele(DispatchStack);
-inline constexpr Method registry[] = {
+Rpc::DispatchSts SetSetpoint(Rpc::DispatchStack);
+Rpc::DispatchSts GetSetpoint(Rpc::DispatchStack);
+Rpc::DispatchSts SetModel(Rpc::DispatchStack);
+Rpc::DispatchSts GetModel(Rpc::DispatchStack);
+Rpc::DispatchSts SetControlMode(Rpc::DispatchStack);
+Rpc::DispatchSts GetControlMode(Rpc::DispatchStack);
+Rpc::DispatchSts SetConfigPwm(Rpc::DispatchStack);
+Rpc::DispatchSts GetConfigPwm(Rpc::DispatchStack);
+Rpc::DispatchSts SetConfigAnalog(Rpc::DispatchStack);
+Rpc::DispatchSts GetConfigAnalog(Rpc::DispatchStack);
+Rpc::DispatchSts SetPid(Rpc::DispatchStack);
+Rpc::DispatchSts GetPid(Rpc::DispatchStack);
+Rpc::DispatchSts SetConfigScomm(Rpc::DispatchStack);
+Rpc::DispatchSts GetConfigScomm(Rpc::DispatchStack);
+Rpc::DispatchSts ClearFault(Rpc::DispatchStack);
+Rpc::DispatchSts GetFault(Rpc::DispatchStack);
+Rpc::DispatchSts GetMechTele(Rpc::DispatchStack);
+Rpc::DispatchSts GetElecTele(Rpc::DispatchStack);
+Rpc::DispatchSts GetFocTele(Rpc::DispatchStack);
+inline constexpr Rpc::Method registry[] = {
   { Id_SetSetpoint, &Setpoint_msg, &PmsmErrRet_msg, SetSetpoint },
   { Id_GetSetpoint, &Empty_msg, &Setpoint_msg, GetSetpoint },
   { Id_SetModel, &PmsmModel_msg, &PmsmErrRet_msg, SetModel },
@@ -152,5 +153,4 @@ template<> struct MethodTraits<Fdmc::Id::Id_GetFocTele> {
     using Arg = Empty;
     using Ret = FocTele;
 };
-#undef FDRPC_MAX 
 }

@@ -13,7 +13,7 @@
 FdMc3pPhaseState MC3P1_phase_state[3];
 FdMc3pHandle     MC3P1;
 void             postScanMethod() {
-  FdMc3p_MC3P1_SyncPostScanCallback();
+  FdMc3p_MC3P1_OnSyncScan();
   sil_input.load_torque = (dummy_load.K * sil.state.omega + dummy_load.B) * sil.state.omega + dummy_load.Tc;
   sil.step(sil_input);
   silgui_updateData();
@@ -99,9 +99,9 @@ void FdMc3p_MC3P1_ReadSync(FdMc3pHandle* h, void* data) {
     ((FdMc3pSvmData*)(data))->cU_Q15   = FDMC3P_F2CS(sil.state.ip[0]);
     ((FdMc3pSvmData*)(data))->cV_Q15   = FDMC3P_F2CS(sil.state.ip[1]);
     ((FdMc3pSvmData*)(data))->cW_Q15   = FDMC3P_F2CS(sil.state.ip[2]);
-    PrvMc3p_DtcUpdatePolarity(h, ((FdMc3pSvmData*)(data))->cU_Q15, (1 << 0));
-    PrvMc3p_DtcUpdatePolarity(h, ((FdMc3pSvmData*)(data))->cV_Q15, (1 << 1));
-    PrvMc3p_DtcUpdatePolarity(h, ((FdMc3pSvmData*)(data))->cW_Q15, (1 << 2));
+    PrvMc3p_DtcUpdatePolarity(h, ((FdMc3pSvmData*)(data))->cU_Q15, 0);
+    PrvMc3p_DtcUpdatePolarity(h, ((FdMc3pSvmData*)(data))->cV_Q15, 1);
+    PrvMc3p_DtcUpdatePolarity(h, ((FdMc3pSvmData*)(data))->cW_Q15, 2);
   } else if (is_trap) {
     // Back-EMF would be: Ke * ωe where ωe = pp * ω_mech
     ((FdMc3pSvmData*)(data))->vBus_Q15 = FDMC3P_F2VS(sil_input.vcc);
@@ -135,7 +135,7 @@ void FdMc3p_MC3P1_ReadSync(FdMc3pHandle* h, void* data) {
     }
     ((FdMc3pTrapData*)(data))->vBemf_Q15 = FDMC3P_F2VS(adc_syncRank1);
     ((FdMc3pTrapData*)(data))->cBus_Q15  = FDMC3P_F2CS(adc_syncRank2);
-    PrvMc3p_DtcUpdatePolarity(h, ((FdMc3pTrapData*)(data))->cBus_Q15, (1 << 3));
+    PrvMc3p_DtcUpdatePolarity(h, ((FdMc3pTrapData*)(data))->cBus_Q15, 3);
   } else {
     ((FdMc3pSvmData*)(data))->vBus_Q15 = FDMC3P_F2VS(sil_input.vcc);
   }

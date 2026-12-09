@@ -32,31 +32,31 @@ typedef enum {
 } AbfReadState;
 typedef enum { AbfReadEvent_None = 0, AbfReadEvent_Frame = 1, AbfReadEvent_Err = 2 } AbfReadEvent;
 typedef struct {
-  uint8_t sync;
-  uint8_t sz;
-  uint8_t id;
-  uint8_t mcobsCode;
-  uint8_t crc;
+  unsigned char sync;
+  unsigned char sz;
+  unsigned char id;
+  unsigned char mcobsCode;
+  unsigned char crc;
 } AbfHdr;
 typedef struct {
-  uint8_t      hdrPos;
-  AbfReadState state;
-  uint8_t      bBufPos;
-  uint8_t      nextZero;
+  unsigned char hdrPos;
+  AbfReadState  state;
+  unsigned char bBufPos;
+  unsigned char nextZero;
 } AbfReader;
 // Api accessible
 typedef struct {
-  AbfErr   err;
-  uint8_t  hdr[5];
-  uint8_t* bBuf;
-  uint8_t  bBufSz;
-  uint8_t  pos;
+  AbfErr         err;
+  unsigned char  hdr[5];
+  unsigned char* bBuf;
+  unsigned char  bBufSz;
+  unsigned char  pos;
 } AbfRead;
-uint8_t      Crc8CalculateAutosar(const uint8_t* data, uint8_t len);
-AbfHdr       Abf_HdrDecode(uint8_t* hdr);
-AbfReadEvent Abf_Read(AbfReader* reader, const uint8_t* data, uint16_t length, AbfRead* read);
-AbfErr       Abf_Write(uint8_t* hdr, uint8_t* pBuf, uint8_t pBufSz, uint8_t id);
-void         Abf_InitReader(AbfReader* reader);
+unsigned char Crc8CalculateAutosar(const unsigned char* data, unsigned char len);
+AbfHdr        Abf_HdrDecode(unsigned char* hdr);
+AbfReadEvent  Abf_Read(AbfReader* reader, const unsigned char* data, uint16_t length, AbfRead* read);
+AbfErr        Abf_Write(unsigned char* hdr, unsigned char* pBuf, unsigned char pBufSz, unsigned char id);
+void          Abf_InitReader(AbfReader* reader);
 #ifdef __cplusplus
 }
 #endif

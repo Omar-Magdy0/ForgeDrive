@@ -42,7 +42,7 @@ uint32_t FdTimer_{{inst.name}}_Frequency(FdTimerHandle *h, uint32_t freq)
     LL_TIM_ClearFlag_UPDATE(tim);
     return 0;
 }
-uint32_t FdTimer_{{ inst.name }}_Enable(FdTimerHandle *h, uint8_t en)
+uint32_t FdTimer_{{ inst.name }}_Enable(FdTimerHandle *h, bool en)
 {
     TIM_TypeDef * const tim = TIM{{ inst.tim }};
     if (en) {
@@ -52,8 +52,6 @@ uint32_t FdTimer_{{ inst.name }}_Enable(FdTimerHandle *h, uint8_t en)
     }
     return 0;
 }
-__attribute__((weak)) void FdTimer_{{inst.name}}_PeriodCallback(void){}
-__attribute__((weak)) void FdTimer_{{inst.name}}_ChannelCallback(uint8_t channel_num){}
 FdTimerHandle {{inst.name}};
 
 void {{inst.name}}_tim{{inst.tim}}_irqhandler()
@@ -61,13 +59,13 @@ void {{inst.name}}_tim{{inst.tim}}_irqhandler()
     TIM_TypeDef *tim = TIM{{inst.tim}};
     if (LL_TIM_IsActiveFlag_UPDATE(tim)) {
         LL_TIM_ClearFlag_UPDATE(tim);
-        FdTimer_{{inst.name}}_PeriodCallback();
+        FdTimer_{{inst.name}}_OnPeriod();
     }
     //This should be generated/unrolled based on static time config
-    if (LL_TIM_IsActiveFlag_CC1(tim)){FdTimer_{{inst.name}}_ChannelCallback(1);}
-    if (LL_TIM_IsActiveFlag_CC2(tim)){FdTimer_{{inst.name}}_ChannelCallback(2);}
-    if (LL_TIM_IsActiveFlag_CC3(tim)){FdTimer_{{inst.name}}_ChannelCallback(3);}
-    if (LL_TIM_IsActiveFlag_CC4(tim)){FdTimer_{{inst.name}}_ChannelCallback(4);}
+    if (LL_TIM_IsActiveFlag_CC1(tim)){FdTimer_{{inst.name}}_OnChannel(1);}
+    if (LL_TIM_IsActiveFlag_CC2(tim)){FdTimer_{{inst.name}}_OnChannel(2);}
+    if (LL_TIM_IsActiveFlag_CC3(tim)){FdTimer_{{inst.name}}_OnChannel(3);}
+    if (LL_TIM_IsActiveFlag_CC4(tim)){FdTimer_{{inst.name}}_OnChannel(4);}
 }
 
 

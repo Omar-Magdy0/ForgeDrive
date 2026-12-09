@@ -1,12 +1,11 @@
 #pragma once
 #include "PmsmControl/PmsmControl.h"
+#include "Rpc.h"
 #include "Timer.h"
 #include "Usbxch.h"
 #include <stdio.h>
 #include <string.h>
 //=======================================================
-#include "Rpc.h"
-#include "fdmc.rpc.h"
 #include <etl/span.h>
 #ifdef __cplusplus
 extern "C" {
@@ -20,19 +19,17 @@ using Usb   = Fd::USB1;
 using TimMc = Fd::TIMERxMC;
 void onPmsmFault(void*, PmsmFault err);
 class Sys {
-  static ConfigGen configGen;
-  // lcom_begin
-  inline static StaticTask_t    lcomBuf;
-  inline static StaticTask_t    ctrlBuf;
+  static ConfigGen              configGen;
+  static StaticTask_t           lcomBuf;
+  static StaticTask_t           ctrlBuf;
   static constexpr unsigned int LCOM_PRIO = 3;
   static constexpr unsigned int CTRL_PRIO = 2;
-  inline static StackType_t     lcomStack[256];
-  inline static StackType_t     ctrlStack[128];
-  // lcom_end
+  static StackType_t            lcomStack[256];
+  static StackType_t            ctrlStack[128];
 public:
-  inline static PmsmControl      pmsm1 = PmsmControl(onPmsmFault, configGen);
-  static void                    init(void);
-  inline static TaskHandle_t     lcomHandle = nullptr;
-  inline static TaskHandle_t     ctrlHandle = nullptr;
-  inline static Rpc::RpcServer<> rpcServer  = Rpc::RpcServer(Fdmc::registry);
+  static PmsmControl      pmsm1;
+  static void             init();
+  static TaskHandle_t     lcomHandle;
+  static TaskHandle_t     ctrlHandle;
+  static Rpc::RpcServer<> rpcServer;
 };

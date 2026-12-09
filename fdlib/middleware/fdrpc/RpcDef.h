@@ -1,7 +1,7 @@
 #pragma once
 #include "stdint.h"
 namespace Rpc {
-enum RpcType : uint8_t {
+enum RpcType {
   RpcType_None    = 0,
   RpcType_Err     = 0,
   RpcType_Call    = 1,
@@ -12,7 +12,7 @@ enum RpcType : uint8_t {
 };
 inline RpcType idRpcType(uint16_t id) {
   if (id == 0) return RpcType_Err;
-  const uint8_t hbits = id >> 13;
+  const unsigned int hbits = id >> 13;
   switch (hbits) {
   case 0: return RpcType_Call;
   case 1: return RpcType_Notif;
@@ -22,7 +22,7 @@ inline RpcType idRpcType(uint16_t id) {
   default: return RpcType_None;
   }
 }
-enum DispatchSts : uint8_t {
+enum DispatchSts {
   DispatchSts_Ok              = 0,
   DispatchSts_InvalidArg      = 1,
   DispatchSts_NotFound        = 2,

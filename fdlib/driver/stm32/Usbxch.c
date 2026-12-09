@@ -82,7 +82,7 @@ void FdUsbxch_{{inst.name}}_Init(FdUsbxchHandle *h)
 /* ---------------------------------------------------------------------------
  * Write
  * --------------------------------------------------------------------------- */
-uint32_t FdUsbxch_{{inst.name}}_Write(FdUsbxchHandle *h, const uint8_t *data, uint32_t length)
+uint32_t FdUsbxch_{{inst.name}}_Write(FdUsbxchHandle *h, const unsigned char *data, uint32_t length)
 {
     void *w1, *w2;
     uint16_t c1, c2;
@@ -146,7 +146,7 @@ bool FdUsbxch_{{inst.name}}_ReadCommit(FdUsbxchHandle *h, size_t len)
 /* ---------------------------------------------------------------------------
  * Read from OUT endpoint 1
  * --------------------------------------------------------------------------- */
-uint32_t FdUsbxch_{{inst.name}}_Read(FdUsbxchHandle *h, uint8_t *data, uint32_t length)
+uint32_t FdUsbxch_{{inst.name}}_Read(FdUsbxchHandle *h, unsigned char *data, uint32_t length)
 {
     void *r1, *r2;
     uint16_t c1, c2;

@@ -10,7 +10,7 @@
 
 #define VREFIN_CAL_ADDR (uint16_t *)0x1FFF7A2A
 #define VREFIN_CAL_VOLTAGE 3.3f
-uint8_t FdAdc_CommonInitialized = 0;
+bool FdAdc_CommonInitialized = 0;
 
 //adc calibration sequence
 uint16_t FdAdc_SampleSingle(uint32_t channel)

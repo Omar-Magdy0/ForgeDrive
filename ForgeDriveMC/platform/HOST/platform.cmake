@@ -1,8 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
 # Host platform module used by top-level CMake via add_subdirectory(platform/host).
-
-set(CMSISCORE ${THIRDPARTY_DIR}/CMSIS)
 set(IMGUI_DIR ${THIRDPARTY_DIR}/imgui)
 set(IMPLOT_DIR ${THIRDPARTY_DIR}/implot)
 set(IMGUIFD_DIR ${THIRDPARTY_DIR}/ImGuiFileDialog)
@@ -13,7 +11,6 @@ set(HOST_COMMON_INCLUDES
     ${IMGUI_DIR}/backends
     ${IMPLOT_DIR}
     ${IMGUIFD_DIR}
-    ${EIGEN_DIR}
     ${FDLIB_DIR}/fd
     ${FDLIB_DIR}/middleware
     ${FDDRV_DIR}
@@ -54,7 +51,10 @@ target_include_directories(fd_freertos PUBLIC
     ${FREERTOS_DIR}/portable/ThirdParty/GCC/Posix/utils
 )
 
-set(PLATFORM_SRC ${IMGUI_SRC} ${platform_src} )
+add_library(imgui STATIC ${IMGUI_SRC})
+target_include_directories(imgui PUBLIC ${IMGUI_DIR} ${IMGUI_DIR}/backends) 
+
+set(PLATFORM_SRC ${platform_src} )
 set(PLATFORM_DIR  
     ${HOST_COMMON_INCLUDES}
     ${HDF5_INCLUDE_DIRS}
@@ -73,7 +73,7 @@ set(PLATFORM_LIBRARIES
     Threads::Threads
     OpenGL::GL
     glfw
-    CMSISDSP
+    imgui
 )
 
 

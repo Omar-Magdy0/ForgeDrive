@@ -18,23 +18,20 @@ uint32_t FdTimer_{{inst.name}}_Frequency(FdTimerHandle *h, uint32_t freq)
     {{inst.name}}_freq = freq;
     return 0;
 }
-uint32_t FdTimer_{{inst.name}}_Enable(FdTimerHandle *h, uint8_t en)
+uint32_t FdTimer_{{inst.name}}_Enable(FdTimerHandle *h, bool en)
 {
     {{inst.name}}_enabled = en;
     if(en)SilTick::Instance().RegisterEvent(1'000'000'000/{{inst.name}}_freq, {{inst.name}}_periodCB);
     return 0;
 }
 
-__attribute__((weak)) void FdTimer_{{inst.name}}_PeriodCallback(void){}
-__attribute__((weak)) void FdTimer_{{inst.name}}_ChannelCallback(uint8_t channel_num){}
 FdTimerHandle {{inst.name}};
-
 void {{inst.name}}_periodCB()
 {
     if({{inst.name}}_enabled){
         SilTick::Instance().RegisterEvent(1'000'000'000/{{inst.name}}_freq, {{inst.name}}_periodCB);
     }
-    FdTimer_{{inst.name}}_PeriodCallback();
+    FdTimer_{{inst.name}}_OnPeriod();
 }
 
 {% endfor %}

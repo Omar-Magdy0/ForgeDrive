@@ -57,6 +57,9 @@ typedef enum {
 } {{ prefix }}Inst;
 
 /* Static C API */
+#define {{ prefix | upper }}_BIND_IMPL(inst, function) {{ prefix }}_##inst##_##function
+
+#define {{ prefix }}Inst_Event(inst, function) {{ prefix | upper }}_BIND_IMPL(inst, function)
 #define {{ prefix }}Inst_Handle(inst) (&(inst))
 {{ caller('c_static', none) }}
 /* Runtime C API */

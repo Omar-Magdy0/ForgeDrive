@@ -152,11 +152,10 @@ static inline int16_t FdMc3p_SaturateQ15(int32_t value)
         int16_t dutyW;
         int16_t syncScale[FDMC3P_SYNC_CHANNELS_MAX][2];
         uint16_t bgData[FDMC3P_BG_CHANNELS_MAX];
-        uint8_t bgChannels;
         int16_t rankScale[4][2];
         int16_t dtcComp_Q15;
         int16_t dtcThresh_Q15;
-        uint8_t dtcState;
+        uint16_t dtcState;
     } FdMc3pHandle;
 
     /** @brief Data structure for SVM-specific measurements. */
@@ -182,12 +181,12 @@ static inline int16_t FdMc3p_SaturateQ15(int32_t value)
 #define FDMC3P_CS2F(cs) (((float)(cs) * FDMC3P_CS_SCALE / (float)(1<<FDMC3P_SCALE)))
 #define FDMC3P_F2VS(f) ((int16_t)((float)(f) / FDMC3P_VS_SCALE * (float)(1<<FDMC3P_SCALE)))
 #define FDMC3P_F2CS(f) ((int16_t)((float)(f) / FDMC3P_CS_SCALE * (float)(1<<FDMC3P_SCALE)))
-static inline void PrvMc3p_DtcUpdatePolarity(FdMc3pHandle *h, int16_t current, uint8_t bit)
+static inline void PrvMc3p_DtcUpdatePolarity(FdMc3pHandle *h, int16_t current, unsigned int bit)
 {
-    if (current > h->dtcThresh_Q15) h->dtcState |= bit;
-    else if (current < -h->dtcThresh_Q15) h->dtcState &= (uint8_t)~bit;
+    if (current > h->dtcThresh_Q15) h->dtcState |= (1<<bit);
+    else if (current < -h->dtcThresh_Q15) h->dtcState &= ~(1<<bit);
 }
-static inline int16_t PrvMc3p_DtcComp(FdMc3pHandle *h, uint8_t bit){return (h->dtcState & bit)? h->dtcComp_Q15 : -h->dtcComp_Q15;}
+static inline int16_t PrvMc3p_DtcComp(FdMc3pHandle *h, unsigned int bit){return (h->dtcState & bit)? h->dtcComp_Q15 : -h->dtcComp_Q15;}
 static inline void PrvMc3p_DtcUpdateComp(FdMc3pHandle *h){h->dtcComp_Q15 = h->config.dtcActive?(int16_t)(((float)h->config.deadtime_ns*h->config.pwm_hz*1e-9f)*INT16_MAX + 0.5f) : 0;}
 static inline FdMc3pMode FdMc3p_Sector2Mode(FdMc3pSector sector)
 {
@@ -254,11 +253,11 @@ static inline void FdMc3p_{{inst.name}}_WriteSvm(FdMc3pHandle *h, int16_t alpha,
     dutyV = (-(int32_t)Q15_HALF * alpha + (int32_t)Q15_SQRT3_BY_2 * beta) >> 15;
     dutyW = (-(int32_t)Q15_HALF * alpha - (int32_t)Q15_SQRT3_BY_2 * beta) >> 15;
     /* SVPWM zero-sequence injection */
-    uint8_t b0 = (dutyU >= 0);
-    uint8_t b1 = (dutyV >= 0);
-    uint8_t b2 = (dutyW >= 0);
+    bool b0 = (dutyU >= 0);
+    bool b1 = (dutyV >= 0);
+    bool b2 = (dutyW >= 0);
     // 3-bit code
-    uint8_t code = (b2 << 2) | (b1 << 1) | b0;
+    unsigned char code = (b2 << 2) | (b1 << 1) | b0;
     FdMc3pSector sector;
     switch(code)
     {
@@ -300,8 +299,8 @@ static inline void FdMc3p_{{inst.name}}_WriteSvm(FdMc3pHandle *h, int16_t alpha,
     FdMc3p_{{inst.name}}_WritePhaseDuty(h, h->dutyU, h->dutyV, h->dutyW);
     h->sectorLast = sector;
 }
-__attribute__((weak)) void FdMc3p_{{inst.name}}_SyncPostScanCallback(void);
-__attribute__((weak)) void FdMc3p_{{inst.name}}_BgPostScanCallback(void);
+void FdMc3p_{{inst.name}}_OnSyncScan(void);
+void FdMc3p_{{inst.name}}_OnBgScan(void);
 extern FdMc3pHandle {{inst.name}};
 {% endfor %}
 

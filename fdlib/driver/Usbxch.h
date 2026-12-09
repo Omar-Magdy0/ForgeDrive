@@ -21,7 +21,7 @@ typedef enum {
  *          host and device (DAQ, firmware update, etc.).
  */
 typedef struct {
-    uint8_t flags;                  /**< State flags (FdUsbxchFlags) */
+    unsigned char flags;                  /**< State flags (FdUsbxchFlags) */
     /* --- TX buffers (device-to-host) --- */
     FdCRing tx;  /**< Ring buffer for EP1 transmit */
     size_t txToRelease;
@@ -33,11 +33,11 @@ typedef struct {
 
 {% for inst in usbxch.instances %}
 void FdUsbxch_{{inst.name}}_Init(FdUsbxchHandle *h);
-uint32_t FdUsbxch_{{inst.name}}_Write(FdUsbxchHandle *h, const uint8_t* data, uint32_t length);
+uint32_t FdUsbxch_{{inst.name}}_Write(FdUsbxchHandle *h, const unsigned char* data, uint32_t length);
 uint32_t FdUsbxch_{{inst.name}}_WriteAvailable(FdUsbxchHandle *h);
 uint32_t FdUsbxch_{{inst.name}}_Flush(FdUsbxchHandle *h);
 uint32_t FdUsbxch_{{inst.name}}_Clear(FdUsbxchHandle *h);
-uint32_t FdUsbxch_{{inst.name}}_Read(FdUsbxchHandle *h, uint8_t *data, uint32_t length);
+uint32_t FdUsbxch_{{inst.name}}_Read(FdUsbxchHandle *h, unsigned char *data, uint32_t length);
 bool FdUsbxch_{{inst.name}}_ReadReserve(FdUsbxchHandle *h, void** readptr1, uint16_t* cont1, void** readptr2, uint16_t* cont2);
 bool FdUsbxch_{{inst.name}}_ReadCommit(FdUsbxchHandle *h, size_t len);
 uint32_t FdUsbxch_{{inst.name}}_ReadAvailable(FdUsbxchHandle *h);
@@ -56,11 +56,11 @@ extern FdUsbxchHandle {{inst.name}};
 
 {% call(mode, inst) api("FdUsbxch", "Usbxch", usbxch.instances) %}
 {{ api_method(mode, inst, "FdUsbxch", "Init") }}
-{{ api_method(mode, inst, "FdUsbxch", "Write", "const uint8_t* data, uint32_t length", ret="uint32_t") }}
+{{ api_method(mode, inst, "FdUsbxch", "Write", "const unsigned char* data, uint32_t length", ret="uint32_t") }}
 {{ api_method(mode, inst, "FdUsbxch", "WriteAvailable", ret="uint32_t") }}
 {{ api_method(mode, inst, "FdUsbxch", "Flush", ret="uint32_t") }}
 {{ api_method(mode, inst, "FdUsbxch", "Clear", ret="uint32_t") }}
-{{ api_method(mode, inst, "FdUsbxch", "Read", "uint8_t* data, uint32_t length", ret="uint32_t") }}
+{{ api_method(mode, inst, "FdUsbxch", "Read", "unsigned char* data, uint32_t length", ret="uint32_t") }}
 {{ api_method(mode, inst, "FdUsbxch", "ReadReserve", "void** readptr1, uint16_t* cont1, void** readptr2, uint16_t* cont2", ret="bool") }}
 {{ api_method(mode, inst, "FdUsbxch", "ReadCommit", "size_t len", ret="bool") }}
 {{ api_method(mode, inst, "FdUsbxch", "ReadAvailable", ret="uint32_t") }}

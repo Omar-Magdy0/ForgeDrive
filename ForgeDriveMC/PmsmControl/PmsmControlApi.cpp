@@ -148,7 +148,7 @@ PmsmErr PmsmControl::SetConfigScomm(ConfigScomm cfg) {
   const int32_t minDc = INT16_MIN + hfi;
   const int32_t dc    = Fd::Clamp((int32_t)f2vs(Fd::Clamp(cfg.dcVinj, -maxV, maxV)), minDc, maxDc);
   if (cfg.hfiN == 0) cfg.hfiN = 10;
-  cfg.sampleCycles = Fd::Clamp(cfg.sampleCycles, 0, UINT16_MAX / cfg.hfiN);
+  cfg.sampleCycles = Fd::Clamp(cfg.sampleCycles, 0U, UINT16_MAX / cfg.hfiN);
   cfg.hfiVinj      = vs2f(hfi);
   cfg.dcVinj       = vs2f(dc);
   scommCfg         = cfg;
@@ -197,19 +197,16 @@ ElecTele PmsmControl::GetElecTele() const {
   return ret;
 }
 FocTele PmsmControl::GetFocTele() const {
-  int16_t  cD_Q15, cQ_Q15;
-  int16_t  vD_Q15, vQ_Q15;
-  ElecMode elecMode;
+  int16_t cD_Q15, cQ_Q15;
+  int16_t vD_Q15, vQ_Q15;
   {
     Fd::AtomicGuard guard;
-    cD_Q15   = focState.cD_Q15;
-    cQ_Q15   = focState.cQ_Q15;
-    vD_Q15   = focState.vD_Q15;
-    vQ_Q15   = focState.vQ_Q15;
-    elecMode = control.elecMode;
+    cD_Q15 = focState.cD_Q15;
+    cQ_Q15 = focState.cQ_Q15;
+    vD_Q15 = focState.vD_Q15;
+    vQ_Q15 = focState.vQ_Q15;
   }
-  const float spScale = (elecMode == ElecMode_Current) ? FDMC3P_CS_SCALE : FDMC3P_VS_SCALE;
-  FocTele     ret{};
+  FocTele ret{};
   ret.cD = Fd::Q15ToF(cD_Q15) * FDMC3P_CS_SCALE;
   ret.cQ = Fd::Q15ToF(cQ_Q15) * FDMC3P_CS_SCALE;
   ret.vD = Fd::Q15ToF(vD_Q15) * FDMC3P_VS_SCALE;

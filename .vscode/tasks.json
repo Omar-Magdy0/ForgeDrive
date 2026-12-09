@@ -4,12 +4,12 @@
         {
             "label": "ForgeDriveMC: MCU Release",
             "type": "shell",
-            "command": "cd ForgeDriveMC/build  && cmake .. -DCMAKE_BUILD_TYPE=Release -DDEVICE=stm32f401rc && make",
+            "command": "cd ForgeDriveMC/build  && cmake .. -DCMAKE_BUILD_TYPE=Release -DDEVICE=stm32f401rc && make -j4 | tee build.log",
         },
         {
             "label": "ForgeDriveMC: MCU Debug",
             "type": "shell",
-            "command": "cd ForgeDriveMC/build  && cmake .. -DCMAKE_BUILD_TYPE=Debug -DDEVICE=stm32f401rc && make",
+            "command": "cd ForgeDriveMC/build  && cmake .. -DCMAKE_BUILD_TYPE=Debug -DDEVICE=stm32f401rc && make -j4 | tee build.log",
         },
         {
             "label": "ForgeDriveMC: Clean",
@@ -19,18 +19,18 @@
         {
             "label": "ForgeDriveMC: Host Debug",
             "type": "shell",
-            "command": "cd ForgeDriveMC/build  && cmake .. -DCMAKE_BUILD_TYPE=Debug -DDEVICE=host && make",
+            "command": "cd ForgeDriveMC/build  && cmake .. -DCMAKE_BUILD_TYPE=Debug -DDEVICE=host && make | tee build.log",
         },
         // ForgeTool
         {
             "label": "ForgeTool: Debug",
             "type": "shell",
-            "command": "cd ForgeTool/build && cmake .. -DCMAKE_BUILD_TYPE=Debug && make",
+            "command": "cd ForgeTool/build && cmake .. -DCMAKE_BUILD_TYPE=Debug && make -j4",
         },
         {
             "label": "ForgeTool: Release",
             "type": "shell",
-            "command": "cd ForgeTool/build && cmake .. -DCMAKE_BUILD_TYPE=Release && make",
+            "command": "cd ForgeTool/build && cmake .. -DCMAKE_BUILD_TYPE=Release && make -j4",
         },
         {
             "label": "ForgeTool: Clean",
