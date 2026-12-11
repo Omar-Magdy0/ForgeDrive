@@ -2,9 +2,8 @@
 #include "Atomic.h"
 #include "math/qmath.h"
 #include <cstdint>
-extern "C" {
-#include "fdmc/fdmc.pb.h"
-}
+#include "Fdmc/Fdmc.npb.h"
+
 struct CoreState {
   Fd::Atomic<uint32_t> fault;
   uint16_t             vBus_Q15; /** DC bus voltage (V). */

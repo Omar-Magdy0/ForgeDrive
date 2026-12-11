@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 
 set(THIRDPARTY_DIR ${CMAKE_SOURCE_DIR}/../thirdparty)
 set(DEVICE "STM32F401xC" CACHE STRING "Target MCU or platform") # Select target platform
-set(FDMC_DIR ${CMAKE_SOURCE_DIR}/fdmc)
+set(FDMC_DIR ${CMAKE_SOURCE_DIR}/Fdmc)
 set(FDLIB_DIR ${CMAKE_SOURCE_DIR}/../fdlib)
 set(PMSMCONTROL_DIR ${CMAKE_SOURCE_DIR}/PmsmControl)
 set(CMSIS_DSP_DIR ${THIRDPARTY_DIR}/CMSIS-DSP)
@@ -83,8 +83,9 @@ include("platform/${DEVICE_PLATFORM}/platform.cmake")
 
 ########### PROTO_BUF BEGIN #########################
 
-set(FDRPC_DIR ${FDLIB_DIR}/middleware/fdrpc)
-file(COPY ${FDRPC_DIR}/fdrpc_pb2.py DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
+set(FDRPC_DIR ${FDLIB_DIR}/middleware/Fdrpc)
+set(DAQ_DIR ${FDLIB_DIR}/middleware/Daq)
+file(COPY "${FDLIB_DIR}/middleware/generated/Fdrpc_pb2.py" DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
 configure_file(${FDRPC_DIR}/protoc-gen-fdrpc.py ${CMAKE_CURRENT_BINARY_DIR}/protoc-gen-fdrpc @ONLY)
 file(CHMOD ${CMAKE_CURRENT_BINARY_DIR}/protoc-gen-fdrpc PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
 find_program(PROTOC_EXECUTABLE protoc REQUIRED)
@@ -93,12 +94,13 @@ execute_process(
         ${PROTOC_EXECUTABLE}
         --plugin=protoc-gen-nanopb=${Python3_DIR}/bin/protoc-gen-nanopb
         --plugin=protoc-gen-fdrpc=${CMAKE_CURRENT_BINARY_DIR}/protoc-gen-fdrpc
-        -I ${FDMC_DIR} -I ${FDRPC_DIR}
+        -I ${FDMC_DIR} -I ${FDRPC_DIR} -I ${DAQ_DIR}
         --nanopb_out=${FDMC_DIR}
+        --nanopb_opt=-e,.npb
         --nanopb_opt=-s,mangle_names:M_STRIP_PACKAGE
         --nanopb_opt=-s,long_names:false
         --fdrpc_out=${FDMC_DIR}
-        fdmc.proto
+        Fdmc.proto
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     RESULT_VARIABLE GEN_RESULT
     OUTPUT_VARIABLE GEN_OUTPUT
@@ -114,8 +116,10 @@ include_directories(
     ${FDLIB_DIR}
     ${FDLIB_DIR}/math
     ${FDLIB_DIR}/middleware
+    ${FDLIB_DIR}/middleware/Fdrpc
+    ${FDLIB_DIR}/middleware/Daq
+    ${FDLIB_DIR}/middleware/generated
     ${FDDRV_DIR}
-    ${FDRPC_DIR}
     ${FDMC_DIR}
     ${PMSMCONTROL_DIR}
     ${CMSIS_DSP_DIR}/Include
@@ -149,7 +153,9 @@ set(APPLICATION_SRC
 
 set(MIDDLEWARE_SRC    
     ${FDLIB_DIR}/middleware/Abf.c
-    ${FDMC_DIR}/fdmc.pb.c
+    ${FDLIB_DIR}/middleware/generated/Daq.npb.c
+    ${FDLIB_DIR}/middleware/generated/Fdrpc.npb.c
+    ${FDMC_DIR}/Fdmc.npb.c
     ${NANOPB_DIR}/pb_common.c
     ${NANOPB_DIR}/pb_decode.c
     ${NANOPB_DIR}/pb_encode.c

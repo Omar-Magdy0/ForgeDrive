@@ -6,6 +6,12 @@
 #include <pb_encode.h>
 #include <stdint.h>
 namespace Rpc {
+template <typename... Ts> constexpr auto Max(Ts... values) {
+  using T  = std::common_type_t<Ts...>;
+  T result = 0;
+  ((result = T(values) > result ? T(values) : result), ...);
+  return result;
+}
 struct DispatchStack {
   uint16_t                 id;
   uint16_t                 rid;

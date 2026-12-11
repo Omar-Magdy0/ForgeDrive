@@ -295,7 +295,7 @@ bool FdrpcTool::RenderRpcRet(ImVec2 dim) {
   ImGui::EndGroup();
   return false;
 }
-uint32_t FdrpcTool::GetRpcId(const Method* method) { return method->options().GetExtension(fdrpc::id); }
+uint32_t FdrpcTool::GetRpcId(const Method* method) { return method->options().GetExtension(Fdrpc::id); }
 bool     FdrpcTool::Deserialize(Message* msg, const std::vector<uint8_t>& data) {
   if (data.size() > INT_MAX) return false;
   return msg->ParseFromArray(data.data(), static_cast<int>(data.size()));

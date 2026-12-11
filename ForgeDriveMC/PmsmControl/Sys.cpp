@@ -4,8 +4,8 @@
 #include "Mc3p.h"
 #include "Rpc.h"
 #include "Timer.h"
-#include "fdmc.pb.h"
-#include "fdmc.rpc.h"
+#include "Fdmc.npb.h"
+#include "Fdmc.rpc.h"
 #include "platform.h"
 #include <stdalign.h>
 #include <stddef.h>

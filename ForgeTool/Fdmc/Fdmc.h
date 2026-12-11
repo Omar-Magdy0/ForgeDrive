@@ -14,8 +14,10 @@ class LaunchFdmc : public Launchable {
 public:
   LaunchFdmc(ForgeTool& fg, std::string name)
       : Launchable(fg, "ForgeDriveMC", name), rpctool(fg,
-                                                      {"/media/renderer/New Volume/Shared_data/ForgeDrive/ForgeDriveMC/fdmc",
-                                                       "/media/renderer/New Volume/Shared_data/ForgeDrive/fdlib/middleware/fdrpc", "/usr/include"},
+                                                      {"/media/renderer/New Volume/Shared_data/ForgeDrive/ForgeDriveMC/Fdmc",
+                                                       "/media/renderer/New Volume/Shared_data/ForgeDrive/fdlib/middleware/Fdrpc",
+                                                       "/media/renderer/New Volume/Shared_data/ForgeDrive/fdlib/middleware/Daq",
+                                                       "/usr/include"},
                                                       "fdmc.proto") {
     tx_buf.resize(255);
     b_buf.resize(255);

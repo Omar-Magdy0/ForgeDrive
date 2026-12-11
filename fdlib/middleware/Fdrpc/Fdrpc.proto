@@ -1,9 +1,11 @@
 syntax = "proto3";
 
-package fdrpc;
+package Fdrpc;
 
 import "google/protobuf/descriptor.proto";
 
 extend google.protobuf.MethodOptions {
   uint32 id = 50001;
 }
+
+message Empty {}

@@ -1,0 +1,10 @@
+# General
+* long_names:false
+
+# DaqSession
+DaqSession.name          type:FT_STATIC max_size:16
+# DaqStream
+DaqStream.name           type:FT_STATIC max_size:16
+# DaqChannel
+DaqChannel.name          type:FT_STATIC max_size:16
+DaqChannel.unit          type:FT_STATIC max_size:8

@@ -1,7 +1,8 @@
 syntax = "proto3";
-package fdmc.v1;
+package Fdmc;
 
-import "fdrpc.proto";
+import "Daq.proto";
+import "Fdrpc.proto";
 
 enum Direction {
   Direction_Forward = 0;
@@ -193,79 +194,77 @@ message PmsmErrRet {
   PmsmErr err = 1;
 }
 
-message Empty {}
-
 service Fdmc {
   // Setpoint
   rpc SetSetpoint(Setpoint) returns (PmsmErrRet) {
-    option (fdrpc.id) = 2;
+    option (Fdrpc.id) = 2;
   }
-  rpc GetSetpoint(Empty) returns (Setpoint) {
-    option (fdrpc.id) = 3;
+  rpc GetSetpoint(Fdrpc.Empty) returns (Setpoint) {
+    option (Fdrpc.id) = 3;
   }
 
   // Motor model
   rpc SetModel(PmsmModel) returns (PmsmErrRet) {
-    option (fdrpc.id) = 4;
+    option (Fdrpc.id) = 4;
   }
-  rpc GetModel(Empty) returns (PmsmModel) {
-    option (fdrpc.id) = 5;
+  rpc GetModel(Fdrpc.Empty) returns (PmsmModel) {
+    option (Fdrpc.id) = 5;
   }
 
   // Control mode
   rpc SetControlMode(ControlMode) returns (PmsmErrRet) {
-    option (fdrpc.id) = 6;
+    option (Fdrpc.id) = 6;
   }
-  rpc GetControlMode(Empty) returns (ControlMode) {
-    option (fdrpc.id) = 7;
+  rpc GetControlMode(Fdrpc.Empty) returns (ControlMode) {
+    option (Fdrpc.id) = 7;
   }
 
   // PWM configuration
   rpc SetConfigPwm(ConfigPwm) returns (PmsmErrRet) {
-    option (fdrpc.id) = 8;
+    option (Fdrpc.id) = 8;
   }
-  rpc GetConfigPwm(Empty) returns (ConfigPwm) {
-    option (fdrpc.id) = 9;
+  rpc GetConfigPwm(Fdrpc.Empty) returns (ConfigPwm) {
+    option (Fdrpc.id) = 9;
   }
 
   // Analog configuration
   rpc SetConfigAnalog(ConfigAnalog) returns (PmsmErrRet) {
-    option (fdrpc.id) = 10;
+    option (Fdrpc.id) = 10;
   }
-  rpc GetConfigAnalog(Empty) returns (ConfigAnalog) {
-    option (fdrpc.id) = 11;
+  rpc GetConfigAnalog(Fdrpc.Empty) returns (ConfigAnalog) {
+    option (Fdrpc.id) = 11;
   }
 
   // PID configuration
   rpc SetPid(Pid) returns (PmsmErrRet) {
-    option (fdrpc.id) = 12;
+    option (Fdrpc.id) = 12;
   }
   rpc GetPid(GetPidArg) returns (Pid) {
-    option (fdrpc.id) = 13;
+    option (Fdrpc.id) = 13;
   }
 
   // Self-commissioning configuration
   rpc SetConfigScomm(ConfigScomm) returns (PmsmErrRet) {
-    option (fdrpc.id) = 14;
+    option (Fdrpc.id) = 14;
   }
-  rpc GetConfigScomm(Empty) returns (ConfigScomm) {
-    option (fdrpc.id) = 15;
+  rpc GetConfigScomm(Fdrpc.Empty) returns (ConfigScomm) {
+    option (Fdrpc.id) = 15;
   }
 
   // Fault management
-  rpc ClearFault(Empty) returns (PmsmErrRet) {
-    option (fdrpc.id) = 16;
+  rpc ClearFault(Fdrpc.Empty) returns (PmsmErrRet) {
+    option (Fdrpc.id) = 16;
   }
-  rpc GetFault(Empty) returns (PmsmFaultRet) {
-    option (fdrpc.id) = 17;
+  rpc GetFault(Fdrpc.Empty) returns (PmsmFaultRet) {
+    option (Fdrpc.id) = 17;
   }
-  rpc GetMechTele(Empty) returns (MechTele) {
-    option (fdrpc.id) = 128;
+  rpc GetMechTele(Fdrpc.Empty) returns (MechTele) {
+    option (Fdrpc.id) = 64;
   }
-  rpc GetElecTele(Empty) returns (ElecTele) {
-    option (fdrpc.id) = 129;
+  rpc GetElecTele(Fdrpc.Empty) returns (ElecTele) {
+    option (Fdrpc.id) = 65;
   }
-  rpc GetFocTele(Empty) returns (FocTele) {
-    option (fdrpc.id) = 130;
+  rpc GetFocTele(Fdrpc.Empty) returns (FocTele) {
+    option (Fdrpc.id) = 66;
   }
 }

@@ -1,7 +1,7 @@
 #include "Rpc.h"
 #include "RpcDef.h"
 #include "Sys.h"
-#include "fdmc.rpc.h"
+#include "Fdmc.rpc.h"
 using namespace Fdmc;
 #define RPC_DEF(m, op)                                     \
   Rpc::DispatchSts Fdmc::m(Rpc::DispatchStack stack) {     \

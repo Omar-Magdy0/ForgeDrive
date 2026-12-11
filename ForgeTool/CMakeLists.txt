@@ -7,7 +7,7 @@ set(FDLIB_DIR ${CMAKE_SOURCE_DIR}/../fdlib)
 set(IMGUI_DIR ${THIRDPARTY_DIR}/imgui)
 set(IMPLOT_DIR ${THIRDPARTY_DIR}/implot)
 set(IMGUIFD_DIR ${THIRDPARTY_DIR}/ImGuiFileDialog)
-set(FDMC_DIR ${CMAKE_SOURCE_DIR}/../ForgeDriveMC/fdmc)
+set(FDMC_DIR ${CMAKE_SOURCE_DIR}/../ForgeDriveMC/Fdmc)
 set(CMAKE_C_STANDARD 23)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
@@ -53,7 +53,7 @@ add_subdirectory(${THIRDPARTY_DIR}/etl etl)
 
 set(MIDDLEWARE_SRC    
     ${FDLIB_DIR}/middleware/Abf.c
-    ${FDLIB_DIR}/middleware/fdrpc/fdrpc.pb.cc
+    ${FDLIB_DIR}/middleware/Fdrpc/fdrpc.pb.cc
 )
 
 # Add executable
@@ -63,7 +63,7 @@ add_executable(${PROJECT_NAME}
     ${CMAKE_SOURCE_DIR}/ConnectionPage.cpp
     ${CMAKE_SOURCE_DIR}/LaunchablesPage.cpp
     ${CMAKE_SOURCE_DIR}/FdrpcTool.cpp
-    ${CMAKE_SOURCE_DIR}/fdmc/fdmc.cpp
+    ${CMAKE_SOURCE_DIR}/Fdmc/Fdmc.cpp
     ${MIDDLEWARE_SRC}
     ${IMGUI_SRC}
     ${CORE_SRC}
@@ -82,12 +82,12 @@ target_link_libraries(${PROJECT_NAME}
 
 # Include directories for libusb
 target_include_directories(${PROJECT_NAME} PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/fdmc
+    ${CMAKE_CURRENT_SOURCE_DIR}/Fdmc
     ${LIBUSB_INCLUDE_DIRS}
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${ASIO_INCLUDE_DIR}
     ${FDLIB_DIR}/middleware
-    ${FDLIB_DIR}/middleware/fdrpc
+    ${FDLIB_DIR}/middleware/Fdrpc
     ${FDLIB_DIR}/fd
     ${FDLIB_DIR}
     ${FDMC_DIR}

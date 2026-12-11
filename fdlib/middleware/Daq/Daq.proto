@@ -1,0 +1,43 @@
+syntax = "proto3";
+package Daq;
+
+import "Fdrpc.proto";
+
+message DaqSession {
+  string name = 1;
+}
+message DaqStream {
+  string name = 1;
+  uint32 sampleRate = 2;
+}
+enum DaqFormat {
+  DaqFormat_Unspecified = 0;
+  DaqFormat_Int16 = 1;
+  DaqFormat_Uint16 = 2;
+  DaqFormat_Int32 = 3;
+  DaqFormat_Uint32 = 4;
+  DaqFormat_Float32 = 5;
+}
+enum DaqComp {
+  DaqComp_None = 0;
+  DaqComp_DodEsc = 1;
+}
+message DaqChannel {
+  string name = 1;
+  string unit = 2;
+  float gain = 3;
+  float offset = 4;
+  DaqFormat format = 5;
+  DaqComp comp = 6;
+}
+service Daq {
+  rpc GetSession(Fdrpc.Empty) returns (DaqSession) {
+    option (Fdrpc.id) = 8000;
+  }
+  rpc GetStream(Fdrpc.Empty) returns (DaqStream) {
+    option (Fdrpc.id) = 8001;
+  }
+  rpc GetChannel(Fdrpc.Empty) returns (DaqChannel) {
+    option (Fdrpc.id) = 8002;
+  }
+}

@@ -3,7 +3,6 @@
 #include "Atomic.h"
 #include "Mc3p.h"
 #include "PmsmControlTypes.h"
-#include "fdmc.pb.h"
 #include "qmath.h"
 #include <cstdint>
 #define PMSMCONTROL_MODEDECL(mode)     \

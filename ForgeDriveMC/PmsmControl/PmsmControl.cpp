@@ -2,7 +2,6 @@
 #include "Atomic.h"
 #include "Mc3p.h"
 #include "PosDriver/PosDriver.h"
-#include "fdmc.pb.h"
 #include "qmath.h"
 PmsmControl::PmsmControl(void (*_onFault)(void*, PmsmFault), const ConfigGen& _conf) : onFault(_onFault) {
   Fd::AtomicGuard guard;

@@ -3,7 +3,6 @@
 #include "PmsmControl.h"
 #include "PosDriver/PosDriver.h"
 #include "control.h"
-#include "fdmc.pb.h"
 #include "math/qmath.h"
 #include "trig.h"
 #include <cmath>
