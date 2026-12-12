@@ -1,3 +1,20 @@
 {
-    "cmake.sourceDirectory": "/media/renderer/New Volume/Shared_data/ForgeDrive/thirdparty/Catch2/tests"
+    "editor.formatOnSave": true,
+    "clangd.arguments": [
+        "--background-index",
+        "--completion-style=detailed",
+        "--header-insertion=iwyu",
+        "--function-arg-placeholders=true",
+        "--all-scopes-completion",
+        "--pch-storage=memory",
+        "--query-driver=/usr/bin/arm-none-eabi-*",
+        "--log=verbose"
+    ],
+    "cmake.sourceDirectory": [
+        "${workspaceFolder}/ForgeDriveMC",
+        "${workspaceFolder}/ForgeTool",
+        "${workspaceFolder}/test"
+    ],
+    "cmake.buildDirectory": "${sourceDirectory}/build",
+    "cmake.configureOnOpen": false
 }

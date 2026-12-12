@@ -3,32 +3,5 @@
         {
             "path": "."
         }
-    ],
-    "settings": {
-        "C_Cpp.errorSquiggles": "disabled",
-        "editor.tokenColorCustomizations": {
-            "comments": "#8A6A80",
-            "keywords": "#C04D9D",
-            "strings": "#D35F7A",
-            "functions": "#7A5DE8",
-            "types": "#2D8ABF"
-        },
-        "editor.formatOnSave": true,
-        "clangd.arguments": [
-            "--background-index",
-            "--completion-style=detailed",
-            "--header-insertion=iwyu",
-            "--function-arg-placeholders=true",
-            "--all-scopes-completion",
-            "--pch-storage=memory"
-        ],
-        "C_Cpp.default.compilerPath": "/usr/bin/arm-none-eabi-g++",
-        "python-envs.pythonProjects": [
-            {
-                "path": ".",
-                "envManager": "ms-python.python:venv",
-                "packageManager": "ms-python.python:pip"
-            }
-        ],
-    }
+    ]
 }
