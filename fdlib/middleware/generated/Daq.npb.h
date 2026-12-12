@@ -22,13 +22,26 @@ typedef enum _DaqFormat {
 
 typedef enum _DaqComp {
     DaqComp_None = 0,
-    DaqComp_DodEsc = 1
+    DaqComp_Delta8Esc = 1,
+    DaqComp_Delta8Rice = 2,
+    DaqComp_Delta16Esc = 3,
+    DaqComp_Delta16Rice = 4,
+    DaqComp_Xor = 5
 } DaqComp;
 
 /* Struct definitions */
-typedef struct _DaqSession {
-    char name[16];
-} DaqSession;
+typedef struct _DaqId {
+    uint32_t daqId;
+} DaqId;
+
+typedef struct _RegistryRet {
+    pb_size_t daqIds_count;
+    uint16_t daqIds[16];
+} RegistryRet;
+
+typedef struct _RegistryArg {
+    uint32_t offset;
+} RegistryArg;
 
 typedef struct _DaqStream {
     char name[16];
@@ -38,7 +51,7 @@ typedef struct _DaqStream {
 typedef struct _DaqChannel {
     char name[16];
     char unit[8];
-    float gain;
+    float scale;
     float offset;
     DaqFormat format;
     DaqComp comp;
@@ -61,10 +74,16 @@ extern "C" {
 #define DaqFormat_DaqFormat_Float32 DaqFormat_Float32
 
 #define _DaqComp_MIN DaqComp_None
-#define _DaqComp_MAX DaqComp_DodEsc
-#define _DaqComp_ARRAYSIZE ((DaqComp)(DaqComp_DodEsc+1))
+#define _DaqComp_MAX DaqComp_Xor
+#define _DaqComp_ARRAYSIZE ((DaqComp)(DaqComp_Xor+1))
 #define DaqComp_DaqComp_None DaqComp_None
-#define DaqComp_DaqComp_DodEsc DaqComp_DodEsc
+#define DaqComp_DaqComp_Delta8Esc DaqComp_Delta8Esc
+#define DaqComp_DaqComp_Delta8Rice DaqComp_Delta8Rice
+#define DaqComp_DaqComp_Delta16Esc DaqComp_Delta16Esc
+#define DaqComp_DaqComp_Delta16Rice DaqComp_Delta16Rice
+#define DaqComp_DaqComp_Xor DaqComp_Xor
+
+
 
 
 
@@ -73,29 +92,45 @@ extern "C" {
 
 
 /* Initializer values for message structs */
-#define DaqSession_init_default                  {""}
+#define DaqId_init_default                       {0}
+#define RegistryRet_init_default                 {0, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}}
+#define RegistryArg_init_default                 {0}
 #define DaqStream_init_default                   {"", 0}
 #define DaqChannel_init_default                  {"", "", 0, 0, _DaqFormat_MIN, _DaqComp_MIN}
-#define DaqSession_init_zero                     {""}
+#define DaqId_init_zero                          {0}
+#define RegistryRet_init_zero                    {0, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}}
+#define RegistryArg_init_zero                    {0}
 #define DaqStream_init_zero                      {"", 0}
 #define DaqChannel_init_zero                     {"", "", 0, 0, _DaqFormat_MIN, _DaqComp_MIN}
 
 /* Field tags (for use in manual encoding/decoding) */
-#define DaqSession_name_tag                      1
+#define DaqId_daqId_tag                          1
+#define RegistryRet_daqIds_tag                   1
+#define RegistryArg_offset_tag                   1
 #define DaqStream_name_tag                       1
 #define DaqStream_sampleRate_tag                 2
 #define DaqChannel_name_tag                      1
 #define DaqChannel_unit_tag                      2
-#define DaqChannel_gain_tag                      3
+#define DaqChannel_scale_tag                     3
 #define DaqChannel_offset_tag                    4
 #define DaqChannel_format_tag                    5
 #define DaqChannel_comp_tag                      6
 
 /* Struct field encoding specification for nanopb */
-#define DaqSession_FIELDLIST(X, a) \
-X(a, STATIC,   SINGULAR, STRING,   name,              1)
-#define DaqSession_CALLBACK NULL
-#define DaqSession_DEFAULT NULL
+#define DaqId_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UINT32,   daqId,             1)
+#define DaqId_CALLBACK NULL
+#define DaqId_DEFAULT NULL
+
+#define RegistryRet_FIELDLIST(X, a) \
+X(a, STATIC,   REPEATED, UINT32,   daqIds,            1)
+#define RegistryRet_CALLBACK NULL
+#define RegistryRet_DEFAULT NULL
+
+#define RegistryArg_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UINT32,   offset,            1)
+#define RegistryArg_CALLBACK NULL
+#define RegistryArg_DEFAULT NULL
 
 #define DaqStream_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, STRING,   name,              1) \
@@ -106,32 +141,40 @@ X(a, STATIC,   SINGULAR, UINT32,   sampleRate,        2)
 #define DaqChannel_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, STRING,   name,              1) \
 X(a, STATIC,   SINGULAR, STRING,   unit,              2) \
-X(a, STATIC,   SINGULAR, FLOAT,    gain,              3) \
+X(a, STATIC,   SINGULAR, FLOAT,    scale,             3) \
 X(a, STATIC,   SINGULAR, FLOAT,    offset,            4) \
 X(a, STATIC,   SINGULAR, UENUM,    format,            5) \
 X(a, STATIC,   SINGULAR, UENUM,    comp,              6)
 #define DaqChannel_CALLBACK NULL
 #define DaqChannel_DEFAULT NULL
 
-extern const pb_msgdesc_t DaqSession_msg;
+extern const pb_msgdesc_t DaqId_msg;
+extern const pb_msgdesc_t RegistryRet_msg;
+extern const pb_msgdesc_t RegistryArg_msg;
 extern const pb_msgdesc_t DaqStream_msg;
 extern const pb_msgdesc_t DaqChannel_msg;
 
 /* Defines for backwards compatibility with code written before nanopb-0.4.0 */
-#define DaqSession_fields &DaqSession_msg
+#define DaqId_fields &DaqId_msg
+#define RegistryRet_fields &RegistryRet_msg
+#define RegistryArg_fields &RegistryArg_msg
 #define DaqStream_fields &DaqStream_msg
 #define DaqChannel_fields &DaqChannel_msg
 
 /* Maximum encoded size of messages (where known) */
-#define DAQ_DAQ_NPB_H_MAX_SIZE                   DaqChannel_size
+#define DAQ_DAQ_NPB_H_MAX_SIZE                   RegistryRet_size
 #define DaqChannel_size                          40
-#define DaqSession_size                          17
+#define DaqId_size                               6
 #define DaqStream_size                           23
+#define RegistryArg_size                         6
+#define RegistryRet_size                         64
 
 /* Mapping from canonical names (mangle_names or overridden package name) */
 #define Daq_DaqFormat DaqFormat
 #define Daq_DaqComp DaqComp
-#define Daq_DaqSession DaqSession
+#define Daq_DaqId DaqId
+#define Daq_RegistryRet RegistryRet
+#define Daq_RegistryArg RegistryArg
 #define Daq_DaqStream DaqStream
 #define Daq_DaqChannel DaqChannel
 #define _Daq_DaqFormat_MIN _DaqFormat_MIN
@@ -140,10 +183,14 @@ extern const pb_msgdesc_t DaqChannel_msg;
 #define _Daq_DaqComp_MIN _DaqComp_MIN
 #define _Daq_DaqComp_MAX _DaqComp_MAX
 #define _Daq_DaqComp_ARRAYSIZE _DaqComp_ARRAYSIZE
-#define Daq_DaqSession_init_default DaqSession_init_default
+#define Daq_DaqId_init_default DaqId_init_default
+#define Daq_RegistryRet_init_default RegistryRet_init_default
+#define Daq_RegistryArg_init_default RegistryArg_init_default
 #define Daq_DaqStream_init_default DaqStream_init_default
 #define Daq_DaqChannel_init_default DaqChannel_init_default
-#define Daq_DaqSession_init_zero DaqSession_init_zero
+#define Daq_DaqId_init_zero DaqId_init_zero
+#define Daq_RegistryRet_init_zero RegistryRet_init_zero
+#define Daq_RegistryArg_init_zero RegistryArg_init_zero
 #define Daq_DaqStream_init_zero DaqStream_init_zero
 #define Daq_DaqChannel_init_zero DaqChannel_init_zero
 

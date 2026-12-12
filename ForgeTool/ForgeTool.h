@@ -27,7 +27,7 @@ public:
   ConnectionPage(ForgeTool& fg_) : fg(fg_) {};
   void DrawLaunchBar(IComm* comm, std::function<void()> disconnect);
   void DrawUsbCard(const UsbDeviceInfo& info, ImVec2 dim, IComm* comm = nullptr, bool launchBar = false);
-  void DrawTCPCard(TcpClient* client, ImVec2 dim, bool launchBar);
+  void DrawTCPCard(const std::shared_ptr<TcpClient>& client, ImVec2 dim, bool launchBar);
   void ConnectionsList();
   void ConnectionSetup_Usb();
   void ConnectionSetup_TCP();

@@ -1,5 +1,5 @@
+#include "Fdmc.h"
 #include "ForgeTool.h"
-#include "fdmc.h"
 // --------------------------------------------------
 // Connections list
 // --------------------------------------------------
@@ -63,22 +63,22 @@ void ConnectionPage::DrawUsbCard(const UsbDeviceInfo& info, ImVec2 dim, IComm* c
   }
   CardEnd();
 }
-void ConnectionPage::DrawTCPCard(TcpClient* client, ImVec2 dim, bool launchBar = false) {
+void ConnectionPage::DrawTCPCard(const std::shared_ptr<TcpClient>& client, ImVec2 dim, bool launchBar = false) {
   std::string host;
   uint16_t    port;
   client->getAddress(host, port);
-  auto address  = (host + ":" + std::to_string(port)).c_str();
+  auto address  = host + ":" + std::to_string(port);
   bool selected = false;
-  if (CardBegin(ImGui::GetID(address), fg.Style(), selected, dim, 1)) {
+  if (CardBegin(ImGui::GetID(address.c_str()), fg.Style(), selected, dim, 1)) {
     ImGui::PushFont(fg.Style().fonts.N);
-    ImGui::TextWrapped("%s", address);
+    ImGui::TextWrapped("%s", address.c_str());
     ImGui::PopFont();
     ImGui::Separator();
     ImGui::PushFont(fg.Style().fonts.S);
     ImGui::TextColored(fg.Style().colors.True, "Connected");
     ImGui::PopFont();
     if (launchBar) {
-      DrawLaunchBar(client, [client]() { TcpClient::Disconnect(client); });
+      DrawLaunchBar(client.get(), [client]() { TcpClient::Disconnect(client); });
     }
   }
   CardEnd();
@@ -92,7 +92,7 @@ void ConnectionPage::ConnectionsList() {
     for (auto& device : usb_devices) {
       if (GridItem()) DrawUsbCard(device->GetDeviceInfo(), ImVec2(0, card_height), device, true);
     }
-    for (auto* client : tcp_connections) {
+    for (const auto& client : tcp_connections) {
       if (GridItem()) DrawTCPCard(client, ImVec2(0, card_height), true);
     }
     GridEnd();

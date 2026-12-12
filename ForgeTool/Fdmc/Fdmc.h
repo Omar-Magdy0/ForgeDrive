@@ -1,11 +1,14 @@
 #include "FdrpcTool.h"
 #include "ForgeTool.h"
+#include <atomic>
+#include <memory>
 extern "C" {
 #include "Abf.h"
 }
 class LaunchFdmc : public Launchable {
   FdrpcTool            rpctool;
-  IComm*               comm;
+  IComm*               comm = nullptr;
+  std::shared_ptr<const std::atomic_bool> disconnected;
   AbfReader            frame_reader;
   AbfRead              frame;
   std::vector<uint8_t> tx_buf;
@@ -13,12 +16,7 @@ class LaunchFdmc : public Launchable {
   std::vector<uint8_t> rx_buf;
 public:
   LaunchFdmc(ForgeTool& fg, std::string name)
-      : Launchable(fg, "ForgeDriveMC", name), rpctool(fg,
-                                                      {"/media/renderer/New Volume/Shared_data/ForgeDrive/ForgeDriveMC/Fdmc",
-                                                       "/media/renderer/New Volume/Shared_data/ForgeDrive/fdlib/middleware/Fdrpc",
-                                                       "/media/renderer/New Volume/Shared_data/ForgeDrive/fdlib/middleware/Daq",
-                                                       "/usr/include"},
-                                                      "fdmc.proto") {
+      : Launchable(fg, "ForgeDriveMC", name), rpctool(fg, {FDMC_DIR, MIDDLEWARE_DIR "/Fdrpc", MIDDLEWARE_DIR "/Daq", "/usr/include"}, "Fdmc.proto") {
     tx_buf.resize(255);
     b_buf.resize(255);
     rx_buf.resize(1 << 15);
@@ -29,14 +27,14 @@ public:
   void FrameHdl(uint8_t id, std::span<uint8_t> data);
   void SetComm(IComm* comm_) {
     if (!comm_) return;
-    comm               = comm_;
-    comm->OnDisconnect = [this]() {
-      this->comm = nullptr;
-      this->open = false;
-    };
-    comm->OnError = [this](int) {
-      // Handle communication error
-    };
+    comm = comm_;
+    disconnected = comm->DisconnectFlag();
+  }
+  bool CheckDisconnected() {
+    if (!disconnected || !disconnected->load()) return false;
+    comm = nullptr;
+    open = false;
+    return true;
   }
   void RenderImpl() override;
 };

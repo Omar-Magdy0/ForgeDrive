@@ -2,11 +2,12 @@
 #include <algorithm>
 #include <format>
 const FdrpcTool::Method* FdrpcTool::MethodSelection() {
-  if (fdesc->service_count() == 0) return nullptr;
-  const auto* service = fdesc->service(selectedService_);
+  if (services_.empty()) return nullptr;
+  if (selectedService_ >= services_.size()) selectedService_ = 0;
+  const auto* service = services_[selectedService_];
   if (ImGui::BeginCombo("SERVICE", service->name().c_str())) {
-    for (int i = 0; i < fdesc->service_count(); ++i) {
-      const auto* item = fdesc->service(i);
+    for (size_t i = 0; i < services_.size(); ++i) {
+      const auto* item = services_[i];
       if (ImGui::Selectable(item->name().c_str(), selectedService_ == i)) {
         selectedService_ = i;
         selectedMethod_  = 0;
@@ -15,7 +16,7 @@ const FdrpcTool::Method* FdrpcTool::MethodSelection() {
     }
     ImGui::EndCombo();
   }
-  service = fdesc->service(selectedService_);
+  service = services_[selectedService_];
   if (service->method_count() == 0) return nullptr;
   if (selectedMethod_ >= service->method_count()) selectedMethod_ = 0;
   const auto* method      = service->method(selectedMethod_);
@@ -281,7 +282,7 @@ bool FdrpcTool::RenderRpcEx(ImVec2 dim) {
   ImGui::EndChild();
   return send;
 }
-bool FdrpcTool::RenderRpcRet(ImVec2 dim) {
+bool FdrpcTool::RenderRpcRet(ImVec2) {
   ImGui::BeginGroup();
   const float errorHeight  = 80.0f;
   const float outputHeight = ImGui::GetContentRegionAvail().y - errorHeight - ImGui::GetStyle().ItemSpacing.y;
@@ -345,6 +346,7 @@ Rpc::RpcType FdrpcTool::Process(std::span<uint8_t> data) {
     callHdl.complete = true;
     return Rpc::RpcType_Call;
   }
+  default: break;
   }
   return Rpc::RpcType_None;
 }

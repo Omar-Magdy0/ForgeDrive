@@ -6,7 +6,13 @@
 #error Regenerate this file with the current version of nanopb generator.
 #endif
 
-PB_BIND(DaqSession, DaqSession, AUTO)
+PB_BIND(DaqId, DaqId, AUTO)
+
+
+PB_BIND(RegistryRet, RegistryRet, AUTO)
+
+
+PB_BIND(RegistryArg, RegistryArg, AUTO)
 
 
 PB_BIND(DaqStream, DaqStream, AUTO)

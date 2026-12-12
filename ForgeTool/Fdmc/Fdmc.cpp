@@ -7,11 +7,13 @@ void LaunchFdmc::FrameHdl(uint8_t id, std::span<uint8_t> data) {
   }
 }
 void LaunchFdmc::RenderImpl() {
+  if (CheckDisconnected()) return;
   const float spacing  = ImGui::GetStyle().ItemSpacing.x;
   const auto  avail    = ImGui::GetContentRegionAvail();
   const float minWidth = 300.0f;
   rpctool.Update();
   size_t length = comm ? comm->Read(rx_buf) : 0;
+  if (CheckDisconnected()) return; // Read can detect TCP EOF.
   if (length) {
     size_t offset = 0;
     while (offset < length) {

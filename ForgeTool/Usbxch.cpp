@@ -201,7 +201,7 @@ void Usbxch::FinishDisconnect() {
   libusb_release_interface(handle_, interface_number_);
   libusb_close(handle_);
   handle_ = nullptr;
-  if (OnDisconnect) OnDisconnect();
+  NotifyDisconnect();
 }
 bool Usbxch::Write(std::span<const uint8_t> data) {
   // Arm using the asynchronous libusb API

@@ -8,24 +8,24 @@
 
 namespace Daq {
 enum Id : uint16_t {
-    Id_GetSession = 8000,
+    Id_GetRegistry = 8000,
     Id_GetStream = 8001,
     Id_GetChannel = 8002,
 };
 template<Id id> struct MethodTraits;
-Rpc::DispatchSts GetSession(Rpc::DispatchStack);
+Rpc::DispatchSts GetRegistry(Rpc::DispatchStack);
 Rpc::DispatchSts GetStream(Rpc::DispatchStack);
 Rpc::DispatchSts GetChannel(Rpc::DispatchStack);
-template<> struct MethodTraits<Id_GetSession> {
-    using Arg = Empty;
-    using Ret = DaqSession;
+template<> struct MethodTraits<Id_GetRegistry> {
+    using Arg = RegistryArg;
+    using Ret = RegistryRet;
 };
 template<> struct MethodTraits<Id_GetStream> {
-    using Arg = Empty;
+    using Arg = DaqId;
     using Ret = DaqStream;
 };
 template<> struct MethodTraits<Id_GetChannel> {
-    using Arg = Empty;
+    using Arg = DaqId;
     using Ret = DaqChannel;
 };
 }
@@ -151,10 +151,10 @@ template<> struct MethodTraits<Id_GetFocTele> {
 }
 
 namespace Fdmc {
-constexpr uint16_t MaxArgEncodeSz = Rpc::Max(Empty_size, Empty_size, Empty_size, Setpoint_size, Empty_size, PmsmModel_size, Empty_size, ControlMode_size, Empty_size, ConfigPwm_size, Empty_size, ConfigAnalog_size, Empty_size, Pid_size, GetPidArg_size, ConfigScomm_size, Empty_size, Empty_size, Empty_size, Empty_size, Empty_size, Empty_size);
-constexpr uint16_t MaxRetEncodeSz = Rpc::Max(DaqSession_size, DaqStream_size, DaqChannel_size, PmsmErrRet_size, Setpoint_size, PmsmErrRet_size, PmsmModel_size, PmsmErrRet_size, ControlMode_size, PmsmErrRet_size, ConfigPwm_size, PmsmErrRet_size, ConfigAnalog_size, PmsmErrRet_size, Pid_size, PmsmErrRet_size, ConfigScomm_size, PmsmErrRet_size, PmsmFaultRet_size, MechTele_size, ElecTele_size, FocTele_size);
-constexpr uint16_t MaxArgStructSz = Rpc::Max(sizeof(Empty), sizeof(Empty), sizeof(Empty), sizeof(Setpoint), sizeof(Empty), sizeof(PmsmModel), sizeof(Empty), sizeof(ControlMode), sizeof(Empty), sizeof(ConfigPwm), sizeof(Empty), sizeof(ConfigAnalog), sizeof(Empty), sizeof(Pid), sizeof(GetPidArg), sizeof(ConfigScomm), sizeof(Empty), sizeof(Empty), sizeof(Empty), sizeof(Empty), sizeof(Empty), sizeof(Empty));
-constexpr uint16_t MaxRetStructSz = Rpc::Max(sizeof(DaqSession), sizeof(DaqStream), sizeof(DaqChannel), sizeof(PmsmErrRet), sizeof(Setpoint), sizeof(PmsmErrRet), sizeof(PmsmModel), sizeof(PmsmErrRet), sizeof(ControlMode), sizeof(PmsmErrRet), sizeof(ConfigPwm), sizeof(PmsmErrRet), sizeof(ConfigAnalog), sizeof(PmsmErrRet), sizeof(Pid), sizeof(PmsmErrRet), sizeof(ConfigScomm), sizeof(PmsmErrRet), sizeof(PmsmFaultRet), sizeof(MechTele), sizeof(ElecTele), sizeof(FocTele));
+constexpr uint16_t MaxArgEncodeSz = Rpc::Max(RegistryArg_size, DaqId_size, DaqId_size, Setpoint_size, Empty_size, PmsmModel_size, Empty_size, ControlMode_size, Empty_size, ConfigPwm_size, Empty_size, ConfigAnalog_size, Empty_size, Pid_size, GetPidArg_size, ConfigScomm_size, Empty_size, Empty_size, Empty_size, Empty_size, Empty_size, Empty_size);
+constexpr uint16_t MaxRetEncodeSz = Rpc::Max(RegistryRet_size, DaqStream_size, DaqChannel_size, PmsmErrRet_size, Setpoint_size, PmsmErrRet_size, PmsmModel_size, PmsmErrRet_size, ControlMode_size, PmsmErrRet_size, ConfigPwm_size, PmsmErrRet_size, ConfigAnalog_size, PmsmErrRet_size, Pid_size, PmsmErrRet_size, ConfigScomm_size, PmsmErrRet_size, PmsmFaultRet_size, MechTele_size, ElecTele_size, FocTele_size);
+constexpr uint16_t MaxArgStructSz = Rpc::Max(sizeof(RegistryArg), sizeof(DaqId), sizeof(DaqId), sizeof(Setpoint), sizeof(Empty), sizeof(PmsmModel), sizeof(Empty), sizeof(ControlMode), sizeof(Empty), sizeof(ConfigPwm), sizeof(Empty), sizeof(ConfigAnalog), sizeof(Empty), sizeof(Pid), sizeof(GetPidArg), sizeof(ConfigScomm), sizeof(Empty), sizeof(Empty), sizeof(Empty), sizeof(Empty), sizeof(Empty), sizeof(Empty));
+constexpr uint16_t MaxRetStructSz = Rpc::Max(sizeof(RegistryRet), sizeof(DaqStream), sizeof(DaqChannel), sizeof(PmsmErrRet), sizeof(Setpoint), sizeof(PmsmErrRet), sizeof(PmsmModel), sizeof(PmsmErrRet), sizeof(ControlMode), sizeof(PmsmErrRet), sizeof(ConfigPwm), sizeof(PmsmErrRet), sizeof(ConfigAnalog), sizeof(PmsmErrRet), sizeof(Pid), sizeof(PmsmErrRet), sizeof(ConfigScomm), sizeof(PmsmErrRet), sizeof(PmsmFaultRet), sizeof(MechTele), sizeof(ElecTele), sizeof(FocTele));
 inline constexpr Rpc::Method registry[] = {
     { Fdmc::Id_SetSetpoint, &Setpoint_msg, &PmsmErrRet_msg, Fdmc::SetSetpoint },
     { Fdmc::Id_GetSetpoint, &Empty_msg, &Setpoint_msg, Fdmc::GetSetpoint },
@@ -175,8 +175,8 @@ inline constexpr Rpc::Method registry[] = {
     { Fdmc::Id_GetMechTele, &Empty_msg, &MechTele_msg, Fdmc::GetMechTele },
     { Fdmc::Id_GetElecTele, &Empty_msg, &ElecTele_msg, Fdmc::GetElecTele },
     { Fdmc::Id_GetFocTele, &Empty_msg, &FocTele_msg, Fdmc::GetFocTele },
-    { Daq::Id_GetSession, &Empty_msg, &DaqSession_msg, Daq::GetSession },
-    { Daq::Id_GetStream, &Empty_msg, &DaqStream_msg, Daq::GetStream },
-    { Daq::Id_GetChannel, &Empty_msg, &DaqChannel_msg, Daq::GetChannel },
+    { Daq::Id_GetRegistry, &RegistryArg_msg, &RegistryRet_msg, Daq::GetRegistry },
+    { Daq::Id_GetStream, &DaqId_msg, &DaqStream_msg, Daq::GetStream },
+    { Daq::Id_GetChannel, &DaqId_msg, &DaqChannel_msg, Daq::GetChannel },
 };
 }

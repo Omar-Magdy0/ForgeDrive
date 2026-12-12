@@ -5,10 +5,10 @@
 #include <pb_decode.h>
 #include <pb_encode.h>
 #include <stdint.h>
-#define FDRPC_DEF(m, op)                                   \
-  Rpc::DispatchSts Fdmc::m(Rpc::DispatchStack stack) {     \
-    using Arg = MethodTraits<Fdmc::Id::Id_##m>::Arg;       \
-    using Ret = MethodTraits<Fdmc::Id::Id_##m>::Ret;       \
+#define FDRPC_DEF(service, m, op)                          \
+  Rpc::DispatchSts service::m(Rpc::DispatchStack stack) {  \
+    using Arg = MethodTraits<service::Id::Id_##m>::Arg;    \
+    using Ret = MethodTraits<service::Id::Id_##m>::Ret;    \
     Arg& arg  = *reinterpret_cast<Arg*>(stack.arg.data()); \
     Ret& ret  = *reinterpret_cast<Ret*>(stack.ret.data()); \
     op                                                     \

@@ -27,6 +27,8 @@ struct PmsmControl {
   static constexpr inline float   cs2f(int16_t current) { return FDMC3P_CS2F(current); }
   static constexpr inline int16_t f2vs(float voltage) { return FDMC3P_F2VS(voltage); }
   static constexpr inline int16_t f2cs(float current) { return FDMC3P_F2CS(current); }
+  static constexpr inline float   CScale = FDMC3P_CS_SCALE;
+  static constexpr inline float   VScale = FDMC3P_VS_SCALE;
   static constexpr inline float   Torque2ETorque(float t, float inv_kt) { return (t * inv_kt); }
   static constexpr inline float   eTorque2Torque(float it, float kt) { return (it * kt); }
   inline uint32_t                 xTicks2us(uint32_t ticks) const { return ((uint64_t)ticks * xTicksPeriod_ns) / 1000; };

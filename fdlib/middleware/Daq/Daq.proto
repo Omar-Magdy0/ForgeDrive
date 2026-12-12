@@ -3,9 +3,16 @@ package Daq;
 
 import "Fdrpc.proto";
 
-message DaqSession {
-  string name = 1;
+message DaqId {
+  uint32 daqId = 1; 
 }
+message RegistryRet {
+  repeated uint32 daqIds = 1;
+}
+message RegistryArg {
+  uint32 offset = 1;
+}
+
 message DaqStream {
   string name = 1;
   uint32 sampleRate = 2;
@@ -20,24 +27,30 @@ enum DaqFormat {
 }
 enum DaqComp {
   DaqComp_None = 0;
-  DaqComp_DodEsc = 1;
+  DaqComp_Delta8Esc = 1;
+  DaqComp_Delta8Rice = 2;
+  DaqComp_Delta16Esc = 3;
+  DaqComp_Delta16Rice = 4;
+  DaqComp_Xor = 5;
 }
 message DaqChannel {
   string name = 1;
   string unit = 2;
-  float gain = 3;
+  float scale = 3;
   float offset = 4;
   DaqFormat format = 5;
   DaqComp comp = 6;
 }
+
 service Daq {
-  rpc GetSession(Fdrpc.Empty) returns (DaqSession) {
+  rpc GetRegistry(RegistryArg) returns (RegistryRet) 
+  {
     option (Fdrpc.id) = 8000;
   }
-  rpc GetStream(Fdrpc.Empty) returns (DaqStream) {
+  rpc GetStream(DaqId) returns (DaqStream) {
     option (Fdrpc.id) = 8001;
   }
-  rpc GetChannel(Fdrpc.Empty) returns (DaqChannel) {
+  rpc GetChannel(DaqId) returns (DaqChannel) {
     option (Fdrpc.id) = 8002;
   }
 }

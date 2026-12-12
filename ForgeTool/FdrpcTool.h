@@ -1,13 +1,14 @@
 #pragma once
+#include "Fdrpc.pb.h"
 #include "ForgeTool.h"
 #include "RpcDef.h"
-#include "fdrpc.pb.h"
 #include <chrono>
 #include <filesystem>
 #include <google/protobuf/compiler/importer.h>
 #include <google/protobuf/descriptor.h>
 #include <google/protobuf/dynamic_message.h>
 #include <memory>
+#include <unordered_set>
 #include <vector>
 class ErrorCollector : public google::protobuf::compiler::MultiFileErrorCollector {
   struct Diagnostic {
@@ -56,34 +57,49 @@ public:
   };
   struct NotificationHandle {};
   Rpc::RpcType              lastType;
-  CallHandle                callHdl;
   std::chrono::milliseconds timeout{3000};
   ErrHandle                 errHdl;
   NotificationHandle        notifyHdl;
 private:
-  ForgeTool&                                            fg;
-  ErrorCollector                                        error_collector;
-  std::unique_ptr<google::protobuf::compiler::Importer> importer;
-  google::protobuf::DynamicMessageFactory               factory;
-  const google::protobuf::FileDescriptor*               fdesc = nullptr;
+  ForgeTool&                                              fg;
+  ErrorCollector                                          error_collector;
+  google::protobuf::compiler::DiskSourceTree              source_tree;
+  std::unique_ptr<google::protobuf::compiler::Importer>   importer;
+  google::protobuf::DynamicMessageFactory                 factory;
+  const google::protobuf::FileDescriptor*                 fdesc = nullptr;
+  std::vector<const google::protobuf::ServiceDescriptor*> services_;
   //"Generic" render states
   std::string              err;
   std::vector<std::string> dispatchErr;
   bool                     waiting          = false;
-  int                      selectedService_ = 0;
+  size_t                   selectedService_ = 0;
   int                      selectedMethod_  = 0;
 public:
+  // Members are destroyed in reverse order. Dynamic messages need the factory,
+  // and the factory needs the importer's descriptors until it is destroyed.
+  CallHandle callHdl;
+
   FdrpcTool(ForgeTool& fg_, std::vector<std::filesystem::path> paths, const std::filesystem::path file) : fg(fg_) {
-    google::protobuf::compiler::DiskSourceTree source_tree;
     for (const auto& path : paths) source_tree.MapPath("", path.string());
     importer = std::make_unique<google::protobuf::compiler::Importer>(&source_tree, &error_collector);
     fdesc    = importer->Import(file);
+    services_.clear();
+    std::unordered_set<const google::protobuf::FileDescriptor*> visited;
+    CollectServices(fdesc, services_, visited);
+    selectedService_ = 0;
+    selectedMethod_  = 0;
     if (error_collector.diagnostics.size() > 0) {
       err = error_collector.toString();
       err.push_back('\0');
     }
     callHdl.complete = true;
     callHdl.rid      = 0;
+  }
+  static void CollectServices(const google::protobuf::FileDescriptor* file, std::vector<const google::protobuf::ServiceDescriptor*>& services,
+                              std::unordered_set<const google::protobuf::FileDescriptor*>& visited) {
+    if (!file || !visited.insert(file).second) return;
+    for (int i = 0; i < file->service_count(); ++i) services.push_back(file->service(i));
+    for (int i = 0; i < file->dependency_count(); ++i) CollectServices(file->dependency(i), services, visited);
   }
   const Method*   MethodSelection();
   static bool     DrawOneofInput(Message* msg, const Field* field);

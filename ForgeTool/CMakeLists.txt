@@ -53,7 +53,7 @@ add_subdirectory(${THIRDPARTY_DIR}/etl etl)
 
 set(MIDDLEWARE_SRC    
     ${FDLIB_DIR}/middleware/Abf.c
-    ${FDLIB_DIR}/middleware/Fdrpc/fdrpc.pb.cc
+    ${FDLIB_DIR}/middleware/generated/Fdrpc.pb.cc
 )
 
 # Add executable
@@ -88,6 +88,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     ${ASIO_INCLUDE_DIR}
     ${FDLIB_DIR}/middleware
     ${FDLIB_DIR}/middleware/Fdrpc
+    ${FDLIB_DIR}/middleware/generated
     ${FDLIB_DIR}/fd
     ${FDLIB_DIR}
     ${FDMC_DIR}
@@ -107,6 +108,8 @@ target_compile_options(${PROJECT_NAME} PRIVATE
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     ETL_THROW_EXCEPTIONS
     FONTS_DIR="${THIRDPARTY_DIR}/fonts"
+    FDMC_DIR="${FDMC_DIR}"
+    MIDDLEWARE_DIR="${FDLIB_DIR}/middleware"
     $<$<CONFIG:Debug>:ETL_VERBOSE_ERRORS>
     $<$<CONFIG:Debug>:ETL_CHECK_PUSH_POP>
 )
