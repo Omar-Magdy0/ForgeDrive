@@ -21,12 +21,19 @@ unsigned char Crc8CalculateAutosar(const unsigned char* data, unsigned char len)
   for (unsigned char i = 0; i < len; i++) { crc = CRC8_AUTOSAR_LUT[crc ^ data[i]]; }
   return crc ^ 0xFF; // AUTOSAR xorout = 0xFF
 }
+static unsigned char headerCrc(const unsigned char* hdr) {
+  unsigned char crc = Crc8CalculateAutosar(hdr + 1, 3);
+  return crc ? crc : 0xff;
+}
+
 void Abf_InitReader(AbfReader* reader) {
   reader->state    = AbfReadState_HuntSync;
   reader->hdrPos   = 0;
+  reader->bBufPos  = 0;
   reader->nextZero = 0;
 }
-AbfHdr Abf_HdrDecode(unsigned char* hdr) {
+
+AbfHdr Abf_HdrDecode(const unsigned char* hdr) {
   AbfHdr ret;
   ret.sync      = hdr[0];
   ret.id        = hdr[1];
@@ -35,73 +42,107 @@ AbfHdr Abf_HdrDecode(unsigned char* hdr) {
   ret.crc       = hdr[4];
   return ret;
 }
+
 AbfErr Abf_Write(unsigned char* hdr, unsigned char* pBuf, unsigned char pBufSz, unsigned char id) {
-  if (pBufSz == 0 || pBufSz > 254) return AbfErr_Unkown;
-  if (id == 0) return AbfErr_Unkown;
-  hdr[0]                      = 0;
-  hdr[1]                      = id;
-  hdr[2]                      = pBufSz;
-  unsigned char* nextZeroPos  = hdr + 3;
-  unsigned char  zeroDistance = 0;
-  for (unsigned char i = 0; i < pBufSz; i++) {
-    zeroDistance++;
-    if (pBuf[i] == 0) {
-      *nextZeroPos = zeroDistance;
-      nextZeroPos  = pBuf + i;
-      zeroDistance = 0;
+  if (!id || !pBufSz || pBufSz > ABF_MAX_PAYLOAD) return AbfErr_Unkown;
+  hdr[0] = 0;
+  hdr[1] = id;
+  hdr[2] = pBufSz;
+
+  // Each zero stores the distance to the next zero or the end of the payload.
+  unsigned char* code = hdr + 3;
+  unsigned start = 0;
+  for (unsigned i = 0; i < pBufSz; ++i) {
+    if (!pBuf[i]) {
+      *code = (unsigned char)(i + 1 - start);
+      code  = pBuf + i;
+      start = i + 1;
     }
   }
-  *nextZeroPos         = zeroDistance + 1;
-  unsigned char hdrCrc = Crc8CalculateAutosar(&hdr[1], 3);
-  if (hdrCrc == 0x00) hdrCrc = 0xFF;
-  hdr[4] = hdrCrc;
+  *code  = (unsigned char)(pBufSz + 1 - start);
+  hdr[4] = headerCrc(hdr);
   return AbfErr_Ok;
 }
+
+static AbfReadEvent failRead(AbfReader* reader, AbfRead* read, AbfErr err) {
+  Abf_InitReader(reader);
+  read->err = err;
+  return AbfReadEvent_Err;
+}
+
+static void startHeader(AbfReader* reader, AbfRead* read) {
+  reader->state    = AbfReadState_ReadHdr;
+  reader->hdrPos   = 1;
+  reader->bBufPos  = 0;
+  reader->nextZero = 0;
+  read->hdr[0]     = 0;
+}
+
 AbfReadEvent Abf_Read(AbfReader* reader, const unsigned char* data, uint16_t length, AbfRead* read) {
-  for (read->pos = 0; read->pos < length; read->pos++) {
-    if (reader->state == AbfReadState_ReadPayload) {
-      unsigned char xbyte = data[read->pos];
-      if (xbyte == 0) {
-        Abf_InitReader(reader);
-        read->err = AbfErr_PayloadIncomplete;
-        return AbfReadEvent_Err;
-      } else if (reader->nextZero == 1) {
-        read->bBuf[reader->bBufPos] = 0x00;
-        reader->nextZero            = xbyte;
-      } else {
-        read->bBuf[reader->bBufPos] = xbyte;
-        reader->nextZero--;
-      }
-      reader->bBufPos++;
-      if (reader->bBufPos == read->hdr[2]) {
-        Abf_InitReader(reader);
-        return AbfReadEvent_Frame;
-      }
-    } else if (reader->state == AbfReadState_ReadHdr) {
-      read->hdr[reader->hdrPos++] = data[read->pos];
-      if (reader->hdrPos == 5) {
-        unsigned char crc8 = Crc8CalculateAutosar(&read->hdr[1], 3);
-        if (crc8 == 0x00) crc8 = 0xFF;
-        if (crc8 != read->hdr[4]) {
-          Abf_InitReader(reader);
-          read->err = AbfErr_HdrCrc;
-          return AbfReadEvent_Err;
-        } else if (read->hdr[2] > read->bBufSz) {
-          Abf_InitReader(reader);
-          read->err = AbfErr_RxBufSz;
-          return AbfReadEvent_Err;
-        }
-        reader->nextZero = read->hdr[3];
-        reader->state    = AbfReadState_ReadPayload;
-        reader->bBufPos  = 0;
-      }
-    } else if (reader->state == AbfReadState_HuntSync) {
-      if (data[read->pos] == 0) {
-        reader->state               = AbfReadState_ReadHdr;
-        reader->hdrPos              = 0;
-        read->hdr[reader->hdrPos++] = 0;
-      }
+  unsigned pos = 0;
+  read->err = AbfErr_Ok;
+  if (reader->state == AbfReadState_HuntSync) {
+    while (pos < length && data[pos] != 0) ++pos;
+    if (pos == length) {
+      read->pos = length;
+      return AbfReadEvent_None;
     }
+    ++pos;
+    startHeader(reader, read);
   }
+
+  if (reader->state == AbfReadState_ReadHdr) {
+    while (reader->hdrPos < ABF_HDR_SZ && pos < length) {
+      unsigned char byte = data[pos++];
+      if (!byte) {
+        startHeader(reader, read);
+        read->pos = (uint16_t)pos;
+        read->err = AbfErr_InvalidHdr;
+        return AbfReadEvent_Err;
+      }
+      read->hdr[reader->hdrPos++] = byte;
+    }
+    read->pos = (uint16_t)pos;
+    if (reader->hdrPos < ABF_HDR_SZ) return AbfReadEvent_None;
+
+    const unsigned size = read->hdr[2];
+    if (headerCrc(read->hdr) != read->hdr[4]) return failRead(reader, read, AbfErr_HdrCrc);
+    if (size > ABF_MAX_PAYLOAD) return failRead(reader, read, AbfErr_InvalidHdr);
+    if (read->hdr[3] > size + 1) return failRead(reader, read, AbfErr_InvalidMcobs);
+    if (size > read->bBufSz) return failRead(reader, read, AbfErr_RxBufSz);
+    reader->nextZero = read->hdr[3] - 1;
+    reader->state    = AbfReadState_ReadPayload;
+  }
+
+  // Keep the cursors local so the inner loop needs no state dispatch or
+  // per-byte stores to the reader. Every code must land at or before size.
+  const unsigned size = read->hdr[2];
+  unsigned out  = reader->bBufPos;
+  unsigned next = reader->nextZero;
+  while (out < size && pos < length) {
+    unsigned char byte = data[pos++];
+    if (!byte) {
+      read->pos = (uint16_t)pos;
+      read->err = AbfErr_PayloadIncomplete;
+      startHeader(reader, read);
+      return AbfReadEvent_Err;
+    }
+    if (out == next) {
+      next += byte;
+      if (next > size) {
+        read->pos = (uint16_t)pos;
+        return failRead(reader, read, AbfErr_InvalidMcobs);
+      }
+      byte = 0;
+    }
+    read->bBuf[out++] = byte;
+  }
+  read->pos = (uint16_t)pos;
+  if (out == size) {
+    Abf_InitReader(reader);
+    return AbfReadEvent_Frame;
+  }
+  reader->bBufPos  = (unsigned char)out;
+  reader->nextZero = (unsigned char)next;
   return AbfReadEvent_None;
 }

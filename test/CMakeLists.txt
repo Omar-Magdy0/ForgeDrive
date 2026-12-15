@@ -1,79 +1,42 @@
-# Unit Tests CMake Configuration
-# ==============================
-# Purpose: Build and run unit tests with Catch2
-# Usage: cmake -B build -DTESTS_BUILD=ON && cmake --build build
-
 cmake_minimum_required(VERSION 3.16)
-set(PLATFORM_NAME "host" CACHE STRING "Target platform (host, stm32f4)")
-set(THIRDPARTY_DIR ${CMAKE_SOURCE_DIR}/../thirdparty)
-set(ECOLIB_DIR ${CMAKE_SOURCE_DIR}/../fdlib)
-# Only include if this is included as a subdirectory
-if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-    # Standalone build mode
-    project(ForgeDriveMCTests LANGUAGES CXX VERSION 1.0.0)
-endif()
+project(ForgeDriveTests LANGUAGES C CXX)
+enable_testing()
 
-set(CMAKE_BINARY_DIR ${CMAKE_SOURCE_DIR}/build)
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
-set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
+option(FD_TEST_ASAN "Enable AddressSanitizer for host tests" OFF)
+set(FDLIB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../fdlib")
 
-# ── Dependencies ─────────────────────────────────────────────
-# Option 1: FetchContent (recommended for reproducibility)
 include(FetchContent)
-FetchContent_Declare(
-    Catch2
-    GIT_REPOSITORY  https://github.com/catchorg/Catch2.git
-    GIT_TAG         v3.8.1
+FetchContent_Declare(Catch2
+    GIT_REPOSITORY https://github.com/catchorg/Catch2.git
+    GIT_TAG v3.8.1
 )
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 FetchContent_MakeAvailable(Catch2)
-
-add_subdirectory(${THIRDPARTY_DIR}/etl etl)
-# Option 2: Use find_package if installed system-wide
-# find_package(Catch2 3 REQUIRED)
-file(GLOB_RECURSE TEST_SOURCES
-    "${CMAKE_SOURCE_DIR}/middleware/*.cpp"
-)
-
-file(GLOB_RECURSE CORE_SOURCES
-    "${ECOLIB_DIR}/fd/*.cpp"
-)
-
-file(GLOB_RECURSE MIDDLEWARE_SOURCES
-    "${ECOLIB_DIR}/middleware/*.cpp"
-)
-
-add_executable(unit_tests
-    ${CMAKE_SOURCE_DIR}/dummy_test.cpp
-    ${TEST_SOURCES}
-    ${CORE_SOURCES}
-    ${MIDDLEWARE_SOURCES}
-)
-target_compile_options(unit_tests PRIVATE
-    -fsanitize=address
-    -fno-omit-frame-pointer
-    -g
-)
-target_compile_definitions(unit_tests PRIVATE
-    ETL_THROW_EXCEPTIONS
-    ETL_VERBOSE_ERRORS
-    ETL_CHECK_PUSH_POP
-)
-target_link_options(unit_tests PRIVATE
-    -fsanitize=address
-)   
-
-target_include_directories(unit_tests PRIVATE
-    ${ECOLIB_DIR}
-    ${CMAKE_SOURCE_DIR}
-    ${ECOLIB_DIR}/middleware
-    ${THIRDPARTY_DIR}
-)
-get_target_property(INCLUDES etl INTERFACE_INCLUDE_DIRECTORIES)
-message(STATUS "etl includes = ${INCLUDES}")
-target_link_libraries(unit_tests PRIVATE
-    Catch2::Catch2WithMain
-    etl::etl
-)
-
 include(Catch)
-catch_discover_tests(unit_tests)
+add_subdirectory(../thirdparty/etl etl EXCLUDE_FROM_ALL)
+
+function(add_fd_test target)
+    add_executable(${target} ${ARGN})
+    set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
+    target_compile_features(${target} PRIVATE cxx_std_17)
+    target_link_libraries(${target} PRIVATE Catch2::Catch2WithMain)
+
+    if(FD_TEST_ASAN)
+        target_compile_options(${target} PRIVATE -fsanitize=address -fno-omit-frame-pointer)
+        target_link_options(${target} PRIVATE -fsanitize=address)
+    endif()
+
+    catch_discover_tests(${target} PROPERTIES TIMEOUT 10)
+endfunction()
+
+add_fd_test(ring_tests fd/test_ring.cpp fd/test_cring.cpp)
+target_include_directories(ring_tests PRIVATE "${FDLIB_DIR}")
+target_link_libraries(ring_tests PRIVATE etl::etl)
+
+add_fd_test(abf_tests
+    middleware/test_ABFStream.cpp
+    middleware/test_abf.c
+    "${FDLIB_DIR}/middleware/Abf.c"
+)
+target_compile_features(abf_tests PRIVATE c_std_99)
+target_include_directories(abf_tests PRIVATE "${FDLIB_DIR}/middleware")
