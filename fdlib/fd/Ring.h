@@ -2,6 +2,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #ifdef __cplusplus
+#include "Atomic.h"
 #include <etl/span.h>
 #include <stdlib.h>
 
@@ -13,12 +14,16 @@ template <typename T, bool Fast, size_t N = etl::dynamic_extent> class BasicRing
 template <typename T, size_t N = etl::dynamic_extent> using Ring = BasicRing<T, false, N>;
 template <typename T, size_t N = etl::dynamic_extent> using RingFast = BasicRing<T, true, N>;
 
+// ISR sharing requires one non-reentrant producer and one non-reentrant consumer.
+// Only the producer writes head_ and only the consumer writes tail_. Publishing
+// a cursor after the payload access lets the other side read or reuse the slot.
+// Element operations performed in an ISR must themselves be ISR-safe.
 // Use BasicRing<T, Fast>& in consumers that support either wrapping mode.
 template <typename T, bool Fast> class BasicRing<T, Fast, etl::dynamic_extent> {
   friend UnitTest;
   size_t          capacity_; // Usable capacity, also the mask for power-of-two storage.
-  volatile size_t head_ = 0;
-  volatile size_t tail_ = 0;
+  Atomic<size_t>  head_{0};
+  Atomic<size_t>  tail_{0};
   T*              buffer_;
 
   size_t Increment(size_t index, size_t amount = 1) const {
@@ -53,68 +58,73 @@ public:
   // Push element - ISR safe (single producer)
   // Returns false if full
   bool Push(const T& item) {
-    size_t next = Increment(head_);
-    if (next == tail_) return false;
-    buffer_[head_] = item;
-    head_          = next;
+    const size_t head = Head();
+    const size_t next = Increment(head);
+    if (next == Tail()) return false;
+    buffer_[head] = item;
+    head_.store(next);
     return true;
   }
-  // Push without checking for available space.
-  // Caller must guarantee the buffer is not full.
+  // The producer must have established space (e.g. via Free()).
   void PushFast(const T& item) {
-    buffer_[head_] = item;
-    head_          = Increment(head_);
+    const size_t head = Head();
+    buffer_[head] = item;
+    head_.store(Increment(head));
   }
-  // Pop element - ISR safe (single consumer)
-  // Returns false if empty
+  // Consumer operations
   bool Pop(T& item) {
-    if (head_ == tail_) return false;
-    item  = buffer_[tail_];
-    tail_ = Increment(tail_);
+    const size_t tail = Tail();
+    if (Head() == tail) return false;
+    item = buffer_[tail];
+    tail_.store(Increment(tail));
     return true;
   }
-  // Peek next element without removing it.
   bool Peek(T& item) {
-    if (head_ == tail_) return false;
-    item = buffer_[tail_];
+    const size_t tail = Tail();
+    if (Head() == tail) return false;
+    item = buffer_[tail];
     return true;
   }
-  // Peek element at an absolute buffer index.
+  // An absolute index may refer to an uncommitted producer reservation.
   bool Peek(T& item, size_t idx) const {
-    if (idx > capacity_) return false;
+    size_t distance;
+    if (!DistanceFromTail(idx, distance)) return false;
     item = buffer_[idx];
     return true;
   }
-  // Advance read position by n elements.
   bool Advance(size_t n) {
-    if (n > Size()) return false;
-    tail_ = Increment(tail_, n);
+    const size_t tail = Tail();
+    if (n > Distance(tail, Head())) return false;
+    tail_.store(Increment(tail, n));
     return true;
   }
   // Find distance from tail to an absolute buffer index.
   //
   // Returns false if idx is not currently part of the
   // valid FIFO contents.
-  bool DistanceFromTail(size_t idx, size_t& distance) {
+  bool DistanceFromTail(size_t idx, size_t& distance) const {
     if (idx > capacity_) return false;
-    size_t d = Distance(tail_, idx);
-    if (d >= Size()) return false;
+    const size_t tail = Tail();
+    const size_t d = Distance(tail, idx);
+    if (d >= Distance(tail, Head())) return false;
     distance = d;
     return true;
   }
+  // Reset only while both sides are idle. A live consumer can use Advance(Size()).
   void Clear() {
-    head_ = 0;
-    tail_ = 0;
+    head_.store(0);
+    tail_.store(0);
   }
-  bool   Empty() const { return head_ == tail_; }
-  bool   Full() const { return Increment(head_) == tail_; }
+  bool   Empty() const { return Head() == Tail(); }
+  bool   Full() const { return Increment(Head()) == Tail(); }
   size_t Free() const { return Capacity() - Size(); }
-  size_t Size() const { return Distance(tail_, head_); }
+  size_t Size() const { return Distance(Tail(), Head()); }
   size_t Capacity() const { return capacity_; }
-  // Multibyte Reserve/Commit pattern
+  // One outstanding reservation per side. Finish accessing the spans before
+  // committing at most the reserved count. Do not advance that side meanwhile.
   bool WriteReserve(size_t count, T** writeptr1, size_t* cont1, T** writeptr2, size_t* cont2) {
-    const size_t head = head_;
-    const size_t tail = tail_;
+    const size_t head = Head();
+    const size_t tail = Tail();
     if (count > Capacity() - Distance(tail, head)) {
       *writeptr1 = nullptr;
       *writeptr2 = nullptr;
@@ -136,10 +146,10 @@ public:
     }
     return true;
   }
-  void WriteCommit(size_t count) { head_ = Increment(head_, count); }
+  void WriteCommit(size_t count) { head_.store(Increment(Head(), count)); }
   bool ReadReserve(T** readptr1, size_t* cont1, T** readptr2, size_t* cont2) {
-    const size_t tail = tail_;
-    const size_t cnt = Distance(tail, head_);
+    const size_t tail = Tail();
+    const size_t cnt = Distance(tail, Head());
     if (cnt == 0) {
       *readptr1 = nullptr;
       *readptr2 = nullptr;
@@ -160,9 +170,9 @@ public:
     }
     return true;
   }
-  void   ReadCommit(size_t count) { tail_ = Increment(tail_, count); }
-  size_t Tail() const { return tail_; }
-  size_t Head() const { return head_; }
+  void   ReadCommit(size_t count) { tail_.store(Increment(Tail(), count)); }
+  size_t Tail() const { return tail_.load(); }
+  size_t Head() const { return head_.load(); }
 };
 
 namespace detail {

@@ -87,6 +87,7 @@ typedef struct
     void* ctx;
 }USBD_XCH_HandleTypeDef;
 
+void USBD_XCH_SetConfigured(void *ctx, uint8_t configured);
 void USBD_XCH_GetRxStorage(void *ctx, uint8_t **ptr, uint16_t *size);
 void USBD_XCH_RxComplete(void *ctx, uint8_t *rx_buf, uint16_t size);
 void USBD_XCH_TxComplete(void *ctx);

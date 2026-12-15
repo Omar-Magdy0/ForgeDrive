@@ -21,7 +21,7 @@ typedef enum {
  *          host and device (DAQ, firmware update, etc.).
  */
 typedef struct {
-    unsigned char flags;                  /**< State flags (FdUsbxchFlags) */
+    volatile unsigned char flags;                  /**< State flags (FdUsbxchFlags) */
     /* --- TX buffers (device-to-host) --- */
     FdCRing tx;  /**< Ring buffer for EP1 transmit */
     size_t txToRelease;

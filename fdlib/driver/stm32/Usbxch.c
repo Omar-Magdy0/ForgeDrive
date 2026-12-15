@@ -1,21 +1,3 @@
-/**
- * @file    fd_usbxch.c
- * @author  Carol Nasser
- * @brief   USB Vendor Class Bulk Exchange Driver for STM32F4.
- * @details Implements a dual-bulk-pair (2×IN + 2×OUT) USB transfer driver
- *          using the STM32 USB Device library (LL + HAL PCD layer). Data is
- *          buffered through `FdCRing` ring buffers and transferred
- *          asynchronously via the USB ISR callbacks.
- *
- *          Endpoint map:
- *            EP0  – Control (standard)
- *            EP1  – Bulk OUT 0x01 / Bulk IN 0x81
- *
- *          The USB Device stack (USBD_HandleTypeDef) and the lower-level PCD
- *          handle (hpcd_USB_OTG_FS) are expected to be provided by the
- *          STM32CubeMX-generated middleware.
- */
-
 #include "Usbxch.h"    
 #include "System.h"
 #include "Drv.h"
@@ -35,17 +17,6 @@ extern PCD_HandleTypeDef hpcd;
 static USBD_XCH_HandleTypeDef s_usbxch;
 
 {% for inst in usbxch.instances %}
-/* ---------------------------------------------------------------------------
- * Internal forward declarations
- * --------------------------------------------------------------------------- */
-/* ---------------------------------------------------------------------------
- * Handle singleton for callback dispatch
- * ---------------------------------------------------------------------------
- * The USB stack callbacks (received from PCD / USBD layer) carry only the
- * endpoint address; we need a way to reach the handle.  Because the driver
- * is typically used as a single instance, we keep a static pointer.
- * For multi-instance support, extend with a lookup table keyed by itf.
- */
 void {{inst.name}}_DeviceInit()
 {
     if (USBD_Init(&hUsbDeviceFS, &XCH_Desc, DEVICE_FS) != USBD_OK)
@@ -117,16 +88,21 @@ uint32_t FdUsbxch_{{inst.name}}_Flush(FdUsbxchHandle *h)
 
 
 /* ---------------------------------------------------------------------------
- * Clear – drain all ring buffers and reset stats
+ * Clear queued data without disturbing either active USB transfer.
+ * The foreground consumer must finish any ReadReserve/ReadCommit first.
  * --------------------------------------------------------------------------- */
 uint32_t FdUsbxch_{{inst.name}}_Clear(FdUsbxchHandle *h)
 {
-    /* Drain TX: reset head/tail to empty and clear any stale transfer state */
-    h->tx.head = h->tx.tail = 0;
-    h->rx.head = h->rx.tail = 0;
-    h->txToRelease = 0;
-    h->rxToRelease = 0;
-    h->flags &= ~FdUsbxchFlags_TxBusy;
+    const FdDrvAtomicState irq = FdDrv_AtomicStart();
+    FdAtomicU16_Store(&h->rx.tail, FdAtomicU16_Load(&h->rx.head));
+    uint32_t head = FdAtomicU16_Load(&h->tx.tail);
+    if (h->flags & FdUsbxchFlags_TxBusy) {
+        head += h->txToRelease;
+        if (head >= h->tx.capacity)
+            head -= h->tx.capacity;
+    }
+    FdAtomicU16_Store(&h->tx.head, (uint16_t)head);
+    FdDrv_AtomicEnd(irq);
     return 0;
 }
 
@@ -153,11 +129,9 @@ uint32_t FdUsbxch_{{inst.name}}_Read(FdUsbxchHandle *h, unsigned char *data, uin
     uint32_t total = 0;
     if (FdCRing_ReadReserve(&h->rx, &r1, &c1, &r2, &c2)) {
         uint16_t to_copy = (uint16_t)((length < (uint32_t)(c1 + c2)) ? length : (uint32_t)(c1 + c2));
-
         uint16_t copy_from_first = (to_copy < c1) ? to_copy : c1;
         memcpy(data, r1, copy_from_first);
         total += copy_from_first;
-
         if (total < length && r2) {
             uint16_t rem = (uint16_t)(length - total);
             uint16_t copy_from_second = (rem < c2) ? rem : c2;
@@ -200,38 +174,40 @@ void FdUsbxch_{{inst.name}}_Update(FdUsbxchHandle *h)
  * Internal helpers
  * =========================================================================== */
 
-/**
- * @brief  Kick-start an IN (device-to-host) transfer on the given endpoint.
- * @note   Called from thread context (update / write) – safe with IRQs enabled.
- *         The actual HAL_PCD_EP_Transmit() can be called with IRQs enabled;
- *         it will raise an interrupt on completion.
- */
-static void Usbxch_StartTx(FdUsbxchHandle *h)
+/* Called from the serialized USB callback or with interrupts masked. */
+static void Usbxch_TryTx(FdUsbxchHandle *h)
 {
-    FdCRing *tx;
-    uint8_t  busy_flag;
+    void *r1, *r2;
+    uint16_t n1, n2;
+    if ((h->flags & FdUsbxchFlags_Configured) &&
+        !(h->flags & FdUsbxchFlags_TxBusy) &&
+        FdCRing_ReadReserve(&h->tx, &r1, &n1, &r2, &n2)) {
+        h->txToRelease = n1;
+        h->flags |= FdUsbxchFlags_TxBusy;
 
-    tx       = &h->tx;
-    busy_flag = FdUsbxchFlags_TxBusy;
-
-    void *w1, *w2;
-    uint16_t c1, c2;
-    if (h->flags & busy_flag) {
-        return;
+        if (USBD_XCH_Transmit(&hUsbDeviceFS, r1, n1) != USBD_OK) {
+            h->txToRelease = 0;
+            h->flags &= ~FdUsbxchFlags_TxBusy;
+        }
     }
-
-    if (!FdCRing_ReadReserve(tx, &w1, &c1, &w2, &c2)) {
-        /* Nothing to send */
-        return;
-    }
-    if (USBD_XCH_Transmit(&hUsbDeviceFS, w1, c1) != USBD_OK) {
-        h->flags &= ~busy_flag;
-        return;
-    }
-    h->txToRelease = c1;
-    h->flags |= busy_flag;
 }
 
+static void Usbxch_StartTx(FdUsbxchHandle *h)
+{
+    const FdDrvAtomicState irq = FdDrv_AtomicStart();
+    Usbxch_TryTx(h);
+    FdDrv_AtomicEnd(irq);
+}
+
+void USBD_XCH_SetConfigured(void *ctx, uint8_t configured)
+{
+    FdUsbxchHandle *h = ctx;
+    /* Reset/deconfiguration cancels endpoint ownership. Keep unconfirmed
+     * bytes queued for the next Update or Flush after configuration. */
+    h->txToRelease = 0;
+    h->rxToRelease = 0;
+    h->flags = configured ? FdUsbxchFlags_Configured : FdUsbxchFlags_None;
+}
 
 void USBD_XCH_GetRxStorage(void *ctx, uint8_t **ptr, uint16_t *size)
 {
@@ -265,20 +241,11 @@ void USBD_XCH_RxComplete(void *ctx, uint8_t *rx_buf, uint16_t size)
 void USBD_XCH_TxComplete(void *ctx)
 {
     FdUsbxchHandle *h = ctx;
+    if (!(h->flags & FdUsbxchFlags_TxBusy))
+        return;
+
     FdCRing_ReadCommit(&h->tx, h->txToRelease);
-
-    void *r1, *r2;
-    uint16_t c1, c2;
-    if (!FdCRing_ReadReserve(&h->tx, &r1, &c1, &r2, &c2)) {
-        /* Nothing to send */
-        h->flags &= ~FdUsbxchFlags_TxBusy;
-        return;
-    }
-    if (USBD_XCH_Transmit(&hUsbDeviceFS, r1, c1) != USBD_OK) {
-        h->flags &= ~FdUsbxchFlags_TxBusy;
-        return;
-    }
-    h->txToRelease = c1;
-    h->flags |= FdUsbxchFlags_TxBusy;
+    h->txToRelease = 0;
+    h->flags &= ~FdUsbxchFlags_TxBusy;
+    Usbxch_TryTx(h);
 }
-
