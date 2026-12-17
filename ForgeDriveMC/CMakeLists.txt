@@ -153,6 +153,7 @@ set(APPLICATION_SRC
 
 set(MIDDLEWARE_SRC    
     ${FDLIB_DIR}/middleware/Abf.c
+    ${DAQ_DIR}/Daq.cpp
     ${FDLIB_DIR}/middleware/generated/Daq.npb.c
     ${FDLIB_DIR}/middleware/generated/Fdrpc.npb.c
     ${FDMC_DIR}/Fdmc.npb.c

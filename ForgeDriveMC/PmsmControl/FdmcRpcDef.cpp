@@ -4,16 +4,31 @@
 #include "RpcDef.h"
 #include "Sys.h"
 #define FDMC_DEF(m, op) FDRPC_DEF(Fdmc, m, op)
-static constexpr Daq::DaqEntry daqRegistry[] = {
-    {Daq::DaqMakeId(DaqStreamId_Pwm, 0), &pwmStream},
-    {Daq::DaqMakeId(DaqStreamId_Pwm, DaqPwmId_Cd), &chCd},
-    {Daq::DaqMakeId(DaqStreamId_Pwm, DaqPwmId_Cq), &chCq},
-    {Daq::DaqMakeId(DaqStreamId_Pwm, DaqPwmId_Vd), &chVd},
-    {Daq::DaqMakeId(DaqStreamId_Pwm, DaqPwmId_Vq), &chVq},
-    {Daq::DaqMakeId(DaqStreamId_Xmc, 0), &xmcStream},
-    {Daq::DaqMakeId(DaqStreamId_Xmc, DaqXmcId_Vbus), &chVbus},
-    {Daq::DaqMakeId(DaqStreamId_Xmc, DaqXmcId_Theta), &chTheta},
-    {Daq::DaqMakeId(DaqStreamId_Xmc, DaqXmcId_Omega), &chOmega},
+static DaqStream            pwmStream = {"Pwm", 20000, {}};
+static constexpr DaqStream  xmcStream = {"Xmc", 4000, {}};
+static constexpr DaqChannel chCd      = {"Cd", "A", PmsmControl::CScale, 0.0f, {}};
+static constexpr DaqChannel chCq      = {"Cq", "A", PmsmControl::CScale, 0.0f, {}};
+static constexpr DaqChannel chVd      = {"Vd", "V", PmsmControl::VScale, 0.0f, {}};
+static constexpr DaqChannel chVq      = {"Vq", "V", PmsmControl::VScale, 0.0f, {}};
+static constexpr DaqChannel chETheta  = {"ETheta", "rad", Fd::TwoPi, 0.0f, {}};
+static constexpr DaqChannel chVbus    = {"Vbus", "V", PmsmControl::VScale, 0.0f, {}};
+static constexpr DaqChannel chTheta   = {"Theta", "rad", Fd::TwoPi, 0.0f, {}};
+static constexpr DaqChannel chOmega   = {"Omega", "rad/s", Fd::TwoPi, 0.0f, {}};
+static constexpr DaqChannel chTorque  = {"Torque", "N.m", Fd::TwoPi, 0.0f, {}};
+PwmCodec                    Sys::pwmCodec{&daqRegistry[0]};
+XmcCodec                    Sys::xmcCodec{&daqRegistry[DaqPwmId_End]};
+constexpr Daq::DaqEntry     daqRegistry[] = {
+    {Daq::DaqMakeId(DaqPwmId_Stream, 0), &pwmStream},
+    {Daq::DaqMakeId(DaqPwmId_Stream, DaqPwmId_Cd), &chCd},
+    {Daq::DaqMakeId(DaqPwmId_Stream, DaqPwmId_Cq), &chCq},
+    {Daq::DaqMakeId(DaqPwmId_Stream, DaqPwmId_Vd), &chVd},
+    {Daq::DaqMakeId(DaqPwmId_Stream, DaqPwmId_Vq), &chVq},
+    {Daq::DaqMakeId(DaqPwmId_Stream, DaqPwmId_ETheta), &chETheta},
+    {Daq::DaqMakeId(DaqXmcId_Stream, 0), &xmcStream},
+    {Daq::DaqMakeId(DaqXmcId_Stream, DaqXmcId_Vbus), &chVbus},
+    {Daq::DaqMakeId(DaqXmcId_Stream, DaqXmcId_Theta), &chTheta},
+    {Daq::DaqMakeId(DaqXmcId_Stream, DaqXmcId_Omega), &chOmega},
+    {Daq::DaqMakeId(DaqXmcId_Stream, DaqXmcId_Torque), &chTorque},
 };
 static const size_t         registrySize = sizeof(daqRegistry) / sizeof(daqRegistry[0]);
 static const Daq::DaqEntry* DaqFindEntry(uint16_t id) {

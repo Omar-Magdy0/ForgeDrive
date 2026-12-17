@@ -14,7 +14,7 @@ _sym_db = _symbol_database.Default()
 import Fdrpc_pb2 as Fdrpc__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\tDaq.proto\x12\x03\x44\x61q\x1a\x0b\x46\x64rpc.proto\"\x16\n\x05\x44\x61qId\x12\r\n\x05\x64\x61qId\x18\x01 \x01(\r\"\x1d\n\x0bRegistryRet\x12\x0e\n\x06\x64\x61qIds\x18\x01 \x03(\r\"\x1d\n\x0bRegistryArg\x12\x0e\n\x06offset\x18\x01 \x01(\r\"-\n\tDaqStream\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x12\n\nsampleRate\x18\x02 \x01(\r\"\x83\x01\n\nDaqChannel\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x0c\n\x04unit\x18\x02 \x01(\t\x12\r\n\x05scale\x18\x03 \x01(\x02\x12\x0e\n\x06offset\x18\x04 \x01(\x02\x12\x1e\n\x06\x66ormat\x18\x05 \x01(\x0e\x32\x0e.Daq.DaqFormat\x12\x1a\n\x04\x63omp\x18\x06 \x01(\x0e\x32\x0c.Daq.DaqComp*\x93\x01\n\tDaqFormat\x12\x19\n\x15\x44\x61qFormat_Unspecified\x10\x00\x12\x13\n\x0f\x44\x61qFormat_Int16\x10\x01\x12\x14\n\x10\x44\x61qFormat_Uint16\x10\x02\x12\x13\n\x0f\x44\x61qFormat_Int32\x10\x03\x12\x14\n\x10\x44\x61qFormat_Uint32\x10\x04\x12\x15\n\x11\x44\x61qFormat_Float32\x10\x05*\x8c\x01\n\x07\x44\x61qComp\x12\x10\n\x0c\x44\x61qComp_None\x10\x00\x12\x15\n\x11\x44\x61qComp_Delta8Esc\x10\x01\x12\x16\n\x12\x44\x61qComp_Delta8Rice\x10\x02\x12\x16\n\x12\x44\x61qComp_Delta16Esc\x10\x03\x12\x17\n\x13\x44\x61qComp_Delta16Rice\x10\x04\x12\x0f\n\x0b\x44\x61qComp_Xor\x10\x05\x32\xa1\x01\n\x03\x44\x61q\x12\x38\n\x0bGetRegistry\x12\x10.Daq.RegistryArg\x1a\x10.Daq.RegistryRet\"\x05\x88\xb5\x18\xc0>\x12.\n\tGetStream\x12\n.Daq.DaqId\x1a\x0e.Daq.DaqStream\"\x05\x88\xb5\x18\xc1>\x12\x30\n\nGetChannel\x12\n.Daq.DaqId\x1a\x0f.Daq.DaqChannel\"\x05\x88\xb5\x18\xc2>b\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\tDaq.proto\x12\x03\x44\x61q\x1a\x0b\x46\x64rpc.proto\"\x16\n\x05\x44\x61qId\x12\r\n\x05\x64\x61qId\x18\x01 \x01(\r\"\x1d\n\x0bRegistryRet\x12\x0e\n\x06\x64\x61qIds\x18\x01 \x03(\r\"\x1d\n\x0bRegistryArg\x12\x0e\n\x06offset\x18\x01 \x01(\r\"M\n\tDaqStream\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x12\n\nsampleRate\x18\x02 \x01(\r\x12\x1e\n\x06\x66ormat\x18\x03 \x01(\x0e\x32\x0e.Daq.DaqFormat\"c\n\nDaqChannel\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x0c\n\x04unit\x18\x02 \x01(\t\x12\r\n\x05scale\x18\x03 \x01(\x02\x12\x0e\n\x06offset\x18\x04 \x01(\x02\x12\x1a\n\x04\x63omp\x18\x05 \x01(\x0e\x32\x0c.Daq.DaqComp*\x93\x01\n\tDaqFormat\x12\x19\n\x15\x44\x61qFormat_Unspecified\x10\x00\x12\x13\n\x0f\x44\x61qFormat_Int16\x10\x01\x12\x14\n\x10\x44\x61qFormat_Uint16\x10\x02\x12\x13\n\x0f\x44\x61qFormat_Int32\x10\x03\x12\x14\n\x10\x44\x61qFormat_Uint32\x10\x04\x12\x15\n\x11\x44\x61qFormat_Float32\x10\x05*\x8c\x01\n\x07\x44\x61qComp\x12\x10\n\x0c\x44\x61qComp_None\x10\x00\x12\x15\n\x11\x44\x61qComp_Delta8Esc\x10\x01\x12\x16\n\x12\x44\x61qComp_Delta8Rice\x10\x02\x12\x16\n\x12\x44\x61qComp_Delta16Esc\x10\x03\x12\x17\n\x13\x44\x61qComp_Delta16Rice\x10\x04\x12\x0f\n\x0b\x44\x61qComp_Xor\x10\x05\x32\xa1\x01\n\x03\x44\x61q\x12\x38\n\x0bGetRegistry\x12\x10.Daq.RegistryArg\x1a\x10.Daq.RegistryRet\"\x05\x88\xb5\x18\xc0>\x12.\n\tGetStream\x12\n.Daq.DaqId\x1a\x0e.Daq.DaqStream\"\x05\x88\xb5\x18\xc1>\x12\x30\n\nGetChannel\x12\n.Daq.DaqId\x1a\x0f.Daq.DaqChannel\"\x05\x88\xb5\x18\xc2>b\x06proto3')
 
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, globals())
 _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'Daq_pb2', globals())
@@ -27,10 +27,10 @@ if _descriptor._USE_C_DESCRIPTORS == False:
   _DAQ.methods_by_name['GetStream']._serialized_options = b'\210\265\030\301>'
   _DAQ.methods_by_name['GetChannel']._options = None
   _DAQ.methods_by_name['GetChannel']._serialized_options = b'\210\265\030\302>'
-  _DAQFORMAT._serialized_start=299
-  _DAQFORMAT._serialized_end=446
-  _DAQCOMP._serialized_start=449
-  _DAQCOMP._serialized_end=589
+  _DAQFORMAT._serialized_start=298
+  _DAQFORMAT._serialized_end=445
+  _DAQCOMP._serialized_start=448
+  _DAQCOMP._serialized_end=588
   _DAQID._serialized_start=31
   _DAQID._serialized_end=53
   _REGISTRYRET._serialized_start=55
@@ -38,9 +38,9 @@ if _descriptor._USE_C_DESCRIPTORS == False:
   _REGISTRYARG._serialized_start=86
   _REGISTRYARG._serialized_end=115
   _DAQSTREAM._serialized_start=117
-  _DAQSTREAM._serialized_end=162
-  _DAQCHANNEL._serialized_start=165
-  _DAQCHANNEL._serialized_end=296
-  _DAQ._serialized_start=592
-  _DAQ._serialized_end=753
+  _DAQSTREAM._serialized_end=194
+  _DAQCHANNEL._serialized_start=196
+  _DAQCHANNEL._serialized_end=295
+  _DAQ._serialized_start=591
+  _DAQ._serialized_end=752
 # @@protoc_insertion_point(module_scope)

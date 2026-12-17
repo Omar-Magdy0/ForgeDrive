@@ -46,6 +46,7 @@ typedef struct _RegistryArg {
 typedef struct _DaqStream {
     char name[16];
     uint32_t sampleRate;
+    DaqFormat format;
 } DaqStream;
 
 typedef struct _DaqChannel {
@@ -53,7 +54,6 @@ typedef struct _DaqChannel {
     char unit[8];
     float scale;
     float offset;
-    DaqFormat format;
     DaqComp comp;
 } DaqChannel;
 
@@ -86,8 +86,8 @@ extern "C" {
 
 
 
+#define DaqStream_format_ENUMTYPE DaqFormat
 
-#define DaqChannel_format_ENUMTYPE DaqFormat
 #define DaqChannel_comp_ENUMTYPE DaqComp
 
 
@@ -95,13 +95,13 @@ extern "C" {
 #define DaqId_init_default                       {0}
 #define RegistryRet_init_default                 {0, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}}
 #define RegistryArg_init_default                 {0}
-#define DaqStream_init_default                   {"", 0}
-#define DaqChannel_init_default                  {"", "", 0, 0, _DaqFormat_MIN, _DaqComp_MIN}
+#define DaqStream_init_default                   {"", 0, _DaqFormat_MIN}
+#define DaqChannel_init_default                  {"", "", 0, 0, _DaqComp_MIN}
 #define DaqId_init_zero                          {0}
 #define RegistryRet_init_zero                    {0, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}}
 #define RegistryArg_init_zero                    {0}
-#define DaqStream_init_zero                      {"", 0}
-#define DaqChannel_init_zero                     {"", "", 0, 0, _DaqFormat_MIN, _DaqComp_MIN}
+#define DaqStream_init_zero                      {"", 0, _DaqFormat_MIN}
+#define DaqChannel_init_zero                     {"", "", 0, 0, _DaqComp_MIN}
 
 /* Field tags (for use in manual encoding/decoding) */
 #define DaqId_daqId_tag                          1
@@ -109,12 +109,12 @@ extern "C" {
 #define RegistryArg_offset_tag                   1
 #define DaqStream_name_tag                       1
 #define DaqStream_sampleRate_tag                 2
+#define DaqStream_format_tag                     3
 #define DaqChannel_name_tag                      1
 #define DaqChannel_unit_tag                      2
 #define DaqChannel_scale_tag                     3
 #define DaqChannel_offset_tag                    4
-#define DaqChannel_format_tag                    5
-#define DaqChannel_comp_tag                      6
+#define DaqChannel_comp_tag                      5
 
 /* Struct field encoding specification for nanopb */
 #define DaqId_FIELDLIST(X, a) \
@@ -134,7 +134,8 @@ X(a, STATIC,   SINGULAR, UINT32,   offset,            1)
 
 #define DaqStream_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, STRING,   name,              1) \
-X(a, STATIC,   SINGULAR, UINT32,   sampleRate,        2)
+X(a, STATIC,   SINGULAR, UINT32,   sampleRate,        2) \
+X(a, STATIC,   SINGULAR, UENUM,    format,            3)
 #define DaqStream_CALLBACK NULL
 #define DaqStream_DEFAULT NULL
 
@@ -143,8 +144,7 @@ X(a, STATIC,   SINGULAR, STRING,   name,              1) \
 X(a, STATIC,   SINGULAR, STRING,   unit,              2) \
 X(a, STATIC,   SINGULAR, FLOAT,    scale,             3) \
 X(a, STATIC,   SINGULAR, FLOAT,    offset,            4) \
-X(a, STATIC,   SINGULAR, UENUM,    format,            5) \
-X(a, STATIC,   SINGULAR, UENUM,    comp,              6)
+X(a, STATIC,   SINGULAR, UENUM,    comp,              5)
 #define DaqChannel_CALLBACK NULL
 #define DaqChannel_DEFAULT NULL
 
@@ -163,9 +163,9 @@ extern const pb_msgdesc_t DaqChannel_msg;
 
 /* Maximum encoded size of messages (where known) */
 #define DAQ_DAQ_NPB_H_MAX_SIZE                   RegistryRet_size
-#define DaqChannel_size                          40
+#define DaqChannel_size                          38
 #define DaqId_size                               6
-#define DaqStream_size                           23
+#define DaqStream_size                           25
 #define RegistryArg_size                         6
 #define RegistryRet_size                         64
 

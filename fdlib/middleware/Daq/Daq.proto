@@ -4,7 +4,7 @@ package Daq;
 import "Fdrpc.proto";
 
 message DaqId {
-  uint32 daqId = 1; 
+  uint32 daqId = 1;
 }
 message RegistryRet {
   repeated uint32 daqIds = 1;
@@ -16,6 +16,7 @@ message RegistryArg {
 message DaqStream {
   string name = 1;
   uint32 sampleRate = 2;
+  DaqFormat format = 3;
 }
 enum DaqFormat {
   DaqFormat_Unspecified = 0;
@@ -38,13 +39,11 @@ message DaqChannel {
   string unit = 2;
   float scale = 3;
   float offset = 4;
-  DaqFormat format = 5;
-  DaqComp comp = 6;
+  DaqComp comp = 5;
 }
 
 service Daq {
-  rpc GetRegistry(RegistryArg) returns (RegistryRet) 
-  {
+  rpc GetRegistry(RegistryArg) returns (RegistryRet) {
     option (Fdrpc.id) = 8000;
   }
   rpc GetStream(DaqId) returns (DaqStream) {

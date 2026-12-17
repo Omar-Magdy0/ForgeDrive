@@ -713,6 +713,7 @@ class DaqStream final :
   enum : int {
     kNameFieldNumber = 1,
     kSampleRateFieldNumber = 2,
+    kFormatFieldNumber = 3,
   };
   // string name = 1;
   void clear_name();
@@ -737,6 +738,15 @@ class DaqStream final :
   void _internal_set_samplerate(uint32_t value);
   public:
 
+  // .Daq.DaqFormat format = 3;
+  void clear_format();
+  ::Daq::DaqFormat format() const;
+  void set_format(::Daq::DaqFormat value);
+  private:
+  ::Daq::DaqFormat _internal_format() const;
+  void _internal_set_format(::Daq::DaqFormat value);
+  public:
+
   // @@protoc_insertion_point(class_scope:Daq.DaqStream)
  private:
   class _Internal;
@@ -747,6 +757,7 @@ class DaqStream final :
   struct Impl_ {
     ::PROTOBUF_NAMESPACE_ID::internal::ArenaStringPtr name_;
     uint32_t samplerate_;
+    int format_;
     mutable ::PROTOBUF_NAMESPACE_ID::internal::CachedSize _cached_size_;
   };
   union { Impl_ _impl_; };
@@ -879,8 +890,7 @@ class DaqChannel final :
     kUnitFieldNumber = 2,
     kScaleFieldNumber = 3,
     kOffsetFieldNumber = 4,
-    kFormatFieldNumber = 5,
-    kCompFieldNumber = 6,
+    kCompFieldNumber = 5,
   };
   // string name = 1;
   void clear_name();
@@ -928,16 +938,7 @@ class DaqChannel final :
   void _internal_set_offset(float value);
   public:
 
-  // .Daq.DaqFormat format = 5;
-  void clear_format();
-  ::Daq::DaqFormat format() const;
-  void set_format(::Daq::DaqFormat value);
-  private:
-  ::Daq::DaqFormat _internal_format() const;
-  void _internal_set_format(::Daq::DaqFormat value);
-  public:
-
-  // .Daq.DaqComp comp = 6;
+  // .Daq.DaqComp comp = 5;
   void clear_comp();
   ::Daq::DaqComp comp() const;
   void set_comp(::Daq::DaqComp value);
@@ -958,7 +959,6 @@ class DaqChannel final :
     ::PROTOBUF_NAMESPACE_ID::internal::ArenaStringPtr unit_;
     float scale_;
     float offset_;
-    int format_;
     int comp_;
     mutable ::PROTOBUF_NAMESPACE_ID::internal::CachedSize _cached_size_;
   };
@@ -1145,6 +1145,26 @@ inline void DaqStream::set_samplerate(uint32_t value) {
   // @@protoc_insertion_point(field_set:Daq.DaqStream.sampleRate)
 }
 
+// .Daq.DaqFormat format = 3;
+inline void DaqStream::clear_format() {
+  _impl_.format_ = 0;
+}
+inline ::Daq::DaqFormat DaqStream::_internal_format() const {
+  return static_cast< ::Daq::DaqFormat >(_impl_.format_);
+}
+inline ::Daq::DaqFormat DaqStream::format() const {
+  // @@protoc_insertion_point(field_get:Daq.DaqStream.format)
+  return _internal_format();
+}
+inline void DaqStream::_internal_set_format(::Daq::DaqFormat value) {
+  
+  _impl_.format_ = value;
+}
+inline void DaqStream::set_format(::Daq::DaqFormat value) {
+  _internal_set_format(value);
+  // @@protoc_insertion_point(field_set:Daq.DaqStream.format)
+}
+
 // -------------------------------------------------------------------
 
 // DaqChannel
@@ -1289,27 +1309,7 @@ inline void DaqChannel::set_offset(float value) {
   // @@protoc_insertion_point(field_set:Daq.DaqChannel.offset)
 }
 
-// .Daq.DaqFormat format = 5;
-inline void DaqChannel::clear_format() {
-  _impl_.format_ = 0;
-}
-inline ::Daq::DaqFormat DaqChannel::_internal_format() const {
-  return static_cast< ::Daq::DaqFormat >(_impl_.format_);
-}
-inline ::Daq::DaqFormat DaqChannel::format() const {
-  // @@protoc_insertion_point(field_get:Daq.DaqChannel.format)
-  return _internal_format();
-}
-inline void DaqChannel::_internal_set_format(::Daq::DaqFormat value) {
-  
-  _impl_.format_ = value;
-}
-inline void DaqChannel::set_format(::Daq::DaqFormat value) {
-  _internal_set_format(value);
-  // @@protoc_insertion_point(field_set:Daq.DaqChannel.format)
-}
-
-// .Daq.DaqComp comp = 6;
+// .Daq.DaqComp comp = 5;
 inline void DaqChannel::clear_comp() {
   _impl_.comp_ = 0;
 }
