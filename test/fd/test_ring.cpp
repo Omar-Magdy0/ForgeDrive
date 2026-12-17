@@ -1,5 +1,6 @@
 #include "fd/Ring.h"
 #include <catch2/catch_test_macros.hpp>
+#include <thread>
 #include <type_traits>
 
 #if defined(__unix__)
@@ -45,7 +46,12 @@ template <bool Fast> void Exercise(Fd::BasicRing<int, Fast>& ring, size_t slots)
   second[0] = 11;
   second[1] = 12;
   REQUIRE(ring.Empty());
+  REQUIRE_FALSE(ring.Peek(value, slots - 1));
+  REQUIRE_FALSE(ring.Peek(value, 0));
   ring.WriteCommit(3);
+  REQUIRE(ring.Peek(value, 0));
+  REQUIRE(value == 11);
+  REQUIRE_FALSE(ring.Peek(value, 2));
   REQUIRE(ring.Head() == 2);
   REQUIRE(ring.Size() == 3);
   size_t distance{};
@@ -160,3 +166,22 @@ TEST_CASE("Invalid dynamic fast storage fails during construction", "[ring]") {
   }
 }
 #endif
+
+TEST_CASE("Ring preserves FIFO order across concurrent wraps", "[ring]") {
+  RingFast<int, 8> ring;
+  constexpr int count = 50000;
+  std::thread producer([&] {
+    for (int i = 0; i < count; ++i)
+      while (!ring.Push(i)) std::this_thread::yield();
+  });
+
+  bool ordered = true;
+  for (int i = 0; i < count; ++i) {
+    int value;
+    while (!ring.Pop(value)) std::this_thread::yield();
+    if (value != i) ordered = false;
+  }
+  producer.join();
+  REQUIRE(ordered);
+  REQUIRE(ring.Empty());
+}

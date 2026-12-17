@@ -208,6 +208,7 @@ static uint8_t USBD_XCH_Init(USBD_HandleTypeDef *pdev, uint8_t cfgidx)
   USBD_XCH_GetRxStorage(hxch->ctx, &ptr, &size);
   hxch->rx_buf = ptr; hxch->rx_size = size;
   USBD_LL_PrepareReceive(pdev, XCH_OUT_EP, ptr, size);
+  USBD_XCH_SetConfigured(hxch->ctx, 1U);
   return (uint8_t)USBD_OK;
 }
 
@@ -220,8 +221,12 @@ static uint8_t USBD_XCH_Init(USBD_HandleTypeDef *pdev, uint8_t cfgidx)
   */
 static uint8_t USBD_XCH_DeInit(USBD_HandleTypeDef *pdev, uint8_t cfgidx)
 {
+  USBD_XCH_HandleTypeDef *hxch = pdev->pClassData;
   USBD_LL_CloseEP(pdev, XCH_IN_EP);
   USBD_LL_CloseEP(pdev, XCH_OUT_EP);
+  hxch->rx_buf = NULL;
+  hxch->rx_size = 0U;
+  USBD_XCH_SetConfigured(hxch->ctx, 0U);
   return (uint8_t)USBD_OK;
 }
 
@@ -410,6 +415,12 @@ uint8_t USBD_XCH_Transmit(USBD_HandleTypeDef *pdev, uint8_t *buf, uint16_t len)
 {
     return USBD_LL_Transmit(pdev, XCH_IN_EP, buf, len);
 }
+__weak void USBD_XCH_SetConfigured(void *ctx, uint8_t configured)
+{
+    (void)ctx;
+    (void)configured;
+}
+
 __weak void USBD_XCH_GetRxStorage(void *ctx,
                                   uint8_t **ptr,
                                   uint16_t *size)

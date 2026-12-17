@@ -75,7 +75,7 @@ TEST_CASE("CRing preserves FIFO order across split reservations and partial comm
   std::memcpy(block.second, "hij", 3);
   REQUIRE(FdCRing_Size(&ring) == 1);
   FdCRing_WriteCommit(&ring, 4); // Leave 'j' unpublished.
-  REQUIRE(ring.head == 2);
+  REQUIRE(FdAtomicU16_Load(&ring.head) == 2);
   REQUIRE(FdCRing_Free(&ring) == 1);
   REQUIRE(block.Write(ring, 1));
   REQUIRE(block.first == data + 2);
@@ -91,7 +91,7 @@ TEST_CASE("CRing preserves FIFO order across split reservations and partial comm
   REQUIRE(std::memcmp(block.second, "hi", 2) == 0);
   REQUIRE(FdCRing_Size(&ring) == 5);
   FdCRing_ReadCommit(&ring, 4);
-  REQUIRE(ring.tail == 1);
+  REQUIRE(FdAtomicU16_Load(&ring.tail) == 1);
   REQUIRE(block.Read(ring));
   REQUIRE(block.a == 1);
   REQUIRE(*static_cast<unsigned char*>(block.first) == 'i');
@@ -113,17 +113,17 @@ TEST_CASE("CRing wraps exactly at the storage boundary and resets on init", "[ri
     REQUIRE(block.a == 1);
     REQUIRE(block.b == 0);
     FdCRing_WriteCommit(&ring, 1);
-    REQUIRE(ring.head == (i + 1) % 2);
+    REQUIRE(FdAtomicU16_Load(&ring.head) == (i + 1) % 2);
     REQUIRE(block.Read(ring));
     REQUIRE(block.first == data + i % 2);
     FdCRing_ReadCommit(&ring, 1);
-    REQUIRE(ring.tail == ring.head);
+    REQUIRE(FdAtomicU16_Load(&ring.tail) == FdAtomicU16_Load(&ring.head));
   }
   FdCRing_WriteCommit(&ring, 1);
   unsigned char replacement[300]{};
   FdCRing_Init(&ring, replacement, sizeof(replacement));
-  REQUIRE(ring.head == 0);
-  REQUIRE(ring.tail == 0);
+  REQUIRE(FdAtomicU16_Load(&ring.head) == 0);
+  REQUIRE(FdAtomicU16_Load(&ring.tail) == 0);
   REQUIRE(block.Write(ring, 299));
   REQUIRE(block.first == replacement);
   REQUIRE(block.a == 299);
