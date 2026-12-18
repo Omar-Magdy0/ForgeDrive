@@ -22,31 +22,29 @@ typedef enum _DaqFormat {
 
 typedef enum _DaqComp {
     DaqComp_None = 0,
-    DaqComp_Delta8Esc = 1,
-    DaqComp_Delta8Rice = 2,
-    DaqComp_Delta16Esc = 3,
-    DaqComp_Delta16Rice = 4,
-    DaqComp_Xor = 5
+    DaqComp_Delta = 1,
+    DaqComp_Dod = 2,
+    DaqComp_Xor = 3
 } DaqComp;
+
+typedef enum _DaqError {
+    DaqError_None = 0,
+    DaqError_InvalidStream = 1,
+    DaqError_InvalidChannel = 2
+} DaqError;
 
 /* Struct definitions */
 typedef struct _DaqId {
     uint32_t daqId;
 } DaqId;
 
-typedef struct _RegistryRet {
-    pb_size_t daqIds_count;
-    uint16_t daqIds[16];
-} RegistryRet;
-
-typedef struct _RegistryArg {
-    uint32_t offset;
-} RegistryArg;
+typedef struct _RegistryInfo {
+    uint32_t streamCount;
+} RegistryInfo;
 
 typedef struct _DaqStream {
     char name[16];
-    uint32_t sampleRate;
-    DaqFormat format;
+    uint32_t channelCount;
 } DaqStream;
 
 typedef struct _DaqChannel {
@@ -55,7 +53,20 @@ typedef struct _DaqChannel {
     float scale;
     float offset;
     DaqComp comp;
+    DaqFormat format;
 } DaqChannel;
+
+typedef struct _StreamRet {
+    DaqError error;
+    bool has_stream;
+    DaqStream stream;
+} StreamRet;
+
+typedef struct _ChannelRet {
+    DaqError error;
+    bool has_channel;
+    DaqChannel channel;
+} ChannelRet;
 
 
 #ifdef __cplusplus
@@ -77,44 +88,57 @@ extern "C" {
 #define _DaqComp_MAX DaqComp_Xor
 #define _DaqComp_ARRAYSIZE ((DaqComp)(DaqComp_Xor+1))
 #define DaqComp_DaqComp_None DaqComp_None
-#define DaqComp_DaqComp_Delta8Esc DaqComp_Delta8Esc
-#define DaqComp_DaqComp_Delta8Rice DaqComp_Delta8Rice
-#define DaqComp_DaqComp_Delta16Esc DaqComp_Delta16Esc
-#define DaqComp_DaqComp_Delta16Rice DaqComp_Delta16Rice
+#define DaqComp_DaqComp_Delta DaqComp_Delta
+#define DaqComp_DaqComp_Dod DaqComp_Dod
 #define DaqComp_DaqComp_Xor DaqComp_Xor
 
+#define _DaqError_MIN DaqError_None
+#define _DaqError_MAX DaqError_InvalidChannel
+#define _DaqError_ARRAYSIZE ((DaqError)(DaqError_InvalidChannel+1))
+#define DaqError_DaqError_None DaqError_None
+#define DaqError_DaqError_InvalidStream DaqError_InvalidStream
+#define DaqError_DaqError_InvalidChannel DaqError_InvalidChannel
 
 
 
-#define DaqStream_format_ENUMTYPE DaqFormat
 
 #define DaqChannel_comp_ENUMTYPE DaqComp
+#define DaqChannel_format_ENUMTYPE DaqFormat
+
+#define StreamRet_error_ENUMTYPE DaqError
+
+#define ChannelRet_error_ENUMTYPE DaqError
 
 
 /* Initializer values for message structs */
 #define DaqId_init_default                       {0}
-#define RegistryRet_init_default                 {0, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}}
-#define RegistryArg_init_default                 {0}
-#define DaqStream_init_default                   {"", 0, _DaqFormat_MIN}
-#define DaqChannel_init_default                  {"", "", 0, 0, _DaqComp_MIN}
+#define RegistryInfo_init_default                {0}
+#define DaqStream_init_default                   {"", 0}
+#define DaqChannel_init_default                  {"", "", 0, 0, _DaqComp_MIN, _DaqFormat_MIN}
+#define StreamRet_init_default                   {_DaqError_MIN, false, DaqStream_init_default}
+#define ChannelRet_init_default                  {_DaqError_MIN, false, DaqChannel_init_default}
 #define DaqId_init_zero                          {0}
-#define RegistryRet_init_zero                    {0, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}}
-#define RegistryArg_init_zero                    {0}
-#define DaqStream_init_zero                      {"", 0, _DaqFormat_MIN}
-#define DaqChannel_init_zero                     {"", "", 0, 0, _DaqComp_MIN}
+#define RegistryInfo_init_zero                   {0}
+#define DaqStream_init_zero                      {"", 0}
+#define DaqChannel_init_zero                     {"", "", 0, 0, _DaqComp_MIN, _DaqFormat_MIN}
+#define StreamRet_init_zero                      {_DaqError_MIN, false, DaqStream_init_zero}
+#define ChannelRet_init_zero                     {_DaqError_MIN, false, DaqChannel_init_zero}
 
 /* Field tags (for use in manual encoding/decoding) */
 #define DaqId_daqId_tag                          1
-#define RegistryRet_daqIds_tag                   1
-#define RegistryArg_offset_tag                   1
+#define RegistryInfo_streamCount_tag             1
 #define DaqStream_name_tag                       1
-#define DaqStream_sampleRate_tag                 2
-#define DaqStream_format_tag                     3
+#define DaqStream_channelCount_tag               2
 #define DaqChannel_name_tag                      1
 #define DaqChannel_unit_tag                      2
 #define DaqChannel_scale_tag                     3
 #define DaqChannel_offset_tag                    4
 #define DaqChannel_comp_tag                      5
+#define DaqChannel_format_tag                    6
+#define StreamRet_error_tag                      1
+#define StreamRet_stream_tag                     2
+#define ChannelRet_error_tag                     1
+#define ChannelRet_channel_tag                   2
 
 /* Struct field encoding specification for nanopb */
 #define DaqId_FIELDLIST(X, a) \
@@ -122,20 +146,14 @@ X(a, STATIC,   SINGULAR, UINT32,   daqId,             1)
 #define DaqId_CALLBACK NULL
 #define DaqId_DEFAULT NULL
 
-#define RegistryRet_FIELDLIST(X, a) \
-X(a, STATIC,   REPEATED, UINT32,   daqIds,            1)
-#define RegistryRet_CALLBACK NULL
-#define RegistryRet_DEFAULT NULL
-
-#define RegistryArg_FIELDLIST(X, a) \
-X(a, STATIC,   SINGULAR, UINT32,   offset,            1)
-#define RegistryArg_CALLBACK NULL
-#define RegistryArg_DEFAULT NULL
+#define RegistryInfo_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UINT32,   streamCount,       1)
+#define RegistryInfo_CALLBACK NULL
+#define RegistryInfo_DEFAULT NULL
 
 #define DaqStream_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, STRING,   name,              1) \
-X(a, STATIC,   SINGULAR, UINT32,   sampleRate,        2) \
-X(a, STATIC,   SINGULAR, UENUM,    format,            3)
+X(a, STATIC,   SINGULAR, UINT32,   channelCount,      2)
 #define DaqStream_CALLBACK NULL
 #define DaqStream_DEFAULT NULL
 
@@ -144,55 +162,80 @@ X(a, STATIC,   SINGULAR, STRING,   name,              1) \
 X(a, STATIC,   SINGULAR, STRING,   unit,              2) \
 X(a, STATIC,   SINGULAR, FLOAT,    scale,             3) \
 X(a, STATIC,   SINGULAR, FLOAT,    offset,            4) \
-X(a, STATIC,   SINGULAR, UENUM,    comp,              5)
+X(a, STATIC,   SINGULAR, UENUM,    comp,              5) \
+X(a, STATIC,   SINGULAR, UENUM,    format,            6)
 #define DaqChannel_CALLBACK NULL
 #define DaqChannel_DEFAULT NULL
 
+#define StreamRet_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UENUM,    error,             1) \
+X(a, STATIC,   OPTIONAL, MESSAGE,  stream,            2)
+#define StreamRet_CALLBACK NULL
+#define StreamRet_DEFAULT NULL
+#define StreamRet_stream_MSGTYPE DaqStream
+
+#define ChannelRet_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UENUM,    error,             1) \
+X(a, STATIC,   OPTIONAL, MESSAGE,  channel,           2)
+#define ChannelRet_CALLBACK NULL
+#define ChannelRet_DEFAULT NULL
+#define ChannelRet_channel_MSGTYPE DaqChannel
+
 extern const pb_msgdesc_t DaqId_msg;
-extern const pb_msgdesc_t RegistryRet_msg;
-extern const pb_msgdesc_t RegistryArg_msg;
+extern const pb_msgdesc_t RegistryInfo_msg;
 extern const pb_msgdesc_t DaqStream_msg;
 extern const pb_msgdesc_t DaqChannel_msg;
+extern const pb_msgdesc_t StreamRet_msg;
+extern const pb_msgdesc_t ChannelRet_msg;
 
 /* Defines for backwards compatibility with code written before nanopb-0.4.0 */
 #define DaqId_fields &DaqId_msg
-#define RegistryRet_fields &RegistryRet_msg
-#define RegistryArg_fields &RegistryArg_msg
+#define RegistryInfo_fields &RegistryInfo_msg
 #define DaqStream_fields &DaqStream_msg
 #define DaqChannel_fields &DaqChannel_msg
+#define StreamRet_fields &StreamRet_msg
+#define ChannelRet_fields &ChannelRet_msg
 
 /* Maximum encoded size of messages (where known) */
-#define DAQ_DAQ_NPB_H_MAX_SIZE                   RegistryRet_size
-#define DaqChannel_size                          38
+#define ChannelRet_size                          44
+#define DAQ_DAQ_NPB_H_MAX_SIZE                   ChannelRet_size
+#define DaqChannel_size                          40
 #define DaqId_size                               6
-#define DaqStream_size                           25
-#define RegistryArg_size                         6
-#define RegistryRet_size                         64
+#define DaqStream_size                           23
+#define RegistryInfo_size                        6
+#define StreamRet_size                           27
 
 /* Mapping from canonical names (mangle_names or overridden package name) */
 #define Daq_DaqFormat DaqFormat
 #define Daq_DaqComp DaqComp
+#define Daq_DaqError DaqError
 #define Daq_DaqId DaqId
-#define Daq_RegistryRet RegistryRet
-#define Daq_RegistryArg RegistryArg
+#define Daq_RegistryInfo RegistryInfo
 #define Daq_DaqStream DaqStream
 #define Daq_DaqChannel DaqChannel
+#define Daq_StreamRet StreamRet
+#define Daq_ChannelRet ChannelRet
 #define _Daq_DaqFormat_MIN _DaqFormat_MIN
 #define _Daq_DaqFormat_MAX _DaqFormat_MAX
 #define _Daq_DaqFormat_ARRAYSIZE _DaqFormat_ARRAYSIZE
 #define _Daq_DaqComp_MIN _DaqComp_MIN
 #define _Daq_DaqComp_MAX _DaqComp_MAX
 #define _Daq_DaqComp_ARRAYSIZE _DaqComp_ARRAYSIZE
+#define _Daq_DaqError_MIN _DaqError_MIN
+#define _Daq_DaqError_MAX _DaqError_MAX
+#define _Daq_DaqError_ARRAYSIZE _DaqError_ARRAYSIZE
 #define Daq_DaqId_init_default DaqId_init_default
-#define Daq_RegistryRet_init_default RegistryRet_init_default
-#define Daq_RegistryArg_init_default RegistryArg_init_default
+#define Daq_RegistryInfo_init_default RegistryInfo_init_default
 #define Daq_DaqStream_init_default DaqStream_init_default
 #define Daq_DaqChannel_init_default DaqChannel_init_default
+#define Daq_StreamRet_init_default StreamRet_init_default
+#define Daq_ChannelRet_init_default ChannelRet_init_default
 #define Daq_DaqId_init_zero DaqId_init_zero
-#define Daq_RegistryRet_init_zero RegistryRet_init_zero
-#define Daq_RegistryArg_init_zero RegistryArg_init_zero
+#define Daq_RegistryInfo_init_zero RegistryInfo_init_zero
 #define Daq_DaqStream_init_zero DaqStream_init_zero
 #define Daq_DaqChannel_init_zero DaqChannel_init_zero
+#define Daq_StreamRet_init_zero StreamRet_init_zero
+#define Daq_ChannelRet_init_zero ChannelRet_init_zero
 
 #ifdef __cplusplus
 } /* extern "C" */

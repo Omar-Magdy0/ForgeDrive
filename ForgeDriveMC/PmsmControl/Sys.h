@@ -15,29 +15,9 @@ extern "C" {
 #ifdef __cplusplus
 }
 #endif
-enum DaqPwmId {
-  DaqPwmId_Cd = 0x01,
-  DaqPwmId_Cq,
-  DaqPwmId_Vd,
-  DaqPwmId_Vq,
-  DaqPwmId_ETheta,
-  DaqPwmId_End,
-  DaqPwmId_Stream = 0x01,
-};
-enum DaqXmcId {
-  DaqXmcId_Vbus = 0x01,
-  DaqXmcId_Theta,
-  DaqXmcId_Omega,
-  DaqXmcId_Torque,
-  DaqXmcId_End,
-  DaqXmcId_Stream = 0x02,
-};
-using Usb      = Fd::USB1;
-using TimMc    = Fd::TIMERxMC;
-using PwmCodec = Daq::StreamCodec<int16_t, DaqPwmId_End - 1, 64>;
-using XmcCodec = Daq::StreamCodec<int16_t, DaqXmcId_End - 1, 16>;
-void                       onPmsmFault(void*, PmsmFault err);
-extern const Daq::DaqEntry daqRegistry[];
+using Usb   = Fd::USB1;
+using TimMc = Fd::TIMERxMC;
+void onPmsmFault(void*, PmsmFault err);
 class Sys {
   static ConfigGen              configGen;
   static StaticTask_t           lcomBuf;
@@ -52,7 +32,5 @@ public:
   static TaskHandle_t     lcomHandle;
   static TaskHandle_t     ctrlHandle;
   static Rpc::RpcServer<> rpcServer;
-  static PwmCodec         pwmCodec;
-  static XmcCodec         xmcCodec;
 };
 // Streams
