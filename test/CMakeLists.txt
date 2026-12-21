@@ -29,9 +29,11 @@ function(add_fd_test target)
     catch_discover_tests(${target} PROPERTIES TIMEOUT 10)
 endfunction()
 
+find_package(Threads REQUIRED)
 add_fd_test(ring_tests fd/test_ring.cpp fd/test_cring.cpp)
+target_include_directories(ring_tests SYSTEM PRIVATE "${FDLIB_DIR}/driver")
 target_include_directories(ring_tests PRIVATE "${FDLIB_DIR}")
-target_link_libraries(ring_tests PRIVATE etl::etl)
+target_link_libraries(ring_tests PRIVATE etl::etl Threads::Threads)
 
 add_fd_test(abf_tests
     middleware/test_ABFStream.cpp
@@ -60,3 +62,11 @@ target_include_directories(daq_tests PRIVATE
     ../thirdparty/nanopb ../ForgeTool/Fdmc ../ForgeDriveMC/PmsmControl
 )
 target_link_libraries(daq_tests PRIVATE etl::etl Threads::Threads)
+foreach(target atomic_tests atomic_fallback_tests)
+    add_fd_test(${target} fd/test_atomic.cpp fd/test_atomic.c)
+    target_compile_features(${target} PRIVATE c_std_99)
+    target_include_directories(${target} PRIVATE "${FDLIB_DIR}")
+    # The driver header contains device macros expanded by the firmware generator.
+    target_include_directories(${target} SYSTEM PRIVATE "${FDLIB_DIR}/driver")
+endforeach()
+target_compile_definitions(atomic_fallback_tests PRIVATE FD_USE_NATIVE_ATOMICS=0 FD_HAS_STD_ATOMIC=0)
