@@ -52,6 +52,11 @@ pkg_check_modules(LIBUSB REQUIRED libusb-1.0)
 add_subdirectory(${THIRDPARTY_DIR}/etl etl)
 
 set(MIDDLEWARE_SRC    
+    "${FDLIB_DIR}/middleware/Daq/DaqDecoder.cpp"
+    "${FDLIB_DIR}/middleware/generated/Daq.npb.c"
+    "${THIRDPARTY_DIR}/nanopb/pb_common.c"
+    "${THIRDPARTY_DIR}/nanopb/pb_encode.c"
+    "${THIRDPARTY_DIR}/nanopb/pb_decode.c"
     ${FDLIB_DIR}/middleware/Abf.c
     ${FDLIB_DIR}/middleware/generated/Fdrpc.pb.cc
 )
@@ -64,6 +69,7 @@ add_executable(${PROJECT_NAME}
     ${CMAKE_SOURCE_DIR}/LaunchablesPage.cpp
     ${CMAKE_SOURCE_DIR}/FdrpcTool.cpp
     ${CMAKE_SOURCE_DIR}/Fdmc/Fdmc.cpp
+    ${CMAKE_SOURCE_DIR}/Fdmc/DaqReceiver.cpp
     ${MIDDLEWARE_SRC}
     ${IMGUI_SRC}
     ${CORE_SRC}
@@ -90,6 +96,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     ${FDLIB_DIR}/middleware
     ${FDLIB_DIR}/middleware/Fdrpc
     ${FDLIB_DIR}/middleware/generated
+    ${THIRDPARTY_DIR}/nanopb
     ${FDLIB_DIR}/fd
     ${FDLIB_DIR}
     ${FDMC_DIR}

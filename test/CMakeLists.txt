@@ -43,6 +43,25 @@ add_fd_test(abf_tests
 target_compile_features(abf_tests PRIVATE c_std_99)
 target_include_directories(abf_tests PRIVATE "${FDLIB_DIR}/middleware")
 
+find_package(Threads REQUIRED)
+add_fd_test(daq_tests
+    "${FDLIB_DIR}/driver/host/Drv.cpp"
+    "${FDLIB_DIR}/middleware/Daq/DaqDecoder.cpp"
+    "${FDLIB_DIR}/middleware/generated/Daq.npb.c"
+    "${FDLIB_DIR}/../thirdparty/nanopb/pb_common.c"
+    "${FDLIB_DIR}/../thirdparty/nanopb/pb_encode.c"
+    "${FDLIB_DIR}/../thirdparty/nanopb/pb_decode.c"
+    "${FDLIB_DIR}/../ForgeTool/Fdmc/DaqReceiver.cpp"
+    middleware/test_daq.cpp
+    "${FDLIB_DIR}/middleware/Daq/Daq.cpp"
+    "${FDLIB_DIR}/middleware/Abf.c"
+)
+target_include_directories(daq_tests PRIVATE
+    host "${FDLIB_DIR}/fd" "${FDLIB_DIR}/middleware"
+    "${FDLIB_DIR}/middleware/Daq" "${FDLIB_DIR}/middleware/generated"
+    ../thirdparty/nanopb ../ForgeTool/Fdmc ../ForgeDriveMC/PmsmControl
+)
+target_link_libraries(daq_tests PRIVATE etl::etl Threads::Threads)
 foreach(target atomic_tests atomic_fallback_tests)
     add_fd_test(${target} fd/test_atomic.cpp fd/test_atomic.c)
     target_compile_features(${target} PRIVATE c_std_99)

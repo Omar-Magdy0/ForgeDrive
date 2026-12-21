@@ -1,24 +1,31 @@
 #include "Drv.h"
-#include <pthread.h>
 #include <stdint.h>
-#include "SilServer.h"
+#include <mutex>
 #include "SilTick.h"
 
-static pthread_mutex_t fd_atomic_mutex;
 FdDrv DRV;
 
-void FdDrv_AtomicInit(void) {
-    pthread_mutexattr_t attr;
-
-    pthread_mutexattr_init(&attr);
-    pthread_mutexattr_settype(&attr, PTHREAD_MUTEX_RECURSIVE);
-    pthread_mutex_init(&fd_atomic_mutex, &attr);
-    pthread_mutexattr_destroy(&attr);
+// Shared across threads, including callers that run before FdDrv_Init.
+static std::recursive_mutex& AtomicMutex()
+{
+    static std::recursive_mutex mutex;
+    return mutex;
 }
+
+FdDrvAtomicState FdDrv_AtomicStart(void)
+{
+    AtomicMutex().lock();
+    return 1; // Preserve the host token. The mutex tracks ownership and nesting.
+}
+
+void FdDrv_AtomicEnd(FdDrvAtomicState)
+{
+    AtomicMutex().unlock();
+}
+
 void FdDrv_Init(FdDrv *h)
 {
     SilTick::Init(SilTick::Mode::INTERNAL);
-    FdDrv_AtomicInit();
     h->adc2Vlt = 3.3/4096;
     h->adcRefVlt = 3.3;
 }
@@ -26,17 +33,6 @@ void FdDrv_Init(FdDrv *h)
 __attribute__((weak)) void FdDrv_CCntInit(){};
 __attribute__((weak)) uint32_t FdDrv_CCnt(void){return 0;};
 __attribute__((weak)) uint32_t FdDrv_CCntFreq(void){return 0;};
-/* Static Inline Implementation */
-
-uint32_t FdDrv_AtomicStart(void) {
-    pthread_mutex_lock(&fd_atomic_mutex);
-    return 1;
-}
-
-void FdDrv_AtomicEnd(uint32_t primask) {
-    (void)primask;
-    pthread_mutex_unlock(&fd_atomic_mutex);
-}
 
 #ifdef _WIN32
     #include <windows.h>

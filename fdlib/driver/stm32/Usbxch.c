@@ -157,7 +157,8 @@ uint32_t FdUsbxch_{{inst.name}}_ReadAvailable(FdUsbxchHandle *h)
  * --------------------------------------------------------------------------- */
 bool FdUsbxch_{{inst.name}}_Connected(FdUsbxchHandle *h)
 {
-    return (h->flags & FdUsbxchFlags_Configured) != 0;
+    (void)h;
+    return hUsbDeviceFS.dev_state == USBD_STATE_CONFIGURED;
 }
 
 /* ---------------------------------------------------------------------------

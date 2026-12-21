@@ -4,18 +4,10 @@ package Daq;
 import "Fdrpc.proto";
 
 message DaqId {
-  uint32 daqId = 1; 
+  uint32 daqId = 1;
 }
-message RegistryRet {
-  repeated uint32 daqIds = 1;
-}
-message RegistryArg {
-  uint32 offset = 1;
-}
-
-message DaqStream {
-  string name = 1;
-  uint32 sampleRate = 2;
+message RegistryInfo {
+  uint32 streamCount = 1;
 }
 enum DaqFormat {
   DaqFormat_Unspecified = 0;
@@ -27,30 +19,58 @@ enum DaqFormat {
 }
 enum DaqComp {
   DaqComp_None = 0;
-  DaqComp_Delta8Esc = 1;
-  DaqComp_Delta8Rice = 2;
-  DaqComp_Delta16Esc = 3;
-  DaqComp_Delta16Rice = 4;
-  DaqComp_Xor = 5;
+  DaqComp_Delta = 1;
+  DaqComp_Dod = 2;
+  DaqComp_Xor = 3;
+}
+// Per-channel residual packing. Zero preserves the original wire convention.
+enum DaqPacking {
+  DaqPacking_Simple8b = 0;
+  DaqPacking_BP = 1;
+  DaqPacking_Simple9 = 2;
+  DaqPacking_Simple16 = 3;
+}
+message DaqStream {
+  string name = 1;
+  uint32 channelCount = 2;
 }
 message DaqChannel {
   string name = 1;
   string unit = 2;
   float scale = 3;
   float offset = 4;
-  DaqFormat format = 5;
-  DaqComp comp = 6;
+  DaqComp comp = 5;
+  DaqFormat format = 6;
+  DaqPacking packing = 7;
 }
-
+enum DaqError {
+  DaqError_None = 0;
+  DaqError_InvalidStream = 1;
+  DaqError_InvalidChannel = 2;
+}
+message StreamRet {
+  DaqError error = 1;
+  DaqStream stream = 2;
+}
+message ChannelRet {
+  DaqError error = 1;
+  DaqChannel channel = 2;
+}
+message StreamSyncRet {
+  DaqError error = 1;
+}
 service Daq {
-  rpc GetRegistry(RegistryArg) returns (RegistryRet) 
-  {
+  rpc GetRegistry(Fdrpc.Empty) returns (RegistryInfo) {
     option (Fdrpc.id) = 8000;
   }
-  rpc GetStream(DaqId) returns (DaqStream) {
+  rpc GetStream(DaqId) returns (StreamRet) {
     option (Fdrpc.id) = 8001;
   }
-  rpc GetChannel(DaqId) returns (DaqChannel) {
+  rpc GetChannel(DaqId) returns (ChannelRet) {
     option (Fdrpc.id) = 8002;
+  }
+  // Acknowledges a Sync request for the next batch boundary.
+  rpc StreamSync(DaqId) returns (StreamSyncRet) {
+    option (Fdrpc.id) = 8003;
   }
 }

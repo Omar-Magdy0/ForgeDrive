@@ -34,37 +34,23 @@ struct DaqIdDefaultTypeInternal {
   };
 };
 PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 DaqIdDefaultTypeInternal _DaqId_default_instance_;
-PROTOBUF_CONSTEXPR RegistryRet::RegistryRet(
+PROTOBUF_CONSTEXPR RegistryInfo::RegistryInfo(
     ::_pbi::ConstantInitialized): _impl_{
-    /*decltype(_impl_.daqids_)*/{}
-  , /*decltype(_impl_._daqids_cached_byte_size_)*/{0}
+    /*decltype(_impl_.streamcount_)*/0u
   , /*decltype(_impl_._cached_size_)*/{}} {}
-struct RegistryRetDefaultTypeInternal {
-  PROTOBUF_CONSTEXPR RegistryRetDefaultTypeInternal()
+struct RegistryInfoDefaultTypeInternal {
+  PROTOBUF_CONSTEXPR RegistryInfoDefaultTypeInternal()
       : _instance(::_pbi::ConstantInitialized{}) {}
-  ~RegistryRetDefaultTypeInternal() {}
+  ~RegistryInfoDefaultTypeInternal() {}
   union {
-    RegistryRet _instance;
+    RegistryInfo _instance;
   };
 };
-PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 RegistryRetDefaultTypeInternal _RegistryRet_default_instance_;
-PROTOBUF_CONSTEXPR RegistryArg::RegistryArg(
-    ::_pbi::ConstantInitialized): _impl_{
-    /*decltype(_impl_.offset_)*/0u
-  , /*decltype(_impl_._cached_size_)*/{}} {}
-struct RegistryArgDefaultTypeInternal {
-  PROTOBUF_CONSTEXPR RegistryArgDefaultTypeInternal()
-      : _instance(::_pbi::ConstantInitialized{}) {}
-  ~RegistryArgDefaultTypeInternal() {}
-  union {
-    RegistryArg _instance;
-  };
-};
-PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 RegistryArgDefaultTypeInternal _RegistryArg_default_instance_;
+PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 RegistryInfoDefaultTypeInternal _RegistryInfo_default_instance_;
 PROTOBUF_CONSTEXPR DaqStream::DaqStream(
     ::_pbi::ConstantInitialized): _impl_{
     /*decltype(_impl_.name_)*/{&::_pbi::fixed_address_empty_string, ::_pbi::ConstantInitialized{}}
-  , /*decltype(_impl_.samplerate_)*/0u
+  , /*decltype(_impl_.channelcount_)*/0u
   , /*decltype(_impl_._cached_size_)*/{}} {}
 struct DaqStreamDefaultTypeInternal {
   PROTOBUF_CONSTEXPR DaqStreamDefaultTypeInternal()
@@ -81,8 +67,9 @@ PROTOBUF_CONSTEXPR DaqChannel::DaqChannel(
   , /*decltype(_impl_.unit_)*/{&::_pbi::fixed_address_empty_string, ::_pbi::ConstantInitialized{}}
   , /*decltype(_impl_.scale_)*/0
   , /*decltype(_impl_.offset_)*/0
-  , /*decltype(_impl_.format_)*/0
   , /*decltype(_impl_.comp_)*/0
+  , /*decltype(_impl_.format_)*/0
+  , /*decltype(_impl_.packing_)*/0
   , /*decltype(_impl_._cached_size_)*/{}} {}
 struct DaqChannelDefaultTypeInternal {
   PROTOBUF_CONSTEXPR DaqChannelDefaultTypeInternal()
@@ -93,9 +80,50 @@ struct DaqChannelDefaultTypeInternal {
   };
 };
 PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 DaqChannelDefaultTypeInternal _DaqChannel_default_instance_;
+PROTOBUF_CONSTEXPR StreamRet::StreamRet(
+    ::_pbi::ConstantInitialized): _impl_{
+    /*decltype(_impl_.stream_)*/nullptr
+  , /*decltype(_impl_.error_)*/0
+  , /*decltype(_impl_._cached_size_)*/{}} {}
+struct StreamRetDefaultTypeInternal {
+  PROTOBUF_CONSTEXPR StreamRetDefaultTypeInternal()
+      : _instance(::_pbi::ConstantInitialized{}) {}
+  ~StreamRetDefaultTypeInternal() {}
+  union {
+    StreamRet _instance;
+  };
+};
+PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 StreamRetDefaultTypeInternal _StreamRet_default_instance_;
+PROTOBUF_CONSTEXPR ChannelRet::ChannelRet(
+    ::_pbi::ConstantInitialized): _impl_{
+    /*decltype(_impl_.channel_)*/nullptr
+  , /*decltype(_impl_.error_)*/0
+  , /*decltype(_impl_._cached_size_)*/{}} {}
+struct ChannelRetDefaultTypeInternal {
+  PROTOBUF_CONSTEXPR ChannelRetDefaultTypeInternal()
+      : _instance(::_pbi::ConstantInitialized{}) {}
+  ~ChannelRetDefaultTypeInternal() {}
+  union {
+    ChannelRet _instance;
+  };
+};
+PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 ChannelRetDefaultTypeInternal _ChannelRet_default_instance_;
+PROTOBUF_CONSTEXPR StreamSyncRet::StreamSyncRet(
+    ::_pbi::ConstantInitialized): _impl_{
+    /*decltype(_impl_.error_)*/0
+  , /*decltype(_impl_._cached_size_)*/{}} {}
+struct StreamSyncRetDefaultTypeInternal {
+  PROTOBUF_CONSTEXPR StreamSyncRetDefaultTypeInternal()
+      : _instance(::_pbi::ConstantInitialized{}) {}
+  ~StreamSyncRetDefaultTypeInternal() {}
+  union {
+    StreamSyncRet _instance;
+  };
+};
+PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 StreamSyncRetDefaultTypeInternal _StreamSyncRet_default_instance_;
 }  // namespace Daq
-static ::_pb::Metadata file_level_metadata_Daq_2eproto[5];
-static const ::_pb::EnumDescriptor* file_level_enum_descriptors_Daq_2eproto[2];
+static ::_pb::Metadata file_level_metadata_Daq_2eproto[7];
+static const ::_pb::EnumDescriptor* file_level_enum_descriptors_Daq_2eproto[4];
 static constexpr ::_pb::ServiceDescriptor const** file_level_service_descriptors_Daq_2eproto = nullptr;
 
 const uint32_t TableStruct_Daq_2eproto::offsets[] PROTOBUF_SECTION_VARIABLE(protodesc_cold) = {
@@ -107,19 +135,12 @@ const uint32_t TableStruct_Daq_2eproto::offsets[] PROTOBUF_SECTION_VARIABLE(prot
   ~0u,  // no _inlined_string_donated_
   PROTOBUF_FIELD_OFFSET(::Daq::DaqId, _impl_.daqid_),
   ~0u,  // no _has_bits_
-  PROTOBUF_FIELD_OFFSET(::Daq::RegistryRet, _internal_metadata_),
+  PROTOBUF_FIELD_OFFSET(::Daq::RegistryInfo, _internal_metadata_),
   ~0u,  // no _extensions_
   ~0u,  // no _oneof_case_
   ~0u,  // no _weak_field_map_
   ~0u,  // no _inlined_string_donated_
-  PROTOBUF_FIELD_OFFSET(::Daq::RegistryRet, _impl_.daqids_),
-  ~0u,  // no _has_bits_
-  PROTOBUF_FIELD_OFFSET(::Daq::RegistryArg, _internal_metadata_),
-  ~0u,  // no _extensions_
-  ~0u,  // no _oneof_case_
-  ~0u,  // no _weak_field_map_
-  ~0u,  // no _inlined_string_donated_
-  PROTOBUF_FIELD_OFFSET(::Daq::RegistryArg, _impl_.offset_),
+  PROTOBUF_FIELD_OFFSET(::Daq::RegistryInfo, _impl_.streamcount_),
   ~0u,  // no _has_bits_
   PROTOBUF_FIELD_OFFSET(::Daq::DaqStream, _internal_metadata_),
   ~0u,  // no _extensions_
@@ -127,7 +148,7 @@ const uint32_t TableStruct_Daq_2eproto::offsets[] PROTOBUF_SECTION_VARIABLE(prot
   ~0u,  // no _weak_field_map_
   ~0u,  // no _inlined_string_donated_
   PROTOBUF_FIELD_OFFSET(::Daq::DaqStream, _impl_.name_),
-  PROTOBUF_FIELD_OFFSET(::Daq::DaqStream, _impl_.samplerate_),
+  PROTOBUF_FIELD_OFFSET(::Daq::DaqStream, _impl_.channelcount_),
   ~0u,  // no _has_bits_
   PROTOBUF_FIELD_OFFSET(::Daq::DaqChannel, _internal_metadata_),
   ~0u,  // no _extensions_
@@ -138,55 +159,92 @@ const uint32_t TableStruct_Daq_2eproto::offsets[] PROTOBUF_SECTION_VARIABLE(prot
   PROTOBUF_FIELD_OFFSET(::Daq::DaqChannel, _impl_.unit_),
   PROTOBUF_FIELD_OFFSET(::Daq::DaqChannel, _impl_.scale_),
   PROTOBUF_FIELD_OFFSET(::Daq::DaqChannel, _impl_.offset_),
-  PROTOBUF_FIELD_OFFSET(::Daq::DaqChannel, _impl_.format_),
   PROTOBUF_FIELD_OFFSET(::Daq::DaqChannel, _impl_.comp_),
+  PROTOBUF_FIELD_OFFSET(::Daq::DaqChannel, _impl_.format_),
+  PROTOBUF_FIELD_OFFSET(::Daq::DaqChannel, _impl_.packing_),
+  ~0u,  // no _has_bits_
+  PROTOBUF_FIELD_OFFSET(::Daq::StreamRet, _internal_metadata_),
+  ~0u,  // no _extensions_
+  ~0u,  // no _oneof_case_
+  ~0u,  // no _weak_field_map_
+  ~0u,  // no _inlined_string_donated_
+  PROTOBUF_FIELD_OFFSET(::Daq::StreamRet, _impl_.error_),
+  PROTOBUF_FIELD_OFFSET(::Daq::StreamRet, _impl_.stream_),
+  ~0u,  // no _has_bits_
+  PROTOBUF_FIELD_OFFSET(::Daq::ChannelRet, _internal_metadata_),
+  ~0u,  // no _extensions_
+  ~0u,  // no _oneof_case_
+  ~0u,  // no _weak_field_map_
+  ~0u,  // no _inlined_string_donated_
+  PROTOBUF_FIELD_OFFSET(::Daq::ChannelRet, _impl_.error_),
+  PROTOBUF_FIELD_OFFSET(::Daq::ChannelRet, _impl_.channel_),
+  ~0u,  // no _has_bits_
+  PROTOBUF_FIELD_OFFSET(::Daq::StreamSyncRet, _internal_metadata_),
+  ~0u,  // no _extensions_
+  ~0u,  // no _oneof_case_
+  ~0u,  // no _weak_field_map_
+  ~0u,  // no _inlined_string_donated_
+  PROTOBUF_FIELD_OFFSET(::Daq::StreamSyncRet, _impl_.error_),
 };
 static const ::_pbi::MigrationSchema schemas[] PROTOBUF_SECTION_VARIABLE(protodesc_cold) = {
   { 0, -1, -1, sizeof(::Daq::DaqId)},
-  { 7, -1, -1, sizeof(::Daq::RegistryRet)},
-  { 14, -1, -1, sizeof(::Daq::RegistryArg)},
-  { 21, -1, -1, sizeof(::Daq::DaqStream)},
-  { 29, -1, -1, sizeof(::Daq::DaqChannel)},
+  { 7, -1, -1, sizeof(::Daq::RegistryInfo)},
+  { 14, -1, -1, sizeof(::Daq::DaqStream)},
+  { 22, -1, -1, sizeof(::Daq::DaqChannel)},
+  { 35, -1, -1, sizeof(::Daq::StreamRet)},
+  { 43, -1, -1, sizeof(::Daq::ChannelRet)},
+  { 51, -1, -1, sizeof(::Daq::StreamSyncRet)},
 };
 
 static const ::_pb::Message* const file_default_instances[] = {
   &::Daq::_DaqId_default_instance_._instance,
-  &::Daq::_RegistryRet_default_instance_._instance,
-  &::Daq::_RegistryArg_default_instance_._instance,
+  &::Daq::_RegistryInfo_default_instance_._instance,
   &::Daq::_DaqStream_default_instance_._instance,
   &::Daq::_DaqChannel_default_instance_._instance,
+  &::Daq::_StreamRet_default_instance_._instance,
+  &::Daq::_ChannelRet_default_instance_._instance,
+  &::Daq::_StreamSyncRet_default_instance_._instance,
 };
 
 const char descriptor_table_protodef_Daq_2eproto[] PROTOBUF_SECTION_VARIABLE(protodesc_cold) =
   "\n\tDaq.proto\022\003Daq\032\013Fdrpc.proto\"\026\n\005DaqId\022\r"
-  "\n\005daqId\030\001 \001(\r\"\035\n\013RegistryRet\022\016\n\006daqIds\030\001"
-  " \003(\r\"\035\n\013RegistryArg\022\016\n\006offset\030\001 \001(\r\"-\n\tD"
-  "aqStream\022\014\n\004name\030\001 \001(\t\022\022\n\nsampleRate\030\002 \001"
-  "(\r\"\203\001\n\nDaqChannel\022\014\n\004name\030\001 \001(\t\022\014\n\004unit\030"
-  "\002 \001(\t\022\r\n\005scale\030\003 \001(\002\022\016\n\006offset\030\004 \001(\002\022\036\n\006"
-  "format\030\005 \001(\0162\016.Daq.DaqFormat\022\032\n\004comp\030\006 \001"
-  "(\0162\014.Daq.DaqComp*\223\001\n\tDaqFormat\022\031\n\025DaqFor"
-  "mat_Unspecified\020\000\022\023\n\017DaqFormat_Int16\020\001\022\024"
-  "\n\020DaqFormat_Uint16\020\002\022\023\n\017DaqFormat_Int32\020"
-  "\003\022\024\n\020DaqFormat_Uint32\020\004\022\025\n\021DaqFormat_Flo"
-  "at32\020\005*\214\001\n\007DaqComp\022\020\n\014DaqComp_None\020\000\022\025\n\021"
-  "DaqComp_Delta8Esc\020\001\022\026\n\022DaqComp_Delta8Ric"
-  "e\020\002\022\026\n\022DaqComp_Delta16Esc\020\003\022\027\n\023DaqComp_D"
-  "elta16Rice\020\004\022\017\n\013DaqComp_Xor\020\0052\241\001\n\003Daq\0228\n"
-  "\013GetRegistry\022\020.Daq.RegistryArg\032\020.Daq.Reg"
-  "istryRet\"\005\210\265\030\300>\022.\n\tGetStream\022\n.Daq.DaqId"
-  "\032\016.Daq.DaqStream\"\005\210\265\030\301>\0220\n\nGetChannel\022\n."
-  "Daq.DaqId\032\017.Daq.DaqChannel\"\005\210\265\030\302>b\006proto"
-  "3"
+  "\n\005daqId\030\001 \001(\r\"#\n\014RegistryInfo\022\023\n\013streamC"
+  "ount\030\001 \001(\r\"/\n\tDaqStream\022\014\n\004name\030\001 \001(\t\022\024\n"
+  "\014channelCount\030\002 \001(\r\"\245\001\n\nDaqChannel\022\014\n\004na"
+  "me\030\001 \001(\t\022\014\n\004unit\030\002 \001(\t\022\r\n\005scale\030\003 \001(\002\022\016\n"
+  "\006offset\030\004 \001(\002\022\032\n\004comp\030\005 \001(\0162\014.Daq.DaqCom"
+  "p\022\036\n\006format\030\006 \001(\0162\016.Daq.DaqFormat\022 \n\007pac"
+  "king\030\007 \001(\0162\017.Daq.DaqPacking\"I\n\tStreamRet"
+  "\022\034\n\005error\030\001 \001(\0162\r.Daq.DaqError\022\036\n\006stream"
+  "\030\002 \001(\0132\016.Daq.DaqStream\"L\n\nChannelRet\022\034\n\005"
+  "error\030\001 \001(\0162\r.Daq.DaqError\022 \n\007channel\030\002 "
+  "\001(\0132\017.Daq.DaqChannel\"-\n\rStreamSyncRet\022\034\n"
+  "\005error\030\001 \001(\0162\r.Daq.DaqError*\223\001\n\tDaqForma"
+  "t\022\031\n\025DaqFormat_Unspecified\020\000\022\023\n\017DaqForma"
+  "t_Int16\020\001\022\024\n\020DaqFormat_Uint16\020\002\022\023\n\017DaqFo"
+  "rmat_Int32\020\003\022\024\n\020DaqFormat_Uint32\020\004\022\025\n\021Da"
+  "qFormat_Float32\020\005*P\n\007DaqComp\022\020\n\014DaqComp_"
+  "None\020\000\022\021\n\rDaqComp_Delta\020\001\022\017\n\013DaqComp_Dod"
+  "\020\002\022\017\n\013DaqComp_Xor\020\003*i\n\nDaqPacking\022\027\n\023Daq"
+  "Packing_Simple8b\020\000\022\021\n\rDaqPacking_BP\020\001\022\026\n"
+  "\022DaqPacking_Simple9\020\002\022\027\n\023DaqPacking_Simp"
+  "le16\020\003*V\n\010DaqError\022\021\n\rDaqError_None\020\000\022\032\n"
+  "\026DaqError_InvalidStream\020\001\022\033\n\027DaqError_In"
+  "validChannel\020\0022\323\001\n\003Daq\0225\n\013GetRegistry\022\014."
+  "Fdrpc.Empty\032\021.Daq.RegistryInfo\"\005\210\265\030\300>\022.\n"
+  "\tGetStream\022\n.Daq.DaqId\032\016.Daq.StreamRet\"\005"
+  "\210\265\030\301>\0220\n\nGetChannel\022\n.Daq.DaqId\032\017.Daq.Ch"
+  "annelRet\"\005\210\265\030\302>\0223\n\nStreamSync\022\n.Daq.DaqI"
+  "d\032\022.Daq.StreamSyncRet\"\005\210\265\030\303>b\006proto3"
   ;
 static const ::_pbi::DescriptorTable* const descriptor_table_Daq_2eproto_deps[1] = {
   &::descriptor_table_Fdrpc_2eproto,
 };
 static ::_pbi::once_flag descriptor_table_Daq_2eproto_once;
 const ::_pbi::DescriptorTable descriptor_table_Daq_2eproto = {
-    false, false, 761, descriptor_table_protodef_Daq_2eproto,
+    false, false, 1156, descriptor_table_protodef_Daq_2eproto,
     "Daq.proto",
-    &descriptor_table_Daq_2eproto_once, descriptor_table_Daq_2eproto_deps, 1, 5,
+    &descriptor_table_Daq_2eproto_once, descriptor_table_Daq_2eproto_deps, 1, 7,
     schemas, file_default_instances, TableStruct_Daq_2eproto::offsets,
     file_level_metadata_Daq_2eproto, file_level_enum_descriptors_Daq_2eproto,
     file_level_service_descriptors_Daq_2eproto,
@@ -226,8 +284,37 @@ bool DaqComp_IsValid(int value) {
     case 1:
     case 2:
     case 3:
-    case 4:
-    case 5:
+      return true;
+    default:
+      return false;
+  }
+}
+
+const ::PROTOBUF_NAMESPACE_ID::EnumDescriptor* DaqPacking_descriptor() {
+  ::PROTOBUF_NAMESPACE_ID::internal::AssignDescriptors(&descriptor_table_Daq_2eproto);
+  return file_level_enum_descriptors_Daq_2eproto[2];
+}
+bool DaqPacking_IsValid(int value) {
+  switch (value) {
+    case 0:
+    case 1:
+    case 2:
+    case 3:
+      return true;
+    default:
+      return false;
+  }
+}
+
+const ::PROTOBUF_NAMESPACE_ID::EnumDescriptor* DaqError_descriptor() {
+  ::PROTOBUF_NAMESPACE_ID::internal::AssignDescriptors(&descriptor_table_Daq_2eproto);
+  return file_level_enum_descriptors_Daq_2eproto[3];
+}
+bool DaqError_IsValid(int value) {
+  switch (value) {
+    case 0:
+    case 1:
+    case 2:
       return true;
     default:
       return false;
@@ -415,41 +502,40 @@ void DaqId::InternalSwap(DaqId* other) {
 
 // ===================================================================
 
-class RegistryRet::_Internal {
+class RegistryInfo::_Internal {
  public:
 };
 
-RegistryRet::RegistryRet(::PROTOBUF_NAMESPACE_ID::Arena* arena,
+RegistryInfo::RegistryInfo(::PROTOBUF_NAMESPACE_ID::Arena* arena,
                          bool is_message_owned)
   : ::PROTOBUF_NAMESPACE_ID::Message(arena, is_message_owned) {
   SharedCtor(arena, is_message_owned);
-  // @@protoc_insertion_point(arena_constructor:Daq.RegistryRet)
+  // @@protoc_insertion_point(arena_constructor:Daq.RegistryInfo)
 }
-RegistryRet::RegistryRet(const RegistryRet& from)
+RegistryInfo::RegistryInfo(const RegistryInfo& from)
   : ::PROTOBUF_NAMESPACE_ID::Message() {
-  RegistryRet* const _this = this; (void)_this;
+  RegistryInfo* const _this = this; (void)_this;
   new (&_impl_) Impl_{
-      decltype(_impl_.daqids_){from._impl_.daqids_}
-    , /*decltype(_impl_._daqids_cached_byte_size_)*/{0}
+      decltype(_impl_.streamcount_){}
     , /*decltype(_impl_._cached_size_)*/{}};
 
   _internal_metadata_.MergeFrom<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(from._internal_metadata_);
-  // @@protoc_insertion_point(copy_constructor:Daq.RegistryRet)
+  _this->_impl_.streamcount_ = from._impl_.streamcount_;
+  // @@protoc_insertion_point(copy_constructor:Daq.RegistryInfo)
 }
 
-inline void RegistryRet::SharedCtor(
+inline void RegistryInfo::SharedCtor(
     ::_pb::Arena* arena, bool is_message_owned) {
   (void)arena;
   (void)is_message_owned;
   new (&_impl_) Impl_{
-      decltype(_impl_.daqids_){arena}
-    , /*decltype(_impl_._daqids_cached_byte_size_)*/{0}
+      decltype(_impl_.streamcount_){0u}
     , /*decltype(_impl_._cached_size_)*/{}
   };
 }
 
-RegistryRet::~RegistryRet() {
-  // @@protoc_insertion_point(destructor:Daq.RegistryRet)
+RegistryInfo::~RegistryInfo() {
+  // @@protoc_insertion_point(destructor:Daq.RegistryInfo)
   if (auto *arena = _internal_metadata_.DeleteReturnArena<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>()) {
   (void)arena;
     return;
@@ -457,38 +543,34 @@ RegistryRet::~RegistryRet() {
   SharedDtor();
 }
 
-inline void RegistryRet::SharedDtor() {
+inline void RegistryInfo::SharedDtor() {
   GOOGLE_DCHECK(GetArenaForAllocation() == nullptr);
-  _impl_.daqids_.~RepeatedField();
 }
 
-void RegistryRet::SetCachedSize(int size) const {
+void RegistryInfo::SetCachedSize(int size) const {
   _impl_._cached_size_.Set(size);
 }
 
-void RegistryRet::Clear() {
-// @@protoc_insertion_point(message_clear_start:Daq.RegistryRet)
+void RegistryInfo::Clear() {
+// @@protoc_insertion_point(message_clear_start:Daq.RegistryInfo)
   uint32_t cached_has_bits = 0;
   // Prevent compiler warnings about cached_has_bits being unused
   (void) cached_has_bits;
 
-  _impl_.daqids_.Clear();
+  _impl_.streamcount_ = 0u;
   _internal_metadata_.Clear<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>();
 }
 
-const char* RegistryRet::_InternalParse(const char* ptr, ::_pbi::ParseContext* ctx) {
+const char* RegistryInfo::_InternalParse(const char* ptr, ::_pbi::ParseContext* ctx) {
 #define CHK_(x) if (PROTOBUF_PREDICT_FALSE(!(x))) goto failure
   while (!ctx->Done(&ptr)) {
     uint32_t tag;
     ptr = ::_pbi::ReadTag(ptr, &tag);
     switch (tag >> 3) {
-      // repeated uint32 daqIds = 1;
+      // uint32 streamCount = 1;
       case 1:
-        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 10)) {
-          ptr = ::PROTOBUF_NAMESPACE_ID::internal::PackedUInt32Parser(_internal_mutable_daqids(), ptr, ctx);
-          CHK_(ptr);
-        } else if (static_cast<uint8_t>(tag) == 8) {
-          _internal_add_daqids(::PROTOBUF_NAMESPACE_ID::internal::ReadVarint32(&ptr));
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 8)) {
+          _impl_.streamcount_ = ::PROTOBUF_NAMESPACE_ID::internal::ReadVarint32(&ptr);
           CHK_(ptr);
         } else
           goto handle_unusual;
@@ -516,272 +598,84 @@ failure:
 #undef CHK_
 }
 
-uint8_t* RegistryRet::_InternalSerialize(
+uint8_t* RegistryInfo::_InternalSerialize(
     uint8_t* target, ::PROTOBUF_NAMESPACE_ID::io::EpsCopyOutputStream* stream) const {
-  // @@protoc_insertion_point(serialize_to_array_start:Daq.RegistryRet)
+  // @@protoc_insertion_point(serialize_to_array_start:Daq.RegistryInfo)
   uint32_t cached_has_bits = 0;
   (void) cached_has_bits;
 
-  // repeated uint32 daqIds = 1;
-  {
-    int byte_size = _impl_._daqids_cached_byte_size_.load(std::memory_order_relaxed);
-    if (byte_size > 0) {
-      target = stream->WriteUInt32Packed(
-          1, _internal_daqids(), byte_size, target);
-    }
+  // uint32 streamCount = 1;
+  if (this->_internal_streamcount() != 0) {
+    target = stream->EnsureSpace(target);
+    target = ::_pbi::WireFormatLite::WriteUInt32ToArray(1, this->_internal_streamcount(), target);
   }
 
   if (PROTOBUF_PREDICT_FALSE(_internal_metadata_.have_unknown_fields())) {
     target = ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
         _internal_metadata_.unknown_fields<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(::PROTOBUF_NAMESPACE_ID::UnknownFieldSet::default_instance), target, stream);
   }
-  // @@protoc_insertion_point(serialize_to_array_end:Daq.RegistryRet)
+  // @@protoc_insertion_point(serialize_to_array_end:Daq.RegistryInfo)
   return target;
 }
 
-size_t RegistryRet::ByteSizeLong() const {
-// @@protoc_insertion_point(message_byte_size_start:Daq.RegistryRet)
+size_t RegistryInfo::ByteSizeLong() const {
+// @@protoc_insertion_point(message_byte_size_start:Daq.RegistryInfo)
   size_t total_size = 0;
 
   uint32_t cached_has_bits = 0;
   // Prevent compiler warnings about cached_has_bits being unused
   (void) cached_has_bits;
 
-  // repeated uint32 daqIds = 1;
-  {
-    size_t data_size = ::_pbi::WireFormatLite::
-      UInt32Size(this->_impl_.daqids_);
-    if (data_size > 0) {
-      total_size += 1 +
-        ::_pbi::WireFormatLite::Int32Size(static_cast<int32_t>(data_size));
-    }
-    int cached_size = ::_pbi::ToCachedSize(data_size);
-    _impl_._daqids_cached_byte_size_.store(cached_size,
-                                    std::memory_order_relaxed);
-    total_size += data_size;
+  // uint32 streamCount = 1;
+  if (this->_internal_streamcount() != 0) {
+    total_size += ::_pbi::WireFormatLite::UInt32SizePlusOne(this->_internal_streamcount());
   }
 
   return MaybeComputeUnknownFieldsSize(total_size, &_impl_._cached_size_);
 }
 
-const ::PROTOBUF_NAMESPACE_ID::Message::ClassData RegistryRet::_class_data_ = {
+const ::PROTOBUF_NAMESPACE_ID::Message::ClassData RegistryInfo::_class_data_ = {
     ::PROTOBUF_NAMESPACE_ID::Message::CopyWithSourceCheck,
-    RegistryRet::MergeImpl
+    RegistryInfo::MergeImpl
 };
-const ::PROTOBUF_NAMESPACE_ID::Message::ClassData*RegistryRet::GetClassData() const { return &_class_data_; }
+const ::PROTOBUF_NAMESPACE_ID::Message::ClassData*RegistryInfo::GetClassData() const { return &_class_data_; }
 
 
-void RegistryRet::MergeImpl(::PROTOBUF_NAMESPACE_ID::Message& to_msg, const ::PROTOBUF_NAMESPACE_ID::Message& from_msg) {
-  auto* const _this = static_cast<RegistryRet*>(&to_msg);
-  auto& from = static_cast<const RegistryRet&>(from_msg);
-  // @@protoc_insertion_point(class_specific_merge_from_start:Daq.RegistryRet)
+void RegistryInfo::MergeImpl(::PROTOBUF_NAMESPACE_ID::Message& to_msg, const ::PROTOBUF_NAMESPACE_ID::Message& from_msg) {
+  auto* const _this = static_cast<RegistryInfo*>(&to_msg);
+  auto& from = static_cast<const RegistryInfo&>(from_msg);
+  // @@protoc_insertion_point(class_specific_merge_from_start:Daq.RegistryInfo)
   GOOGLE_DCHECK_NE(&from, _this);
   uint32_t cached_has_bits = 0;
   (void) cached_has_bits;
 
-  _this->_impl_.daqids_.MergeFrom(from._impl_.daqids_);
+  if (from._internal_streamcount() != 0) {
+    _this->_internal_set_streamcount(from._internal_streamcount());
+  }
   _this->_internal_metadata_.MergeFrom<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(from._internal_metadata_);
 }
 
-void RegistryRet::CopyFrom(const RegistryRet& from) {
-// @@protoc_insertion_point(class_specific_copy_from_start:Daq.RegistryRet)
+void RegistryInfo::CopyFrom(const RegistryInfo& from) {
+// @@protoc_insertion_point(class_specific_copy_from_start:Daq.RegistryInfo)
   if (&from == this) return;
   Clear();
   MergeFrom(from);
 }
 
-bool RegistryRet::IsInitialized() const {
+bool RegistryInfo::IsInitialized() const {
   return true;
 }
 
-void RegistryRet::InternalSwap(RegistryRet* other) {
+void RegistryInfo::InternalSwap(RegistryInfo* other) {
   using std::swap;
   _internal_metadata_.InternalSwap(&other->_internal_metadata_);
-  _impl_.daqids_.InternalSwap(&other->_impl_.daqids_);
+  swap(_impl_.streamcount_, other->_impl_.streamcount_);
 }
 
-::PROTOBUF_NAMESPACE_ID::Metadata RegistryRet::GetMetadata() const {
+::PROTOBUF_NAMESPACE_ID::Metadata RegistryInfo::GetMetadata() const {
   return ::_pbi::AssignDescriptors(
       &descriptor_table_Daq_2eproto_getter, &descriptor_table_Daq_2eproto_once,
       file_level_metadata_Daq_2eproto[1]);
-}
-
-// ===================================================================
-
-class RegistryArg::_Internal {
- public:
-};
-
-RegistryArg::RegistryArg(::PROTOBUF_NAMESPACE_ID::Arena* arena,
-                         bool is_message_owned)
-  : ::PROTOBUF_NAMESPACE_ID::Message(arena, is_message_owned) {
-  SharedCtor(arena, is_message_owned);
-  // @@protoc_insertion_point(arena_constructor:Daq.RegistryArg)
-}
-RegistryArg::RegistryArg(const RegistryArg& from)
-  : ::PROTOBUF_NAMESPACE_ID::Message() {
-  RegistryArg* const _this = this; (void)_this;
-  new (&_impl_) Impl_{
-      decltype(_impl_.offset_){}
-    , /*decltype(_impl_._cached_size_)*/{}};
-
-  _internal_metadata_.MergeFrom<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(from._internal_metadata_);
-  _this->_impl_.offset_ = from._impl_.offset_;
-  // @@protoc_insertion_point(copy_constructor:Daq.RegistryArg)
-}
-
-inline void RegistryArg::SharedCtor(
-    ::_pb::Arena* arena, bool is_message_owned) {
-  (void)arena;
-  (void)is_message_owned;
-  new (&_impl_) Impl_{
-      decltype(_impl_.offset_){0u}
-    , /*decltype(_impl_._cached_size_)*/{}
-  };
-}
-
-RegistryArg::~RegistryArg() {
-  // @@protoc_insertion_point(destructor:Daq.RegistryArg)
-  if (auto *arena = _internal_metadata_.DeleteReturnArena<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>()) {
-  (void)arena;
-    return;
-  }
-  SharedDtor();
-}
-
-inline void RegistryArg::SharedDtor() {
-  GOOGLE_DCHECK(GetArenaForAllocation() == nullptr);
-}
-
-void RegistryArg::SetCachedSize(int size) const {
-  _impl_._cached_size_.Set(size);
-}
-
-void RegistryArg::Clear() {
-// @@protoc_insertion_point(message_clear_start:Daq.RegistryArg)
-  uint32_t cached_has_bits = 0;
-  // Prevent compiler warnings about cached_has_bits being unused
-  (void) cached_has_bits;
-
-  _impl_.offset_ = 0u;
-  _internal_metadata_.Clear<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>();
-}
-
-const char* RegistryArg::_InternalParse(const char* ptr, ::_pbi::ParseContext* ctx) {
-#define CHK_(x) if (PROTOBUF_PREDICT_FALSE(!(x))) goto failure
-  while (!ctx->Done(&ptr)) {
-    uint32_t tag;
-    ptr = ::_pbi::ReadTag(ptr, &tag);
-    switch (tag >> 3) {
-      // uint32 offset = 1;
-      case 1:
-        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 8)) {
-          _impl_.offset_ = ::PROTOBUF_NAMESPACE_ID::internal::ReadVarint32(&ptr);
-          CHK_(ptr);
-        } else
-          goto handle_unusual;
-        continue;
-      default:
-        goto handle_unusual;
-    }  // switch
-  handle_unusual:
-    if ((tag == 0) || ((tag & 7) == 4)) {
-      CHK_(ptr);
-      ctx->SetLastTag(tag);
-      goto message_done;
-    }
-    ptr = UnknownFieldParse(
-        tag,
-        _internal_metadata_.mutable_unknown_fields<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(),
-        ptr, ctx);
-    CHK_(ptr != nullptr);
-  }  // while
-message_done:
-  return ptr;
-failure:
-  ptr = nullptr;
-  goto message_done;
-#undef CHK_
-}
-
-uint8_t* RegistryArg::_InternalSerialize(
-    uint8_t* target, ::PROTOBUF_NAMESPACE_ID::io::EpsCopyOutputStream* stream) const {
-  // @@protoc_insertion_point(serialize_to_array_start:Daq.RegistryArg)
-  uint32_t cached_has_bits = 0;
-  (void) cached_has_bits;
-
-  // uint32 offset = 1;
-  if (this->_internal_offset() != 0) {
-    target = stream->EnsureSpace(target);
-    target = ::_pbi::WireFormatLite::WriteUInt32ToArray(1, this->_internal_offset(), target);
-  }
-
-  if (PROTOBUF_PREDICT_FALSE(_internal_metadata_.have_unknown_fields())) {
-    target = ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
-        _internal_metadata_.unknown_fields<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(::PROTOBUF_NAMESPACE_ID::UnknownFieldSet::default_instance), target, stream);
-  }
-  // @@protoc_insertion_point(serialize_to_array_end:Daq.RegistryArg)
-  return target;
-}
-
-size_t RegistryArg::ByteSizeLong() const {
-// @@protoc_insertion_point(message_byte_size_start:Daq.RegistryArg)
-  size_t total_size = 0;
-
-  uint32_t cached_has_bits = 0;
-  // Prevent compiler warnings about cached_has_bits being unused
-  (void) cached_has_bits;
-
-  // uint32 offset = 1;
-  if (this->_internal_offset() != 0) {
-    total_size += ::_pbi::WireFormatLite::UInt32SizePlusOne(this->_internal_offset());
-  }
-
-  return MaybeComputeUnknownFieldsSize(total_size, &_impl_._cached_size_);
-}
-
-const ::PROTOBUF_NAMESPACE_ID::Message::ClassData RegistryArg::_class_data_ = {
-    ::PROTOBUF_NAMESPACE_ID::Message::CopyWithSourceCheck,
-    RegistryArg::MergeImpl
-};
-const ::PROTOBUF_NAMESPACE_ID::Message::ClassData*RegistryArg::GetClassData() const { return &_class_data_; }
-
-
-void RegistryArg::MergeImpl(::PROTOBUF_NAMESPACE_ID::Message& to_msg, const ::PROTOBUF_NAMESPACE_ID::Message& from_msg) {
-  auto* const _this = static_cast<RegistryArg*>(&to_msg);
-  auto& from = static_cast<const RegistryArg&>(from_msg);
-  // @@protoc_insertion_point(class_specific_merge_from_start:Daq.RegistryArg)
-  GOOGLE_DCHECK_NE(&from, _this);
-  uint32_t cached_has_bits = 0;
-  (void) cached_has_bits;
-
-  if (from._internal_offset() != 0) {
-    _this->_internal_set_offset(from._internal_offset());
-  }
-  _this->_internal_metadata_.MergeFrom<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(from._internal_metadata_);
-}
-
-void RegistryArg::CopyFrom(const RegistryArg& from) {
-// @@protoc_insertion_point(class_specific_copy_from_start:Daq.RegistryArg)
-  if (&from == this) return;
-  Clear();
-  MergeFrom(from);
-}
-
-bool RegistryArg::IsInitialized() const {
-  return true;
-}
-
-void RegistryArg::InternalSwap(RegistryArg* other) {
-  using std::swap;
-  _internal_metadata_.InternalSwap(&other->_internal_metadata_);
-  swap(_impl_.offset_, other->_impl_.offset_);
-}
-
-::PROTOBUF_NAMESPACE_ID::Metadata RegistryArg::GetMetadata() const {
-  return ::_pbi::AssignDescriptors(
-      &descriptor_table_Daq_2eproto_getter, &descriptor_table_Daq_2eproto_once,
-      file_level_metadata_Daq_2eproto[2]);
 }
 
 // ===================================================================
@@ -801,7 +695,7 @@ DaqStream::DaqStream(const DaqStream& from)
   DaqStream* const _this = this; (void)_this;
   new (&_impl_) Impl_{
       decltype(_impl_.name_){}
-    , decltype(_impl_.samplerate_){}
+    , decltype(_impl_.channelcount_){}
     , /*decltype(_impl_._cached_size_)*/{}};
 
   _internal_metadata_.MergeFrom<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(from._internal_metadata_);
@@ -813,7 +707,7 @@ DaqStream::DaqStream(const DaqStream& from)
     _this->_impl_.name_.Set(from._internal_name(), 
       _this->GetArenaForAllocation());
   }
-  _this->_impl_.samplerate_ = from._impl_.samplerate_;
+  _this->_impl_.channelcount_ = from._impl_.channelcount_;
   // @@protoc_insertion_point(copy_constructor:Daq.DaqStream)
 }
 
@@ -823,7 +717,7 @@ inline void DaqStream::SharedCtor(
   (void)is_message_owned;
   new (&_impl_) Impl_{
       decltype(_impl_.name_){}
-    , decltype(_impl_.samplerate_){0u}
+    , decltype(_impl_.channelcount_){0u}
     , /*decltype(_impl_._cached_size_)*/{}
   };
   _impl_.name_.InitDefault();
@@ -857,7 +751,7 @@ void DaqStream::Clear() {
   (void) cached_has_bits;
 
   _impl_.name_.ClearToEmpty();
-  _impl_.samplerate_ = 0u;
+  _impl_.channelcount_ = 0u;
   _internal_metadata_.Clear<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>();
 }
 
@@ -877,10 +771,10 @@ const char* DaqStream::_InternalParse(const char* ptr, ::_pbi::ParseContext* ctx
         } else
           goto handle_unusual;
         continue;
-      // uint32 sampleRate = 2;
+      // uint32 channelCount = 2;
       case 2:
         if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 16)) {
-          _impl_.samplerate_ = ::PROTOBUF_NAMESPACE_ID::internal::ReadVarint32(&ptr);
+          _impl_.channelcount_ = ::PROTOBUF_NAMESPACE_ID::internal::ReadVarint32(&ptr);
           CHK_(ptr);
         } else
           goto handle_unusual;
@@ -924,10 +818,10 @@ uint8_t* DaqStream::_InternalSerialize(
         1, this->_internal_name(), target);
   }
 
-  // uint32 sampleRate = 2;
-  if (this->_internal_samplerate() != 0) {
+  // uint32 channelCount = 2;
+  if (this->_internal_channelcount() != 0) {
     target = stream->EnsureSpace(target);
-    target = ::_pbi::WireFormatLite::WriteUInt32ToArray(2, this->_internal_samplerate(), target);
+    target = ::_pbi::WireFormatLite::WriteUInt32ToArray(2, this->_internal_channelcount(), target);
   }
 
   if (PROTOBUF_PREDICT_FALSE(_internal_metadata_.have_unknown_fields())) {
@@ -953,9 +847,9 @@ size_t DaqStream::ByteSizeLong() const {
         this->_internal_name());
   }
 
-  // uint32 sampleRate = 2;
-  if (this->_internal_samplerate() != 0) {
-    total_size += ::_pbi::WireFormatLite::UInt32SizePlusOne(this->_internal_samplerate());
+  // uint32 channelCount = 2;
+  if (this->_internal_channelcount() != 0) {
+    total_size += ::_pbi::WireFormatLite::UInt32SizePlusOne(this->_internal_channelcount());
   }
 
   return MaybeComputeUnknownFieldsSize(total_size, &_impl_._cached_size_);
@@ -979,8 +873,8 @@ void DaqStream::MergeImpl(::PROTOBUF_NAMESPACE_ID::Message& to_msg, const ::PROT
   if (!from._internal_name().empty()) {
     _this->_internal_set_name(from._internal_name());
   }
-  if (from._internal_samplerate() != 0) {
-    _this->_internal_set_samplerate(from._internal_samplerate());
+  if (from._internal_channelcount() != 0) {
+    _this->_internal_set_channelcount(from._internal_channelcount());
   }
   _this->_internal_metadata_.MergeFrom<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(from._internal_metadata_);
 }
@@ -1005,13 +899,13 @@ void DaqStream::InternalSwap(DaqStream* other) {
       &_impl_.name_, lhs_arena,
       &other->_impl_.name_, rhs_arena
   );
-  swap(_impl_.samplerate_, other->_impl_.samplerate_);
+  swap(_impl_.channelcount_, other->_impl_.channelcount_);
 }
 
 ::PROTOBUF_NAMESPACE_ID::Metadata DaqStream::GetMetadata() const {
   return ::_pbi::AssignDescriptors(
       &descriptor_table_Daq_2eproto_getter, &descriptor_table_Daq_2eproto_once,
-      file_level_metadata_Daq_2eproto[3]);
+      file_level_metadata_Daq_2eproto[2]);
 }
 
 // ===================================================================
@@ -1034,8 +928,9 @@ DaqChannel::DaqChannel(const DaqChannel& from)
     , decltype(_impl_.unit_){}
     , decltype(_impl_.scale_){}
     , decltype(_impl_.offset_){}
-    , decltype(_impl_.format_){}
     , decltype(_impl_.comp_){}
+    , decltype(_impl_.format_){}
+    , decltype(_impl_.packing_){}
     , /*decltype(_impl_._cached_size_)*/{}};
 
   _internal_metadata_.MergeFrom<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(from._internal_metadata_);
@@ -1056,8 +951,8 @@ DaqChannel::DaqChannel(const DaqChannel& from)
       _this->GetArenaForAllocation());
   }
   ::memcpy(&_impl_.scale_, &from._impl_.scale_,
-    static_cast<size_t>(reinterpret_cast<char*>(&_impl_.comp_) -
-    reinterpret_cast<char*>(&_impl_.scale_)) + sizeof(_impl_.comp_));
+    static_cast<size_t>(reinterpret_cast<char*>(&_impl_.packing_) -
+    reinterpret_cast<char*>(&_impl_.scale_)) + sizeof(_impl_.packing_));
   // @@protoc_insertion_point(copy_constructor:Daq.DaqChannel)
 }
 
@@ -1070,8 +965,9 @@ inline void DaqChannel::SharedCtor(
     , decltype(_impl_.unit_){}
     , decltype(_impl_.scale_){0}
     , decltype(_impl_.offset_){0}
-    , decltype(_impl_.format_){0}
     , decltype(_impl_.comp_){0}
+    , decltype(_impl_.format_){0}
+    , decltype(_impl_.packing_){0}
     , /*decltype(_impl_._cached_size_)*/{}
   };
   _impl_.name_.InitDefault();
@@ -1112,8 +1008,8 @@ void DaqChannel::Clear() {
   _impl_.name_.ClearToEmpty();
   _impl_.unit_.ClearToEmpty();
   ::memset(&_impl_.scale_, 0, static_cast<size_t>(
-      reinterpret_cast<char*>(&_impl_.comp_) -
-      reinterpret_cast<char*>(&_impl_.scale_)) + sizeof(_impl_.comp_));
+      reinterpret_cast<char*>(&_impl_.packing_) -
+      reinterpret_cast<char*>(&_impl_.scale_)) + sizeof(_impl_.packing_));
   _internal_metadata_.Clear<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>();
 }
 
@@ -1159,21 +1055,30 @@ const char* DaqChannel::_InternalParse(const char* ptr, ::_pbi::ParseContext* ct
         } else
           goto handle_unusual;
         continue;
-      // .Daq.DaqFormat format = 5;
+      // .Daq.DaqComp comp = 5;
       case 5:
         if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 40)) {
+          uint64_t val = ::PROTOBUF_NAMESPACE_ID::internal::ReadVarint64(&ptr);
+          CHK_(ptr);
+          _internal_set_comp(static_cast<::Daq::DaqComp>(val));
+        } else
+          goto handle_unusual;
+        continue;
+      // .Daq.DaqFormat format = 6;
+      case 6:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 48)) {
           uint64_t val = ::PROTOBUF_NAMESPACE_ID::internal::ReadVarint64(&ptr);
           CHK_(ptr);
           _internal_set_format(static_cast<::Daq::DaqFormat>(val));
         } else
           goto handle_unusual;
         continue;
-      // .Daq.DaqComp comp = 6;
-      case 6:
-        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 48)) {
+      // .Daq.DaqPacking packing = 7;
+      case 7:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 56)) {
           uint64_t val = ::PROTOBUF_NAMESPACE_ID::internal::ReadVarint64(&ptr);
           CHK_(ptr);
-          _internal_set_comp(static_cast<::Daq::DaqComp>(val));
+          _internal_set_packing(static_cast<::Daq::DaqPacking>(val));
         } else
           goto handle_unusual;
         continue;
@@ -1246,18 +1151,25 @@ uint8_t* DaqChannel::_InternalSerialize(
     target = ::_pbi::WireFormatLite::WriteFloatToArray(4, this->_internal_offset(), target);
   }
 
-  // .Daq.DaqFormat format = 5;
-  if (this->_internal_format() != 0) {
-    target = stream->EnsureSpace(target);
-    target = ::_pbi::WireFormatLite::WriteEnumToArray(
-      5, this->_internal_format(), target);
-  }
-
-  // .Daq.DaqComp comp = 6;
+  // .Daq.DaqComp comp = 5;
   if (this->_internal_comp() != 0) {
     target = stream->EnsureSpace(target);
     target = ::_pbi::WireFormatLite::WriteEnumToArray(
-      6, this->_internal_comp(), target);
+      5, this->_internal_comp(), target);
+  }
+
+  // .Daq.DaqFormat format = 6;
+  if (this->_internal_format() != 0) {
+    target = stream->EnsureSpace(target);
+    target = ::_pbi::WireFormatLite::WriteEnumToArray(
+      6, this->_internal_format(), target);
+  }
+
+  // .Daq.DaqPacking packing = 7;
+  if (this->_internal_packing() != 0) {
+    target = stream->EnsureSpace(target);
+    target = ::_pbi::WireFormatLite::WriteEnumToArray(
+      7, this->_internal_packing(), target);
   }
 
   if (PROTOBUF_PREDICT_FALSE(_internal_metadata_.have_unknown_fields())) {
@@ -1308,16 +1220,22 @@ size_t DaqChannel::ByteSizeLong() const {
     total_size += 1 + 4;
   }
 
-  // .Daq.DaqFormat format = 5;
+  // .Daq.DaqComp comp = 5;
+  if (this->_internal_comp() != 0) {
+    total_size += 1 +
+      ::_pbi::WireFormatLite::EnumSize(this->_internal_comp());
+  }
+
+  // .Daq.DaqFormat format = 6;
   if (this->_internal_format() != 0) {
     total_size += 1 +
       ::_pbi::WireFormatLite::EnumSize(this->_internal_format());
   }
 
-  // .Daq.DaqComp comp = 6;
-  if (this->_internal_comp() != 0) {
+  // .Daq.DaqPacking packing = 7;
+  if (this->_internal_packing() != 0) {
     total_size += 1 +
-      ::_pbi::WireFormatLite::EnumSize(this->_internal_comp());
+      ::_pbi::WireFormatLite::EnumSize(this->_internal_packing());
   }
 
   return MaybeComputeUnknownFieldsSize(total_size, &_impl_._cached_size_);
@@ -1358,11 +1276,14 @@ void DaqChannel::MergeImpl(::PROTOBUF_NAMESPACE_ID::Message& to_msg, const ::PRO
   if (raw_offset != 0) {
     _this->_internal_set_offset(from._internal_offset());
   }
+  if (from._internal_comp() != 0) {
+    _this->_internal_set_comp(from._internal_comp());
+  }
   if (from._internal_format() != 0) {
     _this->_internal_set_format(from._internal_format());
   }
-  if (from._internal_comp() != 0) {
-    _this->_internal_set_comp(from._internal_comp());
+  if (from._internal_packing() != 0) {
+    _this->_internal_set_packing(from._internal_packing());
   }
   _this->_internal_metadata_.MergeFrom<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(from._internal_metadata_);
 }
@@ -1392,8 +1313,8 @@ void DaqChannel::InternalSwap(DaqChannel* other) {
       &other->_impl_.unit_, rhs_arena
   );
   ::PROTOBUF_NAMESPACE_ID::internal::memswap<
-      PROTOBUF_FIELD_OFFSET(DaqChannel, _impl_.comp_)
-      + sizeof(DaqChannel::_impl_.comp_)
+      PROTOBUF_FIELD_OFFSET(DaqChannel, _impl_.packing_)
+      + sizeof(DaqChannel::_impl_.packing_)
       - PROTOBUF_FIELD_OFFSET(DaqChannel, _impl_.scale_)>(
           reinterpret_cast<char*>(&_impl_.scale_),
           reinterpret_cast<char*>(&other->_impl_.scale_));
@@ -1402,7 +1323,642 @@ void DaqChannel::InternalSwap(DaqChannel* other) {
 ::PROTOBUF_NAMESPACE_ID::Metadata DaqChannel::GetMetadata() const {
   return ::_pbi::AssignDescriptors(
       &descriptor_table_Daq_2eproto_getter, &descriptor_table_Daq_2eproto_once,
+      file_level_metadata_Daq_2eproto[3]);
+}
+
+// ===================================================================
+
+class StreamRet::_Internal {
+ public:
+  static const ::Daq::DaqStream& stream(const StreamRet* msg);
+};
+
+const ::Daq::DaqStream&
+StreamRet::_Internal::stream(const StreamRet* msg) {
+  return *msg->_impl_.stream_;
+}
+StreamRet::StreamRet(::PROTOBUF_NAMESPACE_ID::Arena* arena,
+                         bool is_message_owned)
+  : ::PROTOBUF_NAMESPACE_ID::Message(arena, is_message_owned) {
+  SharedCtor(arena, is_message_owned);
+  // @@protoc_insertion_point(arena_constructor:Daq.StreamRet)
+}
+StreamRet::StreamRet(const StreamRet& from)
+  : ::PROTOBUF_NAMESPACE_ID::Message() {
+  StreamRet* const _this = this; (void)_this;
+  new (&_impl_) Impl_{
+      decltype(_impl_.stream_){nullptr}
+    , decltype(_impl_.error_){}
+    , /*decltype(_impl_._cached_size_)*/{}};
+
+  _internal_metadata_.MergeFrom<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(from._internal_metadata_);
+  if (from._internal_has_stream()) {
+    _this->_impl_.stream_ = new ::Daq::DaqStream(*from._impl_.stream_);
+  }
+  _this->_impl_.error_ = from._impl_.error_;
+  // @@protoc_insertion_point(copy_constructor:Daq.StreamRet)
+}
+
+inline void StreamRet::SharedCtor(
+    ::_pb::Arena* arena, bool is_message_owned) {
+  (void)arena;
+  (void)is_message_owned;
+  new (&_impl_) Impl_{
+      decltype(_impl_.stream_){nullptr}
+    , decltype(_impl_.error_){0}
+    , /*decltype(_impl_._cached_size_)*/{}
+  };
+}
+
+StreamRet::~StreamRet() {
+  // @@protoc_insertion_point(destructor:Daq.StreamRet)
+  if (auto *arena = _internal_metadata_.DeleteReturnArena<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>()) {
+  (void)arena;
+    return;
+  }
+  SharedDtor();
+}
+
+inline void StreamRet::SharedDtor() {
+  GOOGLE_DCHECK(GetArenaForAllocation() == nullptr);
+  if (this != internal_default_instance()) delete _impl_.stream_;
+}
+
+void StreamRet::SetCachedSize(int size) const {
+  _impl_._cached_size_.Set(size);
+}
+
+void StreamRet::Clear() {
+// @@protoc_insertion_point(message_clear_start:Daq.StreamRet)
+  uint32_t cached_has_bits = 0;
+  // Prevent compiler warnings about cached_has_bits being unused
+  (void) cached_has_bits;
+
+  if (GetArenaForAllocation() == nullptr && _impl_.stream_ != nullptr) {
+    delete _impl_.stream_;
+  }
+  _impl_.stream_ = nullptr;
+  _impl_.error_ = 0;
+  _internal_metadata_.Clear<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>();
+}
+
+const char* StreamRet::_InternalParse(const char* ptr, ::_pbi::ParseContext* ctx) {
+#define CHK_(x) if (PROTOBUF_PREDICT_FALSE(!(x))) goto failure
+  while (!ctx->Done(&ptr)) {
+    uint32_t tag;
+    ptr = ::_pbi::ReadTag(ptr, &tag);
+    switch (tag >> 3) {
+      // .Daq.DaqError error = 1;
+      case 1:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 8)) {
+          uint64_t val = ::PROTOBUF_NAMESPACE_ID::internal::ReadVarint64(&ptr);
+          CHK_(ptr);
+          _internal_set_error(static_cast<::Daq::DaqError>(val));
+        } else
+          goto handle_unusual;
+        continue;
+      // .Daq.DaqStream stream = 2;
+      case 2:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 18)) {
+          ptr = ctx->ParseMessage(_internal_mutable_stream(), ptr);
+          CHK_(ptr);
+        } else
+          goto handle_unusual;
+        continue;
+      default:
+        goto handle_unusual;
+    }  // switch
+  handle_unusual:
+    if ((tag == 0) || ((tag & 7) == 4)) {
+      CHK_(ptr);
+      ctx->SetLastTag(tag);
+      goto message_done;
+    }
+    ptr = UnknownFieldParse(
+        tag,
+        _internal_metadata_.mutable_unknown_fields<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(),
+        ptr, ctx);
+    CHK_(ptr != nullptr);
+  }  // while
+message_done:
+  return ptr;
+failure:
+  ptr = nullptr;
+  goto message_done;
+#undef CHK_
+}
+
+uint8_t* StreamRet::_InternalSerialize(
+    uint8_t* target, ::PROTOBUF_NAMESPACE_ID::io::EpsCopyOutputStream* stream) const {
+  // @@protoc_insertion_point(serialize_to_array_start:Daq.StreamRet)
+  uint32_t cached_has_bits = 0;
+  (void) cached_has_bits;
+
+  // .Daq.DaqError error = 1;
+  if (this->_internal_error() != 0) {
+    target = stream->EnsureSpace(target);
+    target = ::_pbi::WireFormatLite::WriteEnumToArray(
+      1, this->_internal_error(), target);
+  }
+
+  // .Daq.DaqStream stream = 2;
+  if (this->_internal_has_stream()) {
+    target = ::PROTOBUF_NAMESPACE_ID::internal::WireFormatLite::
+      InternalWriteMessage(2, _Internal::stream(this),
+        _Internal::stream(this).GetCachedSize(), target, stream);
+  }
+
+  if (PROTOBUF_PREDICT_FALSE(_internal_metadata_.have_unknown_fields())) {
+    target = ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
+        _internal_metadata_.unknown_fields<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(::PROTOBUF_NAMESPACE_ID::UnknownFieldSet::default_instance), target, stream);
+  }
+  // @@protoc_insertion_point(serialize_to_array_end:Daq.StreamRet)
+  return target;
+}
+
+size_t StreamRet::ByteSizeLong() const {
+// @@protoc_insertion_point(message_byte_size_start:Daq.StreamRet)
+  size_t total_size = 0;
+
+  uint32_t cached_has_bits = 0;
+  // Prevent compiler warnings about cached_has_bits being unused
+  (void) cached_has_bits;
+
+  // .Daq.DaqStream stream = 2;
+  if (this->_internal_has_stream()) {
+    total_size += 1 +
+      ::PROTOBUF_NAMESPACE_ID::internal::WireFormatLite::MessageSize(
+        *_impl_.stream_);
+  }
+
+  // .Daq.DaqError error = 1;
+  if (this->_internal_error() != 0) {
+    total_size += 1 +
+      ::_pbi::WireFormatLite::EnumSize(this->_internal_error());
+  }
+
+  return MaybeComputeUnknownFieldsSize(total_size, &_impl_._cached_size_);
+}
+
+const ::PROTOBUF_NAMESPACE_ID::Message::ClassData StreamRet::_class_data_ = {
+    ::PROTOBUF_NAMESPACE_ID::Message::CopyWithSourceCheck,
+    StreamRet::MergeImpl
+};
+const ::PROTOBUF_NAMESPACE_ID::Message::ClassData*StreamRet::GetClassData() const { return &_class_data_; }
+
+
+void StreamRet::MergeImpl(::PROTOBUF_NAMESPACE_ID::Message& to_msg, const ::PROTOBUF_NAMESPACE_ID::Message& from_msg) {
+  auto* const _this = static_cast<StreamRet*>(&to_msg);
+  auto& from = static_cast<const StreamRet&>(from_msg);
+  // @@protoc_insertion_point(class_specific_merge_from_start:Daq.StreamRet)
+  GOOGLE_DCHECK_NE(&from, _this);
+  uint32_t cached_has_bits = 0;
+  (void) cached_has_bits;
+
+  if (from._internal_has_stream()) {
+    _this->_internal_mutable_stream()->::Daq::DaqStream::MergeFrom(
+        from._internal_stream());
+  }
+  if (from._internal_error() != 0) {
+    _this->_internal_set_error(from._internal_error());
+  }
+  _this->_internal_metadata_.MergeFrom<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(from._internal_metadata_);
+}
+
+void StreamRet::CopyFrom(const StreamRet& from) {
+// @@protoc_insertion_point(class_specific_copy_from_start:Daq.StreamRet)
+  if (&from == this) return;
+  Clear();
+  MergeFrom(from);
+}
+
+bool StreamRet::IsInitialized() const {
+  return true;
+}
+
+void StreamRet::InternalSwap(StreamRet* other) {
+  using std::swap;
+  _internal_metadata_.InternalSwap(&other->_internal_metadata_);
+  ::PROTOBUF_NAMESPACE_ID::internal::memswap<
+      PROTOBUF_FIELD_OFFSET(StreamRet, _impl_.error_)
+      + sizeof(StreamRet::_impl_.error_)
+      - PROTOBUF_FIELD_OFFSET(StreamRet, _impl_.stream_)>(
+          reinterpret_cast<char*>(&_impl_.stream_),
+          reinterpret_cast<char*>(&other->_impl_.stream_));
+}
+
+::PROTOBUF_NAMESPACE_ID::Metadata StreamRet::GetMetadata() const {
+  return ::_pbi::AssignDescriptors(
+      &descriptor_table_Daq_2eproto_getter, &descriptor_table_Daq_2eproto_once,
       file_level_metadata_Daq_2eproto[4]);
+}
+
+// ===================================================================
+
+class ChannelRet::_Internal {
+ public:
+  static const ::Daq::DaqChannel& channel(const ChannelRet* msg);
+};
+
+const ::Daq::DaqChannel&
+ChannelRet::_Internal::channel(const ChannelRet* msg) {
+  return *msg->_impl_.channel_;
+}
+ChannelRet::ChannelRet(::PROTOBUF_NAMESPACE_ID::Arena* arena,
+                         bool is_message_owned)
+  : ::PROTOBUF_NAMESPACE_ID::Message(arena, is_message_owned) {
+  SharedCtor(arena, is_message_owned);
+  // @@protoc_insertion_point(arena_constructor:Daq.ChannelRet)
+}
+ChannelRet::ChannelRet(const ChannelRet& from)
+  : ::PROTOBUF_NAMESPACE_ID::Message() {
+  ChannelRet* const _this = this; (void)_this;
+  new (&_impl_) Impl_{
+      decltype(_impl_.channel_){nullptr}
+    , decltype(_impl_.error_){}
+    , /*decltype(_impl_._cached_size_)*/{}};
+
+  _internal_metadata_.MergeFrom<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(from._internal_metadata_);
+  if (from._internal_has_channel()) {
+    _this->_impl_.channel_ = new ::Daq::DaqChannel(*from._impl_.channel_);
+  }
+  _this->_impl_.error_ = from._impl_.error_;
+  // @@protoc_insertion_point(copy_constructor:Daq.ChannelRet)
+}
+
+inline void ChannelRet::SharedCtor(
+    ::_pb::Arena* arena, bool is_message_owned) {
+  (void)arena;
+  (void)is_message_owned;
+  new (&_impl_) Impl_{
+      decltype(_impl_.channel_){nullptr}
+    , decltype(_impl_.error_){0}
+    , /*decltype(_impl_._cached_size_)*/{}
+  };
+}
+
+ChannelRet::~ChannelRet() {
+  // @@protoc_insertion_point(destructor:Daq.ChannelRet)
+  if (auto *arena = _internal_metadata_.DeleteReturnArena<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>()) {
+  (void)arena;
+    return;
+  }
+  SharedDtor();
+}
+
+inline void ChannelRet::SharedDtor() {
+  GOOGLE_DCHECK(GetArenaForAllocation() == nullptr);
+  if (this != internal_default_instance()) delete _impl_.channel_;
+}
+
+void ChannelRet::SetCachedSize(int size) const {
+  _impl_._cached_size_.Set(size);
+}
+
+void ChannelRet::Clear() {
+// @@protoc_insertion_point(message_clear_start:Daq.ChannelRet)
+  uint32_t cached_has_bits = 0;
+  // Prevent compiler warnings about cached_has_bits being unused
+  (void) cached_has_bits;
+
+  if (GetArenaForAllocation() == nullptr && _impl_.channel_ != nullptr) {
+    delete _impl_.channel_;
+  }
+  _impl_.channel_ = nullptr;
+  _impl_.error_ = 0;
+  _internal_metadata_.Clear<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>();
+}
+
+const char* ChannelRet::_InternalParse(const char* ptr, ::_pbi::ParseContext* ctx) {
+#define CHK_(x) if (PROTOBUF_PREDICT_FALSE(!(x))) goto failure
+  while (!ctx->Done(&ptr)) {
+    uint32_t tag;
+    ptr = ::_pbi::ReadTag(ptr, &tag);
+    switch (tag >> 3) {
+      // .Daq.DaqError error = 1;
+      case 1:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 8)) {
+          uint64_t val = ::PROTOBUF_NAMESPACE_ID::internal::ReadVarint64(&ptr);
+          CHK_(ptr);
+          _internal_set_error(static_cast<::Daq::DaqError>(val));
+        } else
+          goto handle_unusual;
+        continue;
+      // .Daq.DaqChannel channel = 2;
+      case 2:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 18)) {
+          ptr = ctx->ParseMessage(_internal_mutable_channel(), ptr);
+          CHK_(ptr);
+        } else
+          goto handle_unusual;
+        continue;
+      default:
+        goto handle_unusual;
+    }  // switch
+  handle_unusual:
+    if ((tag == 0) || ((tag & 7) == 4)) {
+      CHK_(ptr);
+      ctx->SetLastTag(tag);
+      goto message_done;
+    }
+    ptr = UnknownFieldParse(
+        tag,
+        _internal_metadata_.mutable_unknown_fields<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(),
+        ptr, ctx);
+    CHK_(ptr != nullptr);
+  }  // while
+message_done:
+  return ptr;
+failure:
+  ptr = nullptr;
+  goto message_done;
+#undef CHK_
+}
+
+uint8_t* ChannelRet::_InternalSerialize(
+    uint8_t* target, ::PROTOBUF_NAMESPACE_ID::io::EpsCopyOutputStream* stream) const {
+  // @@protoc_insertion_point(serialize_to_array_start:Daq.ChannelRet)
+  uint32_t cached_has_bits = 0;
+  (void) cached_has_bits;
+
+  // .Daq.DaqError error = 1;
+  if (this->_internal_error() != 0) {
+    target = stream->EnsureSpace(target);
+    target = ::_pbi::WireFormatLite::WriteEnumToArray(
+      1, this->_internal_error(), target);
+  }
+
+  // .Daq.DaqChannel channel = 2;
+  if (this->_internal_has_channel()) {
+    target = ::PROTOBUF_NAMESPACE_ID::internal::WireFormatLite::
+      InternalWriteMessage(2, _Internal::channel(this),
+        _Internal::channel(this).GetCachedSize(), target, stream);
+  }
+
+  if (PROTOBUF_PREDICT_FALSE(_internal_metadata_.have_unknown_fields())) {
+    target = ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
+        _internal_metadata_.unknown_fields<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(::PROTOBUF_NAMESPACE_ID::UnknownFieldSet::default_instance), target, stream);
+  }
+  // @@protoc_insertion_point(serialize_to_array_end:Daq.ChannelRet)
+  return target;
+}
+
+size_t ChannelRet::ByteSizeLong() const {
+// @@protoc_insertion_point(message_byte_size_start:Daq.ChannelRet)
+  size_t total_size = 0;
+
+  uint32_t cached_has_bits = 0;
+  // Prevent compiler warnings about cached_has_bits being unused
+  (void) cached_has_bits;
+
+  // .Daq.DaqChannel channel = 2;
+  if (this->_internal_has_channel()) {
+    total_size += 1 +
+      ::PROTOBUF_NAMESPACE_ID::internal::WireFormatLite::MessageSize(
+        *_impl_.channel_);
+  }
+
+  // .Daq.DaqError error = 1;
+  if (this->_internal_error() != 0) {
+    total_size += 1 +
+      ::_pbi::WireFormatLite::EnumSize(this->_internal_error());
+  }
+
+  return MaybeComputeUnknownFieldsSize(total_size, &_impl_._cached_size_);
+}
+
+const ::PROTOBUF_NAMESPACE_ID::Message::ClassData ChannelRet::_class_data_ = {
+    ::PROTOBUF_NAMESPACE_ID::Message::CopyWithSourceCheck,
+    ChannelRet::MergeImpl
+};
+const ::PROTOBUF_NAMESPACE_ID::Message::ClassData*ChannelRet::GetClassData() const { return &_class_data_; }
+
+
+void ChannelRet::MergeImpl(::PROTOBUF_NAMESPACE_ID::Message& to_msg, const ::PROTOBUF_NAMESPACE_ID::Message& from_msg) {
+  auto* const _this = static_cast<ChannelRet*>(&to_msg);
+  auto& from = static_cast<const ChannelRet&>(from_msg);
+  // @@protoc_insertion_point(class_specific_merge_from_start:Daq.ChannelRet)
+  GOOGLE_DCHECK_NE(&from, _this);
+  uint32_t cached_has_bits = 0;
+  (void) cached_has_bits;
+
+  if (from._internal_has_channel()) {
+    _this->_internal_mutable_channel()->::Daq::DaqChannel::MergeFrom(
+        from._internal_channel());
+  }
+  if (from._internal_error() != 0) {
+    _this->_internal_set_error(from._internal_error());
+  }
+  _this->_internal_metadata_.MergeFrom<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(from._internal_metadata_);
+}
+
+void ChannelRet::CopyFrom(const ChannelRet& from) {
+// @@protoc_insertion_point(class_specific_copy_from_start:Daq.ChannelRet)
+  if (&from == this) return;
+  Clear();
+  MergeFrom(from);
+}
+
+bool ChannelRet::IsInitialized() const {
+  return true;
+}
+
+void ChannelRet::InternalSwap(ChannelRet* other) {
+  using std::swap;
+  _internal_metadata_.InternalSwap(&other->_internal_metadata_);
+  ::PROTOBUF_NAMESPACE_ID::internal::memswap<
+      PROTOBUF_FIELD_OFFSET(ChannelRet, _impl_.error_)
+      + sizeof(ChannelRet::_impl_.error_)
+      - PROTOBUF_FIELD_OFFSET(ChannelRet, _impl_.channel_)>(
+          reinterpret_cast<char*>(&_impl_.channel_),
+          reinterpret_cast<char*>(&other->_impl_.channel_));
+}
+
+::PROTOBUF_NAMESPACE_ID::Metadata ChannelRet::GetMetadata() const {
+  return ::_pbi::AssignDescriptors(
+      &descriptor_table_Daq_2eproto_getter, &descriptor_table_Daq_2eproto_once,
+      file_level_metadata_Daq_2eproto[5]);
+}
+
+// ===================================================================
+
+class StreamSyncRet::_Internal {
+ public:
+};
+
+StreamSyncRet::StreamSyncRet(::PROTOBUF_NAMESPACE_ID::Arena* arena,
+                         bool is_message_owned)
+  : ::PROTOBUF_NAMESPACE_ID::Message(arena, is_message_owned) {
+  SharedCtor(arena, is_message_owned);
+  // @@protoc_insertion_point(arena_constructor:Daq.StreamSyncRet)
+}
+StreamSyncRet::StreamSyncRet(const StreamSyncRet& from)
+  : ::PROTOBUF_NAMESPACE_ID::Message() {
+  StreamSyncRet* const _this = this; (void)_this;
+  new (&_impl_) Impl_{
+      decltype(_impl_.error_){}
+    , /*decltype(_impl_._cached_size_)*/{}};
+
+  _internal_metadata_.MergeFrom<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(from._internal_metadata_);
+  _this->_impl_.error_ = from._impl_.error_;
+  // @@protoc_insertion_point(copy_constructor:Daq.StreamSyncRet)
+}
+
+inline void StreamSyncRet::SharedCtor(
+    ::_pb::Arena* arena, bool is_message_owned) {
+  (void)arena;
+  (void)is_message_owned;
+  new (&_impl_) Impl_{
+      decltype(_impl_.error_){0}
+    , /*decltype(_impl_._cached_size_)*/{}
+  };
+}
+
+StreamSyncRet::~StreamSyncRet() {
+  // @@protoc_insertion_point(destructor:Daq.StreamSyncRet)
+  if (auto *arena = _internal_metadata_.DeleteReturnArena<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>()) {
+  (void)arena;
+    return;
+  }
+  SharedDtor();
+}
+
+inline void StreamSyncRet::SharedDtor() {
+  GOOGLE_DCHECK(GetArenaForAllocation() == nullptr);
+}
+
+void StreamSyncRet::SetCachedSize(int size) const {
+  _impl_._cached_size_.Set(size);
+}
+
+void StreamSyncRet::Clear() {
+// @@protoc_insertion_point(message_clear_start:Daq.StreamSyncRet)
+  uint32_t cached_has_bits = 0;
+  // Prevent compiler warnings about cached_has_bits being unused
+  (void) cached_has_bits;
+
+  _impl_.error_ = 0;
+  _internal_metadata_.Clear<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>();
+}
+
+const char* StreamSyncRet::_InternalParse(const char* ptr, ::_pbi::ParseContext* ctx) {
+#define CHK_(x) if (PROTOBUF_PREDICT_FALSE(!(x))) goto failure
+  while (!ctx->Done(&ptr)) {
+    uint32_t tag;
+    ptr = ::_pbi::ReadTag(ptr, &tag);
+    switch (tag >> 3) {
+      // .Daq.DaqError error = 1;
+      case 1:
+        if (PROTOBUF_PREDICT_TRUE(static_cast<uint8_t>(tag) == 8)) {
+          uint64_t val = ::PROTOBUF_NAMESPACE_ID::internal::ReadVarint64(&ptr);
+          CHK_(ptr);
+          _internal_set_error(static_cast<::Daq::DaqError>(val));
+        } else
+          goto handle_unusual;
+        continue;
+      default:
+        goto handle_unusual;
+    }  // switch
+  handle_unusual:
+    if ((tag == 0) || ((tag & 7) == 4)) {
+      CHK_(ptr);
+      ctx->SetLastTag(tag);
+      goto message_done;
+    }
+    ptr = UnknownFieldParse(
+        tag,
+        _internal_metadata_.mutable_unknown_fields<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(),
+        ptr, ctx);
+    CHK_(ptr != nullptr);
+  }  // while
+message_done:
+  return ptr;
+failure:
+  ptr = nullptr;
+  goto message_done;
+#undef CHK_
+}
+
+uint8_t* StreamSyncRet::_InternalSerialize(
+    uint8_t* target, ::PROTOBUF_NAMESPACE_ID::io::EpsCopyOutputStream* stream) const {
+  // @@protoc_insertion_point(serialize_to_array_start:Daq.StreamSyncRet)
+  uint32_t cached_has_bits = 0;
+  (void) cached_has_bits;
+
+  // .Daq.DaqError error = 1;
+  if (this->_internal_error() != 0) {
+    target = stream->EnsureSpace(target);
+    target = ::_pbi::WireFormatLite::WriteEnumToArray(
+      1, this->_internal_error(), target);
+  }
+
+  if (PROTOBUF_PREDICT_FALSE(_internal_metadata_.have_unknown_fields())) {
+    target = ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
+        _internal_metadata_.unknown_fields<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(::PROTOBUF_NAMESPACE_ID::UnknownFieldSet::default_instance), target, stream);
+  }
+  // @@protoc_insertion_point(serialize_to_array_end:Daq.StreamSyncRet)
+  return target;
+}
+
+size_t StreamSyncRet::ByteSizeLong() const {
+// @@protoc_insertion_point(message_byte_size_start:Daq.StreamSyncRet)
+  size_t total_size = 0;
+
+  uint32_t cached_has_bits = 0;
+  // Prevent compiler warnings about cached_has_bits being unused
+  (void) cached_has_bits;
+
+  // .Daq.DaqError error = 1;
+  if (this->_internal_error() != 0) {
+    total_size += 1 +
+      ::_pbi::WireFormatLite::EnumSize(this->_internal_error());
+  }
+
+  return MaybeComputeUnknownFieldsSize(total_size, &_impl_._cached_size_);
+}
+
+const ::PROTOBUF_NAMESPACE_ID::Message::ClassData StreamSyncRet::_class_data_ = {
+    ::PROTOBUF_NAMESPACE_ID::Message::CopyWithSourceCheck,
+    StreamSyncRet::MergeImpl
+};
+const ::PROTOBUF_NAMESPACE_ID::Message::ClassData*StreamSyncRet::GetClassData() const { return &_class_data_; }
+
+
+void StreamSyncRet::MergeImpl(::PROTOBUF_NAMESPACE_ID::Message& to_msg, const ::PROTOBUF_NAMESPACE_ID::Message& from_msg) {
+  auto* const _this = static_cast<StreamSyncRet*>(&to_msg);
+  auto& from = static_cast<const StreamSyncRet&>(from_msg);
+  // @@protoc_insertion_point(class_specific_merge_from_start:Daq.StreamSyncRet)
+  GOOGLE_DCHECK_NE(&from, _this);
+  uint32_t cached_has_bits = 0;
+  (void) cached_has_bits;
+
+  if (from._internal_error() != 0) {
+    _this->_internal_set_error(from._internal_error());
+  }
+  _this->_internal_metadata_.MergeFrom<::PROTOBUF_NAMESPACE_ID::UnknownFieldSet>(from._internal_metadata_);
+}
+
+void StreamSyncRet::CopyFrom(const StreamSyncRet& from) {
+// @@protoc_insertion_point(class_specific_copy_from_start:Daq.StreamSyncRet)
+  if (&from == this) return;
+  Clear();
+  MergeFrom(from);
+}
+
+bool StreamSyncRet::IsInitialized() const {
+  return true;
+}
+
+void StreamSyncRet::InternalSwap(StreamSyncRet* other) {
+  using std::swap;
+  _internal_metadata_.InternalSwap(&other->_internal_metadata_);
+  swap(_impl_.error_, other->_impl_.error_);
+}
+
+::PROTOBUF_NAMESPACE_ID::Metadata StreamSyncRet::GetMetadata() const {
+  return ::_pbi::AssignDescriptors(
+      &descriptor_table_Daq_2eproto_getter, &descriptor_table_Daq_2eproto_once,
+      file_level_metadata_Daq_2eproto[6]);
 }
 
 // @@protoc_insertion_point(namespace_scope)
@@ -1412,13 +1968,9 @@ template<> PROTOBUF_NOINLINE ::Daq::DaqId*
 Arena::CreateMaybeMessage< ::Daq::DaqId >(Arena* arena) {
   return Arena::CreateMessageInternal< ::Daq::DaqId >(arena);
 }
-template<> PROTOBUF_NOINLINE ::Daq::RegistryRet*
-Arena::CreateMaybeMessage< ::Daq::RegistryRet >(Arena* arena) {
-  return Arena::CreateMessageInternal< ::Daq::RegistryRet >(arena);
-}
-template<> PROTOBUF_NOINLINE ::Daq::RegistryArg*
-Arena::CreateMaybeMessage< ::Daq::RegistryArg >(Arena* arena) {
-  return Arena::CreateMessageInternal< ::Daq::RegistryArg >(arena);
+template<> PROTOBUF_NOINLINE ::Daq::RegistryInfo*
+Arena::CreateMaybeMessage< ::Daq::RegistryInfo >(Arena* arena) {
+  return Arena::CreateMessageInternal< ::Daq::RegistryInfo >(arena);
 }
 template<> PROTOBUF_NOINLINE ::Daq::DaqStream*
 Arena::CreateMaybeMessage< ::Daq::DaqStream >(Arena* arena) {
@@ -1427,6 +1979,18 @@ Arena::CreateMaybeMessage< ::Daq::DaqStream >(Arena* arena) {
 template<> PROTOBUF_NOINLINE ::Daq::DaqChannel*
 Arena::CreateMaybeMessage< ::Daq::DaqChannel >(Arena* arena) {
   return Arena::CreateMessageInternal< ::Daq::DaqChannel >(arena);
+}
+template<> PROTOBUF_NOINLINE ::Daq::StreamRet*
+Arena::CreateMaybeMessage< ::Daq::StreamRet >(Arena* arena) {
+  return Arena::CreateMessageInternal< ::Daq::StreamRet >(arena);
+}
+template<> PROTOBUF_NOINLINE ::Daq::ChannelRet*
+Arena::CreateMaybeMessage< ::Daq::ChannelRet >(Arena* arena) {
+  return Arena::CreateMessageInternal< ::Daq::ChannelRet >(arena);
+}
+template<> PROTOBUF_NOINLINE ::Daq::StreamSyncRet*
+Arena::CreateMaybeMessage< ::Daq::StreamSyncRet >(Arena* arena) {
+  return Arena::CreateMessageInternal< ::Daq::StreamSyncRet >(arena);
 }
 PROTOBUF_NAMESPACE_CLOSE
 

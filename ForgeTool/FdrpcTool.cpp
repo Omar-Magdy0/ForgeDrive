@@ -340,7 +340,7 @@ Rpc::RpcType FdrpcTool::Process(std::span<uint8_t> data) {
   }
   case Rpc::RpcType::RpcType_Call: {
     const uint16_t rid = static_cast<uint16_t>(data[2]) | (static_cast<uint16_t>(data[3]) << 8);
-    if (id != GetRpcId(callHdl.desc) || rid != callHdl.rid) // only one ongoing call and associated return associated
+    if (!callHdl.desc || !callHdl.ret || id != GetRpcId(callHdl.desc) || rid != callHdl.rid) // only one ongoing call and associated return associated
       return Rpc::RpcType_None;
     if (!callHdl.ret->ParseFromArray(data.data() + 4, static_cast<int>(data.size() - 4))) { return Rpc::RpcType_None; }
     callHdl.complete = true;

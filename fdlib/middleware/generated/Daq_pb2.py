@@ -14,7 +14,7 @@ _sym_db = _symbol_database.Default()
 import Fdrpc_pb2 as Fdrpc__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\tDaq.proto\x12\x03\x44\x61q\x1a\x0b\x46\x64rpc.proto\"\x16\n\x05\x44\x61qId\x12\r\n\x05\x64\x61qId\x18\x01 \x01(\r\"\x1d\n\x0bRegistryRet\x12\x0e\n\x06\x64\x61qIds\x18\x01 \x03(\r\"\x1d\n\x0bRegistryArg\x12\x0e\n\x06offset\x18\x01 \x01(\r\"-\n\tDaqStream\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x12\n\nsampleRate\x18\x02 \x01(\r\"\x83\x01\n\nDaqChannel\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x0c\n\x04unit\x18\x02 \x01(\t\x12\r\n\x05scale\x18\x03 \x01(\x02\x12\x0e\n\x06offset\x18\x04 \x01(\x02\x12\x1e\n\x06\x66ormat\x18\x05 \x01(\x0e\x32\x0e.Daq.DaqFormat\x12\x1a\n\x04\x63omp\x18\x06 \x01(\x0e\x32\x0c.Daq.DaqComp*\x93\x01\n\tDaqFormat\x12\x19\n\x15\x44\x61qFormat_Unspecified\x10\x00\x12\x13\n\x0f\x44\x61qFormat_Int16\x10\x01\x12\x14\n\x10\x44\x61qFormat_Uint16\x10\x02\x12\x13\n\x0f\x44\x61qFormat_Int32\x10\x03\x12\x14\n\x10\x44\x61qFormat_Uint32\x10\x04\x12\x15\n\x11\x44\x61qFormat_Float32\x10\x05*\x8c\x01\n\x07\x44\x61qComp\x12\x10\n\x0c\x44\x61qComp_None\x10\x00\x12\x15\n\x11\x44\x61qComp_Delta8Esc\x10\x01\x12\x16\n\x12\x44\x61qComp_Delta8Rice\x10\x02\x12\x16\n\x12\x44\x61qComp_Delta16Esc\x10\x03\x12\x17\n\x13\x44\x61qComp_Delta16Rice\x10\x04\x12\x0f\n\x0b\x44\x61qComp_Xor\x10\x05\x32\xa1\x01\n\x03\x44\x61q\x12\x38\n\x0bGetRegistry\x12\x10.Daq.RegistryArg\x1a\x10.Daq.RegistryRet\"\x05\x88\xb5\x18\xc0>\x12.\n\tGetStream\x12\n.Daq.DaqId\x1a\x0e.Daq.DaqStream\"\x05\x88\xb5\x18\xc1>\x12\x30\n\nGetChannel\x12\n.Daq.DaqId\x1a\x0f.Daq.DaqChannel\"\x05\x88\xb5\x18\xc2>b\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\tDaq.proto\x12\x03\x44\x61q\x1a\x0b\x46\x64rpc.proto\"\x16\n\x05\x44\x61qId\x12\r\n\x05\x64\x61qId\x18\x01 \x01(\r\"#\n\x0cRegistryInfo\x12\x13\n\x0bstreamCount\x18\x01 \x01(\r\"/\n\tDaqStream\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x14\n\x0c\x63hannelCount\x18\x02 \x01(\r\"\xa5\x01\n\nDaqChannel\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x0c\n\x04unit\x18\x02 \x01(\t\x12\r\n\x05scale\x18\x03 \x01(\x02\x12\x0e\n\x06offset\x18\x04 \x01(\x02\x12\x1a\n\x04\x63omp\x18\x05 \x01(\x0e\x32\x0c.Daq.DaqComp\x12\x1e\n\x06\x66ormat\x18\x06 \x01(\x0e\x32\x0e.Daq.DaqFormat\x12 \n\x07packing\x18\x07 \x01(\x0e\x32\x0f.Daq.DaqPacking\"I\n\tStreamRet\x12\x1c\n\x05\x65rror\x18\x01 \x01(\x0e\x32\r.Daq.DaqError\x12\x1e\n\x06stream\x18\x02 \x01(\x0b\x32\x0e.Daq.DaqStream\"L\n\nChannelRet\x12\x1c\n\x05\x65rror\x18\x01 \x01(\x0e\x32\r.Daq.DaqError\x12 \n\x07\x63hannel\x18\x02 \x01(\x0b\x32\x0f.Daq.DaqChannel\"-\n\rStreamSyncRet\x12\x1c\n\x05\x65rror\x18\x01 \x01(\x0e\x32\r.Daq.DaqError*\x93\x01\n\tDaqFormat\x12\x19\n\x15\x44\x61qFormat_Unspecified\x10\x00\x12\x13\n\x0f\x44\x61qFormat_Int16\x10\x01\x12\x14\n\x10\x44\x61qFormat_Uint16\x10\x02\x12\x13\n\x0f\x44\x61qFormat_Int32\x10\x03\x12\x14\n\x10\x44\x61qFormat_Uint32\x10\x04\x12\x15\n\x11\x44\x61qFormat_Float32\x10\x05*P\n\x07\x44\x61qComp\x12\x10\n\x0c\x44\x61qComp_None\x10\x00\x12\x11\n\rDaqComp_Delta\x10\x01\x12\x0f\n\x0b\x44\x61qComp_Dod\x10\x02\x12\x0f\n\x0b\x44\x61qComp_Xor\x10\x03*i\n\nDaqPacking\x12\x17\n\x13\x44\x61qPacking_Simple8b\x10\x00\x12\x11\n\rDaqPacking_BP\x10\x01\x12\x16\n\x12\x44\x61qPacking_Simple9\x10\x02\x12\x17\n\x13\x44\x61qPacking_Simple16\x10\x03*V\n\x08\x44\x61qError\x12\x11\n\rDaqError_None\x10\x00\x12\x1a\n\x16\x44\x61qError_InvalidStream\x10\x01\x12\x1b\n\x17\x44\x61qError_InvalidChannel\x10\x02\x32\xd3\x01\n\x03\x44\x61q\x12\x35\n\x0bGetRegistry\x12\x0c.Fdrpc.Empty\x1a\x11.Daq.RegistryInfo\"\x05\x88\xb5\x18\xc0>\x12.\n\tGetStream\x12\n.Daq.DaqId\x1a\x0e.Daq.StreamRet\"\x05\x88\xb5\x18\xc1>\x12\x30\n\nGetChannel\x12\n.Daq.DaqId\x1a\x0f.Daq.ChannelRet\"\x05\x88\xb5\x18\xc2>\x12\x33\n\nStreamSync\x12\n.Daq.DaqId\x1a\x12.Daq.StreamSyncRet\"\x05\x88\xb5\x18\xc3>b\x06proto3')
 
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, globals())
 _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'Daq_pb2', globals())
@@ -27,20 +27,30 @@ if _descriptor._USE_C_DESCRIPTORS == False:
   _DAQ.methods_by_name['GetStream']._serialized_options = b'\210\265\030\301>'
   _DAQ.methods_by_name['GetChannel']._options = None
   _DAQ.methods_by_name['GetChannel']._serialized_options = b'\210\265\030\302>'
-  _DAQFORMAT._serialized_start=299
-  _DAQFORMAT._serialized_end=446
-  _DAQCOMP._serialized_start=449
-  _DAQCOMP._serialized_end=589
+  _DAQ.methods_by_name['StreamSync']._options = None
+  _DAQ.methods_by_name['StreamSync']._serialized_options = b'\210\265\030\303>'
+  _DAQFORMAT._serialized_start=510
+  _DAQFORMAT._serialized_end=657
+  _DAQCOMP._serialized_start=659
+  _DAQCOMP._serialized_end=739
+  _DAQPACKING._serialized_start=741
+  _DAQPACKING._serialized_end=846
+  _DAQERROR._serialized_start=848
+  _DAQERROR._serialized_end=934
   _DAQID._serialized_start=31
   _DAQID._serialized_end=53
-  _REGISTRYRET._serialized_start=55
-  _REGISTRYRET._serialized_end=84
-  _REGISTRYARG._serialized_start=86
-  _REGISTRYARG._serialized_end=115
-  _DAQSTREAM._serialized_start=117
-  _DAQSTREAM._serialized_end=162
-  _DAQCHANNEL._serialized_start=165
-  _DAQCHANNEL._serialized_end=296
-  _DAQ._serialized_start=592
-  _DAQ._serialized_end=753
+  _REGISTRYINFO._serialized_start=55
+  _REGISTRYINFO._serialized_end=90
+  _DAQSTREAM._serialized_start=92
+  _DAQSTREAM._serialized_end=139
+  _DAQCHANNEL._serialized_start=142
+  _DAQCHANNEL._serialized_end=307
+  _STREAMRET._serialized_start=309
+  _STREAMRET._serialized_end=382
+  _CHANNELRET._serialized_start=384
+  _CHANNELRET._serialized_end=460
+  _STREAMSYNCRET._serialized_start=462
+  _STREAMSYNCRET._serialized_end=507
+  _DAQ._serialized_start=937
+  _DAQ._serialized_end=1148
 # @@protoc_insertion_point(module_scope)

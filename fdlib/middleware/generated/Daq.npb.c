@@ -9,16 +9,26 @@
 PB_BIND(DaqId, DaqId, AUTO)
 
 
-PB_BIND(RegistryRet, RegistryRet, AUTO)
-
-
-PB_BIND(RegistryArg, RegistryArg, AUTO)
+PB_BIND(RegistryInfo, RegistryInfo, AUTO)
 
 
 PB_BIND(DaqStream, DaqStream, AUTO)
 
 
 PB_BIND(DaqChannel, DaqChannel, AUTO)
+
+
+PB_BIND(StreamRet, StreamRet, AUTO)
+
+
+PB_BIND(ChannelRet, ChannelRet, AUTO)
+
+
+PB_BIND(StreamSyncRet, StreamSyncRet, AUTO)
+
+
+
+
 
 
 
