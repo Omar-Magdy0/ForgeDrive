@@ -5,29 +5,13 @@
 #include "RpcDef.h"
 #include "Sys.h"
 #define FDMC_RPCDEF(m, op) FDRPC_DEF(Fdmc, m, op)
-constexpr DaqChannel PwmChannels[] = {
-    {"Cd", "A", 0.001f, 0.0f, DaqComp_Delta, DaqFormat_Int16},
-    {"Cq", "A", 0.001f, 0.0f, DaqComp_Delta, DaqFormat_Int16},
-    {"Vd", "V", 0.001f, 0.0f, DaqComp_Delta, DaqFormat_Int16},
-    {"Vq", "V", 0.001f, 0.0f, DaqComp_Delta, DaqFormat_Int16},
-};
-constexpr DaqChannel XmcChannels[] = {
-    {"Vbus", "V", 1.0f, 0.0f, DaqComp_Delta, DaqFormat_Int16},
-    {"Theta", "rad", 1.0f, 0.0f, DaqComp_Delta, DaqFormat_Int16},
-};
-constexpr Daq::StreamInfo Streams[] = {
-    {{"PWM"}, PwmChannels},
-    {{"XMC"}, XmcChannels},
-};
-Daq::StreamCodec<Streams, 0, 64> PwmCodec;
-Daq::StreamCodec<Streams, 1, 16> XmcCodec;
 FDMC_RPCDEF(SetSetpoint, ret.err = Sys::pmsm1.SetSetpoint(arg); return Rpc::DispatchSts::DispatchSts_Ok;)
 FDMC_RPCDEF(GetSetpoint, (void)arg; ret = Sys::pmsm1.GetSetpoint(); return Rpc::DispatchSts::DispatchSts_Ok;)
 FDMC_RPCDEF(SetModel, ret.err = Sys::pmsm1.SetModel(arg); return Rpc::DispatchSts::DispatchSts_Ok;)
 FDMC_RPCDEF(GetModel, (void)arg; ret = Sys::pmsm1.GetModel(); return Rpc::DispatchSts::DispatchSts_Ok;)
 FDMC_RPCDEF(SetControlMode, ret.err = Sys::pmsm1.SetControlMode(arg); return Rpc::DispatchSts::DispatchSts_Ok;)
 FDMC_RPCDEF(GetControlMode, (void)arg; ret = Sys::pmsm1.GetControlMode(); return Rpc::DispatchSts::DispatchSts_Ok;)
-FDMC_RPCDEF(SetConfigPwm, ret.err = Sys::pmsm1.SetConfigPwm(arg); return Rpc::DispatchSts::DispatchSts_Ok;)
+FDMC_RPCDEF(SetConfigPwm, ret.err = Sys::SetConfigPwm(arg); return Rpc::DispatchSts::DispatchSts_Ok;)
 FDMC_RPCDEF(GetConfigPwm, (void)arg; ret = Sys::pmsm1.GetConfigPwm(); return Rpc::DispatchSts::DispatchSts_Ok;)
 FDMC_RPCDEF(SetConfigAnalog, ret.err = Sys::pmsm1.SetConfigAnalog(arg); return Rpc::DispatchSts::DispatchSts_Ok;)
 FDMC_RPCDEF(GetConfigAnalog, (void)arg; ret = Sys::pmsm1.GetConfigAnalog(); return Rpc::DispatchSts::DispatchSts_Ok;)
@@ -67,4 +51,17 @@ DAQ_RPCDEF(GetChannel, {
     }
   }
   return Rpc::DispatchSts::DispatchSts_Ok;
+})
+static constexpr Daq::StreamCodecBase* streamCodecs[] = {&pwmCodec, &xmcCodec};
+static_assert(std::size(streamCodecs) == std::size(Streams));
+DAQ_RPCDEF(StreamSync, {
+  ret.error = DaqError_InvalidStream;
+  if (Daq::DaqIsValidId(arg.daqId)) {
+    const auto s = Daq::DaqGetStreamId(arg.daqId);
+    if (s < std::size(Streams)) {
+      streamCodecs[s]->ForceSync();
+      ret.error = DaqError_None;
+    }
+  }
+  return Rpc::DispatchSts_Ok;
 })

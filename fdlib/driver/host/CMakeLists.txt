@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 # Include device-specific CMake configuration
 find_path(ASIO_INCLUDE_DIR asio.hpp REQUIRED)
+find_package(Threads REQUIRED)
 
 file(GLOB_RECURSE fd_drv_local CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.c"
@@ -20,6 +21,7 @@ endforeach()
 list(REMOVE_DUPLICATES fd_drv_includes)
 
 add_library(fd_drv STATIC)
+target_link_libraries(fd_drv PUBLIC Threads::Threads)
 target_sources(fd_drv PRIVATE
     ${fd_drv_local}
 )

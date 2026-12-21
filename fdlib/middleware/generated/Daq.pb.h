@@ -65,6 +65,9 @@ extern RegistryInfoDefaultTypeInternal _RegistryInfo_default_instance_;
 class StreamRet;
 struct StreamRetDefaultTypeInternal;
 extern StreamRetDefaultTypeInternal _StreamRet_default_instance_;
+class StreamSyncRet;
+struct StreamSyncRetDefaultTypeInternal;
+extern StreamSyncRetDefaultTypeInternal _StreamSyncRet_default_instance_;
 }  // namespace Daq
 PROTOBUF_NAMESPACE_OPEN
 template<> ::Daq::ChannelRet* Arena::CreateMaybeMessage<::Daq::ChannelRet>(Arena*);
@@ -73,6 +76,7 @@ template<> ::Daq::DaqId* Arena::CreateMaybeMessage<::Daq::DaqId>(Arena*);
 template<> ::Daq::DaqStream* Arena::CreateMaybeMessage<::Daq::DaqStream>(Arena*);
 template<> ::Daq::RegistryInfo* Arena::CreateMaybeMessage<::Daq::RegistryInfo>(Arena*);
 template<> ::Daq::StreamRet* Arena::CreateMaybeMessage<::Daq::StreamRet>(Arena*);
+template<> ::Daq::StreamSyncRet* Arena::CreateMaybeMessage<::Daq::StreamSyncRet>(Arena*);
 PROTOBUF_NAMESPACE_CLOSE
 namespace Daq {
 
@@ -131,6 +135,33 @@ inline bool DaqComp_Parse(
     ::PROTOBUF_NAMESPACE_ID::ConstStringParam name, DaqComp* value) {
   return ::PROTOBUF_NAMESPACE_ID::internal::ParseNamedEnum<DaqComp>(
     DaqComp_descriptor(), name, value);
+}
+enum DaqPacking : int {
+  DaqPacking_Simple8b = 0,
+  DaqPacking_BP = 1,
+  DaqPacking_Simple9 = 2,
+  DaqPacking_Simple16 = 3,
+  DaqPacking_INT_MIN_SENTINEL_DO_NOT_USE_ = std::numeric_limits<int32_t>::min(),
+  DaqPacking_INT_MAX_SENTINEL_DO_NOT_USE_ = std::numeric_limits<int32_t>::max()
+};
+bool DaqPacking_IsValid(int value);
+constexpr DaqPacking DaqPacking_MIN = DaqPacking_Simple8b;
+constexpr DaqPacking DaqPacking_MAX = DaqPacking_Simple16;
+constexpr int DaqPacking_ARRAYSIZE = DaqPacking_MAX + 1;
+
+const ::PROTOBUF_NAMESPACE_ID::EnumDescriptor* DaqPacking_descriptor();
+template<typename T>
+inline const std::string& DaqPacking_Name(T enum_t_value) {
+  static_assert(::std::is_same<T, DaqPacking>::value ||
+    ::std::is_integral<T>::value,
+    "Incorrect type passed to function DaqPacking_Name.");
+  return ::PROTOBUF_NAMESPACE_ID::internal::NameOfEnum(
+    DaqPacking_descriptor(), enum_t_value);
+}
+inline bool DaqPacking_Parse(
+    ::PROTOBUF_NAMESPACE_ID::ConstStringParam name, DaqPacking* value) {
+  return ::PROTOBUF_NAMESPACE_ID::internal::ParseNamedEnum<DaqPacking>(
+    DaqPacking_descriptor(), name, value);
 }
 enum DaqError : int {
   DaqError_None = 0,
@@ -747,6 +778,7 @@ class DaqChannel final :
     kOffsetFieldNumber = 4,
     kCompFieldNumber = 5,
     kFormatFieldNumber = 6,
+    kPackingFieldNumber = 7,
   };
   // string name = 1;
   void clear_name();
@@ -812,6 +844,15 @@ class DaqChannel final :
   void _internal_set_format(::Daq::DaqFormat value);
   public:
 
+  // .Daq.DaqPacking packing = 7;
+  void clear_packing();
+  ::Daq::DaqPacking packing() const;
+  void set_packing(::Daq::DaqPacking value);
+  private:
+  ::Daq::DaqPacking _internal_packing() const;
+  void _internal_set_packing(::Daq::DaqPacking value);
+  public:
+
   // @@protoc_insertion_point(class_scope:Daq.DaqChannel)
  private:
   class _Internal;
@@ -826,6 +867,7 @@ class DaqChannel final :
     float offset_;
     int comp_;
     int format_;
+    int packing_;
     mutable ::PROTOBUF_NAMESPACE_ID::internal::CachedSize _cached_size_;
   };
   union { Impl_ _impl_; };
@@ -1167,6 +1209,154 @@ class ChannelRet final :
   union { Impl_ _impl_; };
   friend struct ::TableStruct_Daq_2eproto;
 };
+// -------------------------------------------------------------------
+
+class StreamSyncRet final :
+    public ::PROTOBUF_NAMESPACE_ID::Message /* @@protoc_insertion_point(class_definition:Daq.StreamSyncRet) */ {
+ public:
+  inline StreamSyncRet() : StreamSyncRet(nullptr) {}
+  ~StreamSyncRet() override;
+  explicit PROTOBUF_CONSTEXPR StreamSyncRet(::PROTOBUF_NAMESPACE_ID::internal::ConstantInitialized);
+
+  StreamSyncRet(const StreamSyncRet& from);
+  StreamSyncRet(StreamSyncRet&& from) noexcept
+    : StreamSyncRet() {
+    *this = ::std::move(from);
+  }
+
+  inline StreamSyncRet& operator=(const StreamSyncRet& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline StreamSyncRet& operator=(StreamSyncRet&& from) noexcept {
+    if (this == &from) return *this;
+    if (GetOwningArena() == from.GetOwningArena()
+  #ifdef PROTOBUF_FORCE_COPY_IN_MOVE
+        && GetOwningArena() != nullptr
+  #endif  // !PROTOBUF_FORCE_COPY_IN_MOVE
+    ) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  static const ::PROTOBUF_NAMESPACE_ID::Descriptor* descriptor() {
+    return GetDescriptor();
+  }
+  static const ::PROTOBUF_NAMESPACE_ID::Descriptor* GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  static const ::PROTOBUF_NAMESPACE_ID::Reflection* GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  static const StreamSyncRet& default_instance() {
+    return *internal_default_instance();
+  }
+  static inline const StreamSyncRet* internal_default_instance() {
+    return reinterpret_cast<const StreamSyncRet*>(
+               &_StreamSyncRet_default_instance_);
+  }
+  static constexpr int kIndexInFileMessages =
+    6;
+
+  friend void swap(StreamSyncRet& a, StreamSyncRet& b) {
+    a.Swap(&b);
+  }
+  inline void Swap(StreamSyncRet* other) {
+    if (other == this) return;
+  #ifdef PROTOBUF_FORCE_COPY_IN_SWAP
+    if (GetOwningArena() != nullptr &&
+        GetOwningArena() == other->GetOwningArena()) {
+   #else  // PROTOBUF_FORCE_COPY_IN_SWAP
+    if (GetOwningArena() == other->GetOwningArena()) {
+  #endif  // !PROTOBUF_FORCE_COPY_IN_SWAP
+      InternalSwap(other);
+    } else {
+      ::PROTOBUF_NAMESPACE_ID::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(StreamSyncRet* other) {
+    if (other == this) return;
+    GOOGLE_DCHECK(GetOwningArena() == other->GetOwningArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  StreamSyncRet* New(::PROTOBUF_NAMESPACE_ID::Arena* arena = nullptr) const final {
+    return CreateMaybeMessage<StreamSyncRet>(arena);
+  }
+  using ::PROTOBUF_NAMESPACE_ID::Message::CopyFrom;
+  void CopyFrom(const StreamSyncRet& from);
+  using ::PROTOBUF_NAMESPACE_ID::Message::MergeFrom;
+  void MergeFrom( const StreamSyncRet& from) {
+    StreamSyncRet::MergeImpl(*this, from);
+  }
+  private:
+  static void MergeImpl(::PROTOBUF_NAMESPACE_ID::Message& to_msg, const ::PROTOBUF_NAMESPACE_ID::Message& from_msg);
+  public:
+  PROTOBUF_ATTRIBUTE_REINITIALIZES void Clear() final;
+  bool IsInitialized() const final;
+
+  size_t ByteSizeLong() const final;
+  const char* _InternalParse(const char* ptr, ::PROTOBUF_NAMESPACE_ID::internal::ParseContext* ctx) final;
+  uint8_t* _InternalSerialize(
+      uint8_t* target, ::PROTOBUF_NAMESPACE_ID::io::EpsCopyOutputStream* stream) const final;
+  int GetCachedSize() const final { return _impl_._cached_size_.Get(); }
+
+  private:
+  void SharedCtor(::PROTOBUF_NAMESPACE_ID::Arena* arena, bool is_message_owned);
+  void SharedDtor();
+  void SetCachedSize(int size) const final;
+  void InternalSwap(StreamSyncRet* other);
+
+  private:
+  friend class ::PROTOBUF_NAMESPACE_ID::internal::AnyMetadata;
+  static ::PROTOBUF_NAMESPACE_ID::StringPiece FullMessageName() {
+    return "Daq.StreamSyncRet";
+  }
+  protected:
+  explicit StreamSyncRet(::PROTOBUF_NAMESPACE_ID::Arena* arena,
+                       bool is_message_owned = false);
+  public:
+
+  static const ClassData _class_data_;
+  const ::PROTOBUF_NAMESPACE_ID::Message::ClassData*GetClassData() const final;
+
+  ::PROTOBUF_NAMESPACE_ID::Metadata GetMetadata() const final;
+
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+
+  enum : int {
+    kErrorFieldNumber = 1,
+  };
+  // .Daq.DaqError error = 1;
+  void clear_error();
+  ::Daq::DaqError error() const;
+  void set_error(::Daq::DaqError value);
+  private:
+  ::Daq::DaqError _internal_error() const;
+  void _internal_set_error(::Daq::DaqError value);
+  public:
+
+  // @@protoc_insertion_point(class_scope:Daq.StreamSyncRet)
+ private:
+  class _Internal;
+
+  template <typename T> friend class ::PROTOBUF_NAMESPACE_ID::Arena::InternalHelper;
+  typedef void InternalArenaConstructable_;
+  typedef void DestructorSkippable_;
+  struct Impl_ {
+    int error_;
+    mutable ::PROTOBUF_NAMESPACE_ID::internal::CachedSize _cached_size_;
+  };
+  union { Impl_ _impl_; };
+  friend struct ::TableStruct_Daq_2eproto;
+};
 // ===================================================================
 
 
@@ -1480,6 +1670,26 @@ inline void DaqChannel::set_format(::Daq::DaqFormat value) {
   // @@protoc_insertion_point(field_set:Daq.DaqChannel.format)
 }
 
+// .Daq.DaqPacking packing = 7;
+inline void DaqChannel::clear_packing() {
+  _impl_.packing_ = 0;
+}
+inline ::Daq::DaqPacking DaqChannel::_internal_packing() const {
+  return static_cast< ::Daq::DaqPacking >(_impl_.packing_);
+}
+inline ::Daq::DaqPacking DaqChannel::packing() const {
+  // @@protoc_insertion_point(field_get:Daq.DaqChannel.packing)
+  return _internal_packing();
+}
+inline void DaqChannel::_internal_set_packing(::Daq::DaqPacking value) {
+  
+  _impl_.packing_ = value;
+}
+inline void DaqChannel::set_packing(::Daq::DaqPacking value) {
+  _internal_set_packing(value);
+  // @@protoc_insertion_point(field_set:Daq.DaqChannel.packing)
+}
+
 // -------------------------------------------------------------------
 
 // StreamRet
@@ -1708,9 +1918,35 @@ inline void ChannelRet::set_allocated_channel(::Daq::DaqChannel* channel) {
   // @@protoc_insertion_point(field_set_allocated:Daq.ChannelRet.channel)
 }
 
+// -------------------------------------------------------------------
+
+// StreamSyncRet
+
+// .Daq.DaqError error = 1;
+inline void StreamSyncRet::clear_error() {
+  _impl_.error_ = 0;
+}
+inline ::Daq::DaqError StreamSyncRet::_internal_error() const {
+  return static_cast< ::Daq::DaqError >(_impl_.error_);
+}
+inline ::Daq::DaqError StreamSyncRet::error() const {
+  // @@protoc_insertion_point(field_get:Daq.StreamSyncRet.error)
+  return _internal_error();
+}
+inline void StreamSyncRet::_internal_set_error(::Daq::DaqError value) {
+  
+  _impl_.error_ = value;
+}
+inline void StreamSyncRet::set_error(::Daq::DaqError value) {
+  _internal_set_error(value);
+  // @@protoc_insertion_point(field_set:Daq.StreamSyncRet.error)
+}
+
 #ifdef __GNUC__
   #pragma GCC diagnostic pop
 #endif  // __GNUC__
+// -------------------------------------------------------------------
+
 // -------------------------------------------------------------------
 
 // -------------------------------------------------------------------
@@ -1737,6 +1973,11 @@ template <> struct is_proto_enum< ::Daq::DaqComp> : ::std::true_type {};
 template <>
 inline const EnumDescriptor* GetEnumDescriptor< ::Daq::DaqComp>() {
   return ::Daq::DaqComp_descriptor();
+}
+template <> struct is_proto_enum< ::Daq::DaqPacking> : ::std::true_type {};
+template <>
+inline const EnumDescriptor* GetEnumDescriptor< ::Daq::DaqPacking>() {
+  return ::Daq::DaqPacking_descriptor();
 }
 template <> struct is_proto_enum< ::Daq::DaqError> : ::std::true_type {};
 template <>

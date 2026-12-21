@@ -24,6 +24,11 @@ PB_BIND(StreamRet, StreamRet, AUTO)
 PB_BIND(ChannelRet, ChannelRet, AUTO)
 
 
+PB_BIND(StreamSyncRet, StreamSyncRet, AUTO)
+
+
+
+
 
 
 

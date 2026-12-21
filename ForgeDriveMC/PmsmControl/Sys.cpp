@@ -1,17 +1,29 @@
 #include "Sys.h"
-#include "Abf.h"
+#include "AbfTx.h"
 #include "Drv.h"
+#include "Fdmc.npb.h"
+#include "Fdmc.rpc.h"
 #include "Mc3p.h"
 #include "Rpc.h"
 #include "Timer.h"
-#include "Fdmc.npb.h"
-#include "Fdmc.rpc.h"
 #include "platform.h"
 #include <stdalign.h>
 #include <stddef.h>
 #ifdef FDDRV_PLATFORM_HOST
 #include <thread>
 #endif
+static_assert(Daq::MaxPayload == ABF_MAX_PAYLOAD);
+static AbfTx    tx;
+static uint32_t pendingPwmRate = 0;
+// Called by lcom. Pause publication until all queued old-rate samples
+// have been sent. The hardware tick continues during the pause.
+PmsmErr Sys::SetConfigPwm(ConfigPwm cfg) {
+  Fd::AtomicGuard guard;
+  const auto      old = pmsm1.GetConfigPwm().pwm_hz;
+  const auto      err = pmsm1.SetConfigPwm(cfg);
+  if (err == PmsmErr_Ok && old != cfg.pwm_hz) pendingPwmRate = pmsm1.GetConfigPwm().pwm_hz;
+  return err;
+}
 extern "C" {
 void vApplicationStackOverflowHook(TaskHandle_t task, char* name) {
   (void)task;
@@ -20,13 +32,20 @@ void vApplicationStackOverflowHook(TaskHandle_t task, char* name) {
   for (;;) {}
 }
 void FdMc3pInst_Event(MC3P1, OnSyncScan)() {
+  auto&    pm    = Sys::pmsm1;
   uint32_t start = FdDrv_CCnt();
-  Sys::pmsm1.PwmLoop();
+  pm.PwmLoop();
   uint32_t elapsed = FdDrv_CCnt() - start;
   (void)elapsed;
+  Fd::AtomicGuard guard;
+  if (!pendingPwmRate) pwmCodec.Push({pm.focState.cD_Q15, pm.focState.cQ_Q15, pm.focState.vD_Q15, pm.focState.vQ_Q15, pm.state.eTheta_Q15}, pm.pTicks.load());
 }
 void FdMc3pInst_Event(MC3P1, OnBgScan)() {}
-void FdTimerInst_Event(TIMERxMC, OnPeriod)() { Sys::pmsm1.XmcLoop(); }
+void FdTimerInst_Event(TIMERxMC, OnPeriod)() {
+  auto& pm = Sys::pmsm1;
+  pm.XmcLoop();
+  xmcCodec.Push({pm.state.vBus_Q15, pm.state.theta_Q31, pm.state.omega_Q15});
+}
 void FdTimerInst_Event(TIMERxMC, OnChannel)(unsigned int) {}
 }
 // dispatch incoming rpc command and respond
@@ -34,20 +53,14 @@ inline void RpcHandle(etl::span<unsigned char> data) {
   size_t                             toWrite = 0;
   alignas(max_align_t) unsigned char argStack[Fdmc::MaxArgStructSz];
   alignas(max_align_t) unsigned char retStack[Fdmc::MaxRetStructSz];
-  unsigned char                      txBuf[Fdmc::MaxRetEncodeSz + 20];
-  unsigned char                      abfHdr[ABF_HDR_SZ];
   Rpc::DispatchStack                 stack = {0, 0, argStack, retStack};
-  Sys::rpcServer.Dispatch(data, txBuf, stack, toWrite);
-  if (Abf_Write(abfHdr, txBuf, toWrite, (unsigned char)AbfId_Rpc) == AbfErr_Ok) {
-    Usb::Write(abfHdr, ABF_HDR_SZ);
-    Usb::Write(txBuf, toWrite);
-    Usb::Flush();
-  }
+  Sys::rpcServer.Dispatch(data, {tx.Payload(), ABF_MAX_PAYLOAD}, stack, toWrite);
+  if (toWrite) tx.Prepare(AbfId_Rpc, toWrite);
 }
 // Sys:: Definitions --------------
 StaticTask_t     Sys::lcomBuf{};
 StaticTask_t     Sys::ctrlBuf{};
-StackType_t      Sys::lcomStack[256]{};
+StackType_t      Sys::lcomStack[]{};
 StackType_t      Sys::ctrlStack[128]{};
 PmsmControl      Sys::pmsm1(onPmsmFault, configGen);
 TaskHandle_t     Sys::lcomHandle = nullptr;
@@ -61,41 +74,65 @@ void             FrameHandle(unsigned char id, etl::span<unsigned char> data) {
   }
 }
 void onPmsmFault(void*, PmsmFault err) {}
+// Alternate streams, stopping on backpressure or after both report idle.
+static void DrainDaq(uint32_t now, Daq::Payload& out, bool& pwmTurn) {
+  unsigned idle = 0;
+  for (unsigned budget = 12; budget && !Sys::daqError && !tx.length && idle < 2; --budget) {
+    if (pendingPwmRate && !pwmCodec.Size()) {
+      Fd::AtomicGuard guard;
+      if (pwmCodec.SetSampleRate(pendingPwmRate)) pendingPwmRate = 0;
+    }
+    const auto event = pwmTurn ? pwmCodec.Process(now, out) : xmcCodec.Process(now, out);
+    pwmTurn          = !pwmTurn;
+    if (event == Daq::CodecEvent::None) {
+      ++idle;
+      continue;
+    }
+    if (event == Daq::CodecEvent::Error || !tx.Prepare(AbfId_DaqCodec, out.size())) {
+      Sys::daqError = true;
+      break;
+    }
+    idle = 0;
+    if (!tx.Send<Usb>()) break;
+  }
+}
 void lcom(void* _ctx) {
   TickType_t             last_wake   = xTaskGetTickCount();
   constexpr unsigned int LCOM_PERIOD = 1; // 1ms
   constexpr TickType_t   period      = pdMS_TO_TICKS(LCOM_PERIOD);
-  unsigned char          rxBuf[255];
+  static unsigned char   rxBuf[ABF_MAX_PAYLOAD];
   AbfReader              frameReader;
   AbfRead                frame;
   frame.bBuf   = rxBuf;
   frame.bBufSz = sizeof(rxBuf);
   Abf_InitReader(&frameReader);
+  void *       r1 = nullptr, *r2 = nullptr;
+  uint16_t     c1 = 0, c2 = 0;
+  size_t       consumed = 0;
+  bool         pwmTurn  = true;
+  Daq::Payload out(tx.Payload(), ABF_MAX_PAYLOAD);
   for (;;) {
-    // Reading here
-    auto available = Usb::ReadAvailable();
-    if (available) {
-      void *   r1, *r2;
-      uint16_t c1, c2;
-      Usb::ReadReserve(&r1, &c1, &r2, &c2);
-      auto Process = [&](const unsigned char* data, size_t length) {
-        size_t offset = 0;
-        while (offset < length) {
-          AbfReadEvent e  = Abf_Read(&frameReader, data + offset, length - offset, &frame);
-          offset         += frame.pos;
-          if (e == AbfReadEvent_Frame) {
-            AbfHdr h = Abf_HdrDecode(frame.hdr);
-            FrameHandle(h.id, etl::span<unsigned char>(frame.bBuf, h.sz));
-          } else if (e == AbfReadEvent_Err) {
-          }
+    if (Usb::Connected() && tx.Send<Usb>()) {
+      // Keep both RX spans reserved if a reply stalls (the host driver
+      // already consumed these bytes from the socket at ReadReserve).
+      if (!c1 && !c2 && Usb::ReadAvailable()) Usb::ReadReserve(&r1, &c1, &r2, &c2);
+      while (consumed < c1 + c2) {
+        const auto* data    = consumed < c1 ? static_cast<unsigned char*>(r1) + consumed : static_cast<unsigned char*>(r2) + (consumed - c1);
+        const auto  length  = (consumed < c1 ? c1 : c1 + c2) - consumed;
+        const auto  event   = Abf_Read(&frameReader, data, length, &frame);
+        consumed           += frame.pos;
+        if (event == AbfReadEvent_Frame) {
+          const auto h = Abf_HdrDecode(frame.hdr);
+          FrameHandle(h.id, {frame.bBuf, h.sz});
+          if (!tx.Send<Usb>()) break;
         }
-      };
-      if (c1) Process(static_cast<const unsigned char*>(r1), c1);
-      if (c2) Process(static_cast<const unsigned char*>(r2), c2);
-      Usb::ReadCommit(c1 + c2);
+      }
+      if (consumed && consumed == c1 + c2) {
+        Usb::ReadCommit(consumed);
+        consumed = c1 = c2 = 0;
+      }
+      DrainDaq(xTaskGetTickCount() * portTICK_PERIOD_MS, out, pwmTurn);
     }
-    // Check for writers requests
-    // TODO: add daq stream / codec processing and writing
     vTaskDelayUntil(&last_wake, period);
   }
 }
@@ -124,6 +161,7 @@ void      Sys::init() {
   FdDrv_CCntInit();
   platform_init();
   Usb::Init();
+  xmcCodec.SetSampleRate(configGen.xtick_hz);
   TimMc::Init(configGen.xtick_hz);
   TimMc::Enable(true);
   lcomHandle     = xTaskCreateStatic(lcom, "lcom", std::size(lcomStack), NULL, LCOM_PRIO, lcomStack, &lcomBuf);
@@ -151,6 +189,7 @@ void      Sys::init() {
     ControlMode   ctrl     = {McMode_Idle, MechMode_Torque};
     pmsm1.SetControlMode(ctrl);
     /*0*/ err[i++] = pmsm1.SetConfigPwm(pwm);
+    pwmCodec.SetSampleRate(pmsm1.GetConfigPwm().pwm_hz);
     /*1*/ err[i++] = pmsm1.SetConfigAnalog(analog);
     /*2*/ err[i++] = pmsm1.SetConfigScomm(scomm);
     /*3*/ err[i++] = pmsm1.SetModel(model);

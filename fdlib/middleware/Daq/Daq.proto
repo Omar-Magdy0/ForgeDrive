@@ -23,6 +23,13 @@ enum DaqComp {
   DaqComp_Dod = 2;
   DaqComp_Xor = 3;
 }
+// Per-channel residual packing. Zero preserves the original wire convention.
+enum DaqPacking {
+  DaqPacking_Simple8b = 0;
+  DaqPacking_BP = 1;
+  DaqPacking_Simple9 = 2;
+  DaqPacking_Simple16 = 3;
+}
 message DaqStream {
   string name = 1;
   uint32 channelCount = 2;
@@ -34,6 +41,7 @@ message DaqChannel {
   float offset = 4;
   DaqComp comp = 5;
   DaqFormat format = 6;
+  DaqPacking packing = 7;
 }
 enum DaqError {
   DaqError_None = 0;
@@ -48,6 +56,9 @@ message ChannelRet {
   DaqError error = 1;
   DaqChannel channel = 2;
 }
+message StreamSyncRet {
+  DaqError error = 1;
+}
 service Daq {
   rpc GetRegistry(Fdrpc.Empty) returns (RegistryInfo) {
     option (Fdrpc.id) = 8000;
@@ -57,5 +68,9 @@ service Daq {
   }
   rpc GetChannel(DaqId) returns (ChannelRet) {
     option (Fdrpc.id) = 8002;
+  }
+  // Acknowledges a Sync request for the next batch boundary.
+  rpc StreamSync(DaqId) returns (StreamSyncRet) {
+    option (Fdrpc.id) = 8003;
   }
 }

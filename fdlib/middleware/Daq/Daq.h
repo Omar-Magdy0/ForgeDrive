@@ -1,33 +1,17 @@
 #pragma once
 #include "Atomic.h"
-#include "Daq.npb.h"
-#include "Ring.h"
+#include "DaqTypes.h"
+#include "etl/array.h"
 #include "etl/tuple.h"
+#include "etl/vector.h"
+#include <iterator>
+#include <limits>
 #include <stddef.h>
 #include <stdint.h>
+#include <type_traits>
+#include <utility>
 #define DAQ_RPCDEF(m, op) FDRPC_DEF(Daq, m, op)
 namespace Daq {
-using PackedId                    = uint_fast8_t;
-using ChannelInfo                 = ::DaqChannel;
-constexpr PackedId DaqIdMask      = 0xFFu;
-constexpr PackedId DaqStreamMask  = 0x0Fu;
-constexpr PackedId DaqChannelMask = 0x0Fu;
-constexpr size_t   DaqMaxStreams  = 16;
-constexpr size_t   DaqMaxChannels = 16;
-// Accept the nanopb ID width so validation can happen before narrowing.
-constexpr bool DaqIsValidId(uint32_t id) { return id <= DaqIdMask; }
-// Precondition: stream and channel are both in [0, 15].
-constexpr PackedId DaqMakeId(PackedId stream, PackedId channel) { return static_cast<PackedId>((stream << 4) | channel); }
-constexpr PackedId DaqGetStreamId(PackedId id) { return (id >> 4) & DaqStreamMask; }
-constexpr PackedId DaqGetChannelId(PackedId id) { return id & DaqChannelMask; }
-struct StreamInfo {
-  DaqStream          desc;
-  const ChannelInfo* channels;
-  template <size_t N> constexpr StreamInfo(const DaqStream& info, const ChannelInfo (&channels)[N]) : desc(info), channels(channels) {
-    static_assert(N > 0 && N <= DaqMaxChannels);
-    desc.channelCount = N;
-  }
-};
 template <DaqFormat F> struct FormatType;
 template <> struct FormatType<DaqFormat_Int16> {
   using type = int16_t;
@@ -57,31 +41,62 @@ template <typename Tuple, size_t Capacity> struct StreamStorage;
 template <size_t Capacity, typename... Ts> struct StreamStorage<etl::tuple<Ts...>, Capacity> {
   using type = etl::tuple<etl::array<Ts, Capacity>...>;
 };
-struct StreamCodecBase {};
+using Payload = etl::vector_ext<unsigned char>;
+enum class CodecEvent : uint_fast8_t { None, FullFrame, Error };
+struct CodecConfig {
+  size_t   samplesPerBlock = 32;
+  size_t   blocksPerSync   = 64;
+  uint32_t maxLatency_ms   = 2;
+};
+struct BatchState {
+  size_t   i1 = 0, c1 = 0, i2 = 0, c2 = 0;
+  size_t   count = 0, nextChannel = 0;
+  uint32_t firstCounter = 0;
+};
+struct StreamCodecBase {
+  explicit StreamCodecBase(CodecConfig config = {}) : config(config) {}
+  size_t Dropped() const;
+  // Consumer only. Takes effect at the next batch boundary.
+  void ForceSync();
+protected:
+  const CodecConfig config;
+  BatchState        batch;
+  uint32_t          sampleRate   = 0;
+  uint32_t          lastCounter  = 0; // Published with head under AtomicGuard.
+  uint32_t          producerNext = 0;
+  bool              draining     = false;
+  bool              reseed       = true;
+  bool              Accept(bool full, bool empty, uint32_t counter);
+  size_t            Target(size_t capacity, size_t usable, size_t width) const;
+  enum class BatchAction { Wait, Sync, Samples, Error };
+  BatchAction BeginBatch(BatchState& snapshot, uint32_t now, size_t target, size_t capacity, size_t syncSize);
+  void        SyncBlock(Payload& out, PackedId address, const StreamInfo& stream, const PredictorState* states);
+  void        SampleBlock(Payload& out, PackedId address, const void* data, const ChannelInfo& channel, PredictorState& state);
+  void        FinishBatch();
+private:
+  Fd::Atomic<size_t> dropped{0};
+  size_t             blocks   = 0;
+  uint32_t           expected = 0, pendingSince = 0;
+  uint8_t            sequence = 0;
+  bool               forced = false, waiting = false;
+  void               Header(Payload& out, PackedId address, uint8_t control);
+};
 template <const auto& Streams, size_t Sidx, size_t bufLen> struct StreamCodec : StreamCodecBase {
+  using StreamCodecBase::StreamCodecBase;
   using Traits              = StreamTraits<Streams, Sidx>;
   using Sample              = typename Traits::Sample;
   using Storage             = typename StreamStorage<Sample, bufLen>::type;
   static constexpr size_t N = Traits::N;
-  Storage                 buff;
-  Fd::Atomic<size_t>      head{0};
-  Fd::Atomic<size_t>      tail{0};
-  static constexpr size_t Next(size_t idx) {
-    ++idx;
-    return idx == bufLen ? 0 : idx;
-  }
-  template <size_t... I> void WriteSample(size_t idx, const Sample& sample, std::index_sequence<I...>) {
-    ((etl::get<I>(buff)[idx] = etl::get<I>(sample)), ...);
-  }
-  bool Push(const Sample& sample) {
-    const auto h    = head.load(std::memory_order_relaxed);
-    const auto next = Next(h);
-    if (next == tail.load(std::memory_order_acquire)) return false;
-    WriteSample(h, sample, std::make_index_sequence<N>{});
-    head.store(next, std::memory_order_release);
-    return true;
-  }
-  size_t Size() const {
+  static_assert(bufLen >= 2 && std::size(Streams) <= DaqMaxStreams);
+  // Both contexts must be quiescent and the old run drained.
+  bool SetSampleRate(uint32_t hz);
+  // Implicit ticks continue from the last attempted tick, even after rejection.
+  bool Push(const Sample& sample) { return Push(sample, producerNext); }
+  bool Push(const Sample& sample, uint32_t counter);
+  // Retain a FullFrame until accepted by the transport. Do not manually
+  // Commit while Process owns a batch.
+  CodecEvent Process(uint32_t now_ms, Payload& out);
+  size_t     Size() const {
     const auto t = tail.load(std::memory_order_relaxed);
     const auto h = head.load(std::memory_order_acquire);
     return h >= t ? h - t : bufLen - t + h;
@@ -106,5 +121,23 @@ template <const auto& Streams, size_t Sidx, size_t bufLen> struct StreamCodec : 
     if (t >= bufLen) t -= bufLen;
     tail.store(t, std::memory_order_release);
   }
+private:
+  static constexpr auto&  stream = Streams[Sidx];
+  static constexpr size_t Widest();
+  static constexpr size_t SyncSize();
+  static_assert(SyncSize() && SyncSize() <= MaxPayload, "Unsupported DAQ format or compression");
+  Storage                       buff;
+  etl::array<PredictorState, N> predictor{};
+  Fd::Atomic<size_t>            head{0}, tail{0};
+  template <size_t... I> void   Seed(std::index_sequence<I...>);
+  template <size_t... I> void   Encode(Payload& out, std::index_sequence<I...>);
+  static constexpr size_t       Next(size_t idx) {
+    ++idx;
+    return idx == bufLen ? 0 : idx;
+  }
+  template <size_t... I> void WriteSample(size_t idx, const Sample& sample, std::index_sequence<I...>) {
+    ((etl::get<I>(buff)[idx] = etl::get<I>(sample)), ...);
+  }
 };
 } // namespace Daq
+#include "Daq.tpp"
