@@ -68,8 +68,9 @@ add_fd_test(daq_tests
     "${FDLIB_DIR}/middleware/Daq/Daq.cpp"
     "${FDLIB_DIR}/middleware/Abf.c"
 )
+target_include_directories(daq_tests SYSTEM PRIVATE "${FDLIB_DIR}/driver")
 target_include_directories(daq_tests PRIVATE
-    host "${FDLIB_DIR}/fd" "${FDLIB_DIR}/middleware"
+    "${FDLIB_DIR}/fd" "${FDLIB_DIR}/middleware"
     "${FDLIB_DIR}/middleware/Daq" "${FDLIB_DIR}/middleware/generated"
     ../thirdparty/nanopb ../ForgeTool/Fdmc ../ForgeDriveMC/PmsmControl
 )
