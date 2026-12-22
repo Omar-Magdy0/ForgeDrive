@@ -51,3 +51,6 @@ tools/env
 .continue
 #imgui ini files
 *imgui.ini
+# Documentation tooling
+.venv-docs/
+site/

@@ -6,6 +6,8 @@ ForgeDrive brings together motor-control firmware, portable driver generation, r
 
 > “Engineering should be understandable, modular, and reusable.”
 
+[Architecture and documentation](docs/Architecture.md) · [Contributing](CONTRIBUTING.md)
+
 ## Vision
 
 ForgeDrive software is one half of a wider hardware and software ecosystem. Its purpose is to turn sound control and embedded engineering ideas into software that can be understood, tested, reused, and adapted to real drive hardware. Simulation, documentation, and practical hardware work belong in the same development loop.
@@ -38,10 +40,10 @@ This repository is open to contributions, ideas, bug reports, and platform ports
 | --- | --- |
 | [`ForgeDriveMC/`](ForgeDriveMC/) | Motor-control firmware, including PMSM control, platform integration, and target configuration. Supported platforms include STM32 targets and a native **Host** build for Software-in-the-Loop (SIL) simulation. |
 | [`ForgeTool/`](ForgeTool/) | Desktop application for communicating with and inspecting ForgeDrive devices. |
-| [`fdlib/`](fdlib/) | ForgeDrive middleware, core utilities, math, data structures, and the portable driver interface. |
+| [`fdlib/`](fdlib/) | Reusable middleware, core utilities, math, data structures and portable driver interfaces. |
 | [`test/`](test/) | Unit tests for selected `fdlib` components and middleware. |
 | [`thirdparty/`](thirdparty/) | Third-party libraries and assets used by the firmware, desktop tool, and tests. Each component retains its own license and notices. |
-| [`Doc/`](Doc/) | Project and platform documentation. |
+| [`docs/`](docs/Architecture.md) | Project and platform documentation. |
 | [`setup.sh`](setup.sh) | Ubuntu/Debian environment setup for the toolchains and dependencies used in this repository. |
 
 ## A portable, generated driver layer
@@ -101,7 +103,7 @@ The default device is set in `ForgeDriveMC/CMakeLists.txt`. To select another su
 cmake -S ForgeDriveMC -B ForgeDriveMC/build -DDEVICE=STM32F401xC
 ```
 
-The build generates configured drivers and protocol sources as part of the CMake configure step. Review the target configuration and generated output before flashing firmware to hardware.
+Review [target switching](docs/CodeGeneration.md#switching-targets) before changing devices. The build generates configured drivers and protocol sources as part of the CMake configure step. Review the target configuration and generated output before flashing firmware to hardware.
 
 ### Build and run unit tests
 
@@ -115,7 +117,7 @@ The test project uses Catch2 through CMake FetchContent, so its initial configur
 
 ## Contributing
 
-Contributions are welcome. You can help by reporting issues, improving documentation, adding tests, refining the driver generator, or contributing support for additional platforms and devices.
+Follow the [contribution workflow](CONTRIBUTING.md). You can help by reporting issues, improving documentation, adding tests, refining the driver generator, or contributing support for additional platforms and devices.
 
 When opening a change, please include enough context to explain the problem or use case, keep changes focused, and describe how you verified them. For hardware-dependent changes, note the target board and the checks performed on real hardware or in simulation. Please preserve third-party license and attribution notices when modifying vendored code.
 
@@ -139,6 +141,6 @@ The repository also includes and uses projects such as FreeRTOS, CMSIS, CMSIS-DS
 ForgeDrive's original project code is offered under a **dual licensing** model:
 
 - Open-source projects may use, modify, and distribute the covered ForgeDrive code under **GNU GPLv3-only**, subject to its terms. See [`LICENSES/GPL-3.0-only.txt`](LICENSES/GPL-3.0-only.txt).
-- Closed-source products and other uses that cannot comply with GPLv3 require a separate written commercial license. See [`docs/licensing.md`](docs/licensing.md) for the scope and contact details.
+- Closed-source products and other uses that cannot comply with GPLv3 require a separate written commercial license. See [`docs/Licensing.md`](docs/Licensing.md) for the scope and contact details.
 
 This project license does not replace or relicense third-party components. Code and assets under [`thirdparty/`](thirdparty/) retain their own licenses and notices; review them individually. Generated output may include or depend on third-party code, so check the relevant notices and license terms when distributing a build.

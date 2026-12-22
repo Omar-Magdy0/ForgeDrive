@@ -1,0 +1,68 @@
+# Verification
+
+Choose evidence for the claim being made. A successful build establishes compilation and linkage for one configuration. Functional tests exercise specific behaviors. Numerical checks compare values with a reference. Software-in-the-loop (SIL) exercises a model. Hardware measurements apply to the tested board and conditions.
+
+## Choose checks by change
+
+| Change | First check | Additional evidence |
+|---|---|---|
+| Documentation | Resolve relative paths and anchors, compare claims with headers and schemas | Compile examples where practical. Flag disagreements. |
+| Core containers or atomics | Run host tests including wrap, full/empty and native/fallback paths | Exercise relevant interleavings and verify target-specific interrupt behavior separately. |
+| Protocol, RPC or generation | Regenerate affected outputs using the [workflow](CodeGeneration.md), inspect the diff and build consumers | Exercise valid and invalid dispatch, old/new peers, recovery and side effects. A binding comparison cannot test handlers. |
+| DAQ or framing | Run DAQ and ABF cases, compare encoded bytes and decoded samples | Test truncated input, malformed padding, wrap, lost frames, raw fallback, sync, stalls and resumed partial writes. See [DAQ](fdlib/middleware/Daq.md). |
+| Numerical algorithm | Compare against independent reference values with documented units and tolerance | Exercise boundary values, negative rounding, wrap, saturation, intermediate overflow and state reset. Check target differences. |
+| Application or driver | Compile affected host and target configurations | Trace runtime behavior in SIL where modeled. Validate hardware-specific effects on the actual target. |
+| Performance or memory | Establish a baseline on the same configuration | Compare worst observed latency, linked sizes, stack use, throughput and losses under comparable load. |
+
+## Existing host infrastructure
+
+Run from the repository root. [Test CMake](../test/CMakeLists.txt) fetches Catch2 v3.8.1 on first configuration and registers discovered cases with CTest. [tools/test.sh](../tools/test.sh) configures Debug in test/build, builds with make and forwards arguments to CTest. Inspect the cache before reuse. An empty selection fails.
+
+```sh
+tools/test.sh
+tools/test.sh -R '^RPC '
+tools/test.sh -R DAQ
+ctest --test-dir test/build -N
+tools/check-generated.sh
+```
+
+- [Ring and atomic cases](../test/fd/) build as ring_tests, atomic_tests and atomic_fallback_tests. The last forces the fallback macros.
+- [Middleware cases](../test/middleware/) build as abf_tests, rpc_tests and daq_tests. The [RPC suite](fdlib/middleware/Rpc.md#verification) exercises nanopb dispatch with test handlers and generated method traits. DAQ includes the host driver, production decoder, nanopb and desktop receiver. This exercises integration in process without a live device connection.
+- [Binding comparison](../tools/check-generated.sh) regenerates ten shared files in a temporary directory and compares bytes. Check generator versions on mismatch. It excludes configured drivers and application registries.
+
+For AddressSanitizer on a compatible host compiler, use the existing test option in a separate build tree.
+
+```sh
+cmake -S test -B test/build-asan -DCMAKE_BUILD_TYPE=Debug -DFD_TEST_ASAN=ON
+cmake --build test/build-asan --parallel
+ctest --test-dir test/build-asan --output-on-failure
+```
+
+ASan checks instrumented memory accesses on exercised paths. It cannot establish race freedom or timing. Test CMake requests compile_commands.json for supporting generators. Static analysis using that database, additional sanitizers and automated performance thresholds are recommendations. No such gate is assumed here.
+
+## Existing application builds
+
+Review [setup](../setup.sh) for prerequisites. **Firmware configurations replace the same driver sources.** Follow [target switching](CodeGeneration.md#switching-targets) and check the device and generation log before each build. Choose only the relevant commands.
+
+```sh
+cmake -S ForgeTool -B ForgeTool/build
+cmake --build ForgeTool/build --parallel
+
+cmake -S ForgeDriveMC -B ForgeDriveMC/build-host -DDEVICE=host
+cmake --build ForgeDriveMC/build-host --parallel
+
+cmake -S ForgeDriveMC -B ForgeDriveMC/build-stm32 -DDEVICE=stm32f401xc -DCMAKE_BUILD_TYPE=Release
+cmake --build ForgeDriveMC/build-stm32 --parallel
+```
+
+## Scenario and measurement guidance
+
+The following are verification methods. The host test command does not run these scenarios automatically.
+
+- **Regression**. Capture the smallest reproducer, expected result and prior failure. Run a targeted case and the relevant wider suite. Preserve inputs or a deterministic seed.
+- **Numerics**. Use exact comparisons for specified bit patterns. For approximate calculations choose an error bound in physical units or least significant bits before testing. Include reference assumptions and report the largest observed error. See [control conventions](ControlNumerics.md).
+- **SIL**. Record model parameters, configuration, initial state and stimulus. Compare state transitions and changing signals with expected traces. Exercise faults and transport stalls. Host scheduling and simulated peripherals limit conclusions about the target.
+- **Target**. Record board revision, device, toolchain, build flags and firmware revision. Use an approved board-specific procedure. Check actual peripheral mapping, interrupt timing, fault response and recovery as applicable. Report instrumentation and observed extrema. A measured maximum alone does not prove a worst-case bound.
+- **Resources**. Compare equivalent linked images or maps. Include static data, per-instance storage, scratch space and stack separately. For throughput record input rate, duration, output bytes, occupancy and drops. Keep estimates separate from measurements.
+
+Report each check with its command or procedure, configuration, expected and actual outcome, failures and skipped coverage. Extend this page when reproducible debug, benchmark or board procedures become available.

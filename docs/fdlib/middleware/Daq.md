@@ -1,7 +1,19 @@
 # DAQ codec
 
-The DAQ codec captures synchronized channels at a common rate. A producer pushes one tuple per sample tick. A consumer encodes one channel at a time into a caller-owned buffer. Each complete ABF payload carries exactly one Sync or Samples block.
- The public API lives in [Daq.h](../../../../fdlib/middleware/Daq/Daq.h).
+The DAQ codec captures synchronized channels at a common rate. A producer pushes one tuple per sample tick. A consumer encodes one channel at a time into a caller-owned buffer. Each complete DAQ payload in ABF carries exactly one Sync or Samples block.
+
+## API navigation
+
+| Operation | Declaration | Contract |
+|---|---|---|
+| Describe a stream | [DaqTypes.h](@${fdBase}$@/fdlib/middleware/Daq/DaqTypes.h) — `Daq::StreamInfo`, `Daq::ChannelInfo`, `Daq::Width`, `Daq::Supports` | [Registry lifetime and supported combinations](#add-a-stream). Validate the format before using Width. |
+| Address a channel | [DaqTypes.h](@${fdBase}$@/fdlib/middleware/Daq/DaqTypes.h) — `Daq::DaqMakeId`, `Daq::DaqIsValidId`, `Daq::DaqGetStreamId`, `Daq::DaqGetChannelId` | [Discovery](#discovery-and-wire-format). ID validity checks the byte range only. |
+| Capture and reserve | [Daq.h](@${fdBase}$@/fdlib/middleware/Daq/Daq.h) — `Daq::StreamCodec`, `Sample`, `Push`, `Reserve`, `Channel`, `Commit` | [Single producer and single consumer](#producer-and-consumer-contract) |
+| Encode | [Daq.h](@${fdBase}$@/fdlib/middleware/Daq/Daq.h) — `Daq::CodecConfig`, `Daq::Payload`, `Daq::CodecEvent`, `Process` | [Batch sizing](#batch-selection) and [output ownership](#handle-each-event) |
+| Receive | [DaqDecoder.h](@${fdBase}$@/fdlib/middleware/Daq/DaqDecoder.h) — `Daq::StreamDecoder::Configure`, `Decode`, `SampleBits` | [Storage and publication](#using-the-production-decoder) |
+| Monitor and recover | [DaqDecoder.h](@${fdBase}$@/fdlib/middleware/Daq/DaqDecoder.h) — `Synced`, `Rate`, `NextCounter`, `FirstCounter`, `Count`, `TransportLost`, `Stats` | [Loss handling](#receiver-recovery). Use timing while synchronized and batch accessors upon Complete. |
+
+The [template implementation](../../../fdlib/middleware/Daq/Daq.tpp) owns typed storage and publication. [Shared encoding](@${fdBase}$@/fdlib/middleware/Daq/Daq.cpp) handles batch policy and compression. The codec uses fixed storage and caller buffers without heap allocation. The [storage decision](../../Decisions/002-Storage.md) and [wire decision](../../Decisions/003-Framing.md) explain the boundaries.
 
 ## Add a stream
 
@@ -47,7 +59,7 @@ The codec preserves raw sample bits. Scale, offset and units are discovery metad
 
 ## Producer and consumer contract
 
-Use exactly one producer and one consumer per codec. Keep encoding, ABF framing and USB calls out of the sampling interrupt.
+Use exactly one producer and one consumer per codec. Keep encoding, ABF framing and transport calls out of the sampling interrupt. The producer publishes the head with release ordering after writing every field. The consumer acquires the head and releases slots through the tail. The producer acquires the tail before reuse. Check the selected atomic backend before relying on interrupt-context behavior.
 
 | Operation | Contract |
 |---|---|
@@ -79,7 +91,7 @@ The consumer snapshots the published head and newest counter together under `Fd:
 - **FullFrame** transfers the complete payload to the caller. Frame it once with `AbfId_DaqCodec`. The codec has already advanced its sequence and may have committed the batch.
 - **Error** leaves the output empty and the samples unconsumed. Check the rate, requested count and buffer capacity before retrying.
 
-`Abf_Write` modifies the payload in place. Retain the encoded header, body and first unsent offset across short or blocked writes. Finish that frame before reusing the buffer for any stream or RPC reply. See [AbfTx.h](../../../../ForgeDriveMC/PmsmControl/AbfTx.h) and [Sys.cpp](../../../../ForgeDriveMC/PmsmControl/Sys.cpp).
+`Abf_Write` modifies the payload in place. Retain the encoded header, body and first unsent offset across short or blocked writes. Finish that frame before reusing the buffer for any stream or RPC reply. See [Abf.c](../../../fdlib/middleware/Abf.c).
 
 ### Overflow and rate changes
 
@@ -89,7 +101,7 @@ To change rates, pause capture, finish pending writes and drain old samples thro
 
 ## Discovery and wire format
 
-Use the [nanopb service](../../../../fdlib/middleware/Daq/Daq.proto) over RPC to discover the layout before decoding. Stream and channel indices are consecutive and zero-based, with up to 16 of each. Validate the full RPC ID before narrowing it to eight bits.
+Use the [DAQ service](../../../fdlib/middleware/Daq/Daq.proto) over [RPC](Rpc.md) to discover the layout before decoding. Stream and channel indices are consecutive and zero-based, with up to 16 of each. Validate the full RPC ID before narrowing it to eight bits.
 
 1. Call `GetRegistry` (8000) for `streamCount`.
 2. Call `GetStream` (8001) with `DaqMakeId(s, 0)` for each stream's name and channel count.
@@ -97,13 +109,19 @@ Use the [nanopb service](../../../../fdlib/middleware/Daq/Daq.proto) over RPC to
 
 ### Request a fresh Sync
 
-Call `Daq.StreamSync` (8003) with `StreamSyncArg.streamId` set to the zero-based stream index returned by enumeration. For example, send `{"streamId": 1}` for XMC or `{"streamId": 0}` for PWM. This field takes the plain index. The packed XMC address `0x10` is invalid here.
+[StreamSync](../../../fdlib/middleware/Daq/Daq.proto) (8003) takes a [DaqId](@${fdBase}$@/fdlib/middleware/generated/Daq.npb.h). Set `daqId` to `Daq::DaqMakeId(s, 0)` when requesting stream `s`. The receiver checks that the full unsigned value fits in one byte, extracts the stream from bits 7–4 and checks it against the registry. It ignores bits 3–0 for this stream-level operation.
 
-`StreamSyncRet.error` is `DaqError_None` when queued or `DaqError_InvalidStream` for an unknown index. Repeated requests before the next batch coalesce. The current batch finishes normally. Wait for the actual Sync block on the DAQ service before resuming decoding. An idle stream sends it once the next batch is ready.
+| Request | Result |
+|---|---|
+| `{"daqId": 2}` (0x02) | Requests stream 0 even if channel 2 is absent. |
+| `{"daqId": 16}` (0x10) | Requests stream 1. |
+| `{"daqId": 256}` (0x100) | Rejected before narrowing. |
+
+`StreamSyncRet.error` is `DaqError_InvalidStream` for an oversized ID or a stream absent from the registry. `DaqError_None` acknowledges a queued request. Repeated requests before the next batch coalesce. The current batch finishes normally. Wait for the actual Sync block on the DAQ service before resuming decoding. An idle stream sends it once the next batch is ready.
 
 ### Block header
 
-ABF service **127** carries DAQ codec frames. [ABF](../../../../fdlib/middleware/Abf.h) supplies a five-byte header and a payload of up to 254 bytes. The following offsets refer to the decoded payload. All multibyte fields are little-endian.
+ABF service **127** carries DAQ codec frames. [ABF](Abf.md) supplies a five-byte header and a payload of up to 254 bytes. The following offsets refer to the decoded payload. All multibyte fields are little-endian.
 
 | Byte | Bits | Meaning |
 |---|---|---|
@@ -158,7 +176,7 @@ To reconstruct, use `d = r` for Delta or `d = (dPrev + r) & M` for Dod, then `x 
 
 ### Choosing a packer
 
-The [schema](../../../../fdlib/middleware/Daq/Daq.proto) defines `DaqChannel.packing` as field 7. Select it independently of `comp`. A raw channel (`DaqComp_None`) always sends original bits. Each predicted channel uses one declared packer with automatic raw fallback.
+The [schema](../../../fdlib/middleware/Daq/Daq.proto) defines `DaqChannel.packing` as field 7. Select it independently of `comp`. A raw channel (`DaqComp_None`) always sends original bits. Each predicted channel uses one declared packer with automatic raw fallback.
 
 ```cpp
 inline constexpr DaqChannel packedChannels[] = {
@@ -175,7 +193,7 @@ inline constexpr DaqChannel packedChannels[] = {
 | 2 | Simple9 | 32-bit words with uniform slots per word |
 | 3 | Simple16 | 32-bit words with uniform or mixed slots per word |
 
-Omitting field 7 selects Simple-8b. Older readers can silently ignore this field, so upgrade receivers before enabling another mode. Rediscover descriptors after a registry change. Sync does not carry the packing choice. All modes preserve the three-byte DAQ header and use the same raw-length rule.
+There is no explicit version field in the block header. Omitting field 7 selects Simple-8b. Older readers can silently ignore this field, so upgrade receivers before enabling another mode. Rediscover descriptors after a registry change. Sync does not carry the packing choice. All modes preserve the three-byte DAQ header and use the same raw-length rule.
 
 ### Fixed-width block packing (BP)
 
@@ -187,7 +205,7 @@ Each little-endian word has a four-bit selector in bits 31–28. Values start at
 
 Simple-9 selectors 0 through 8 use widths 1, 2, 3, 4, 5, 7, 9, 14 and 28 respectively. Each word holds `floor(28 / width)` values. Selectors 9 through 15 are invalid.
 
-Simple-16 uses all sixteen selectors. The [shared layout table](../../../../fdlib/middleware/Daq/Packing.h) records the number of slots, base width and optional half-open slot range that receives one extra bit. For example, selector 1 encodes seven two-bit values followed by fourteen one-bit values. The layouts follow [Tables 3 and 4 of the published integer encoding comparison](https://www.mdpi.com/2072-4292/12/12/1983).
+Simple-16 uses all sixteen selectors. The [shared layout table](@${fdBase}$@/fdlib/middleware/Daq/Packing.h) records the number of slots, base width and optional half-open slot range that receives one extra bit. For example, selector 1 encodes seven two-bit values followed by fourteen one-bit values. The layouts follow [Tables 3 and 4 of the published integer encoding comparison](https://www.mdpi.com/2072-4292/12/12/1983).
 
 ### Simple-8b packing
 
@@ -204,13 +222,13 @@ Selectors 0 and 1 represent zeros. Decode only the declared real count. Reject n
 
 Maintain independent state per stream. A valid Sync replaces the timebase, predictors and sequence expectation and resets the expected channel to zero. Require matching sequence, channel and batch count for Samples. Publish only after the final channel and then advance the counter by the shared count.
 
-On a malformed block, sequence gap or reported loss, discard the incomplete batch and wait for a valid Sync. Invalidate all potentially affected streams if the transport cannot identify the lost stream. The [production decoder](../../../../fdlib/middleware/Daq/DaqDecoder.cpp) demonstrates these checks for one stream.
+On a malformed block, sequence gap or reported loss, discard the incomplete batch and wait for a valid Sync. Invalidate all potentially affected streams if the transport cannot identify the lost stream. The [production decoder](@${fdBase}$@/fdlib/middleware/Daq/DaqDecoder.cpp) demonstrates these checks for one stream.
 
 ABF's CRC covers the service ID, size and first MCOBS code. It does not protect the whole payload. Losing a multiple of 256 frames can also leave the expected sequence unchanged. Periodic Sync reanchors subsequent decoding but cannot repair earlier data.
 
 ## Using the production decoder
 
-[StreamDecoder](../../../../fdlib/middleware/Daq/DaqDecoder.h) is shared by host and embedded consumers. Compile [DaqDecoder.cpp](../../../../fdlib/middleware/Daq/DaqDecoder.cpp) with the generated nanopb headers. The core has no driver, ETL, USB or GUI dependency. Use one instance per stream and route decoded ABF service 127 payloads by their high address nibble.
+[StreamDecoder](@${fdBase}$@/fdlib/middleware/Daq/DaqDecoder.h) supports host and embedded use through a [single portable implementation](../../Decisions/004-Decoder.md). Compile [DaqDecoder.cpp](@${fdBase}$@/fdlib/middleware/Daq/DaqDecoder.cpp) with the generated nanopb headers. The core has no driver, ETL, USB or GUI dependency. Use one instance per stream and route decoded ABF service 127 payloads by their high address nibble.
 
 The example below uses the two-channel axis registry defined above. The channel widths sum to six bytes per tick. A 64-tick buffer therefore requires 384 bytes.
 
@@ -238,7 +256,7 @@ void ReceiveAxis(const unsigned char* data, size_t length) {
 
 Keep the descriptors and writable storage alive for the entire configuration. The input payload must be separate from the storage. Use a single consumer. Reconfiguration resets the decoder and statistics, including on failure. Check the return value before accepting frames.
 
-The storage requirement is the maximum expected batch count multiplied by the sum of channel widths. The decoder writes contiguous little-endian channel arrays directly into that buffer. Treat it as private scratch space. A failed frame can leave partial bytes in it. Only `Complete` makes samples readable through `SampleBits`, which returns zero-extended raw bits. Interpret signed values at the discovered width and use a bit-preserving copy for Float32.
+Configure checks space for at least one tick. The storage requirement for uninterrupted decoding is the maximum expected batch count multiplied by the sum of channel widths. The decoder writes contiguous little-endian channel arrays directly into that buffer. Treat it as private scratch space. A failed frame can leave partial bytes in it. Only `Complete` makes samples readable through `SampleBits`, which returns zero-extended raw bits. Interpret signed values at the discovered width and use a bit-preserving copy for Float32.
 
 | Decode event | Consumer action |
 |---|---|
@@ -252,8 +270,6 @@ The storage requirement is the maximum expected batch count multiplied by the su
 
 Call `TransportLost()` for every potentially affected stream after a framing error. `Stats()` counts completed batches, unexpected sequences, counter discontinuities at Sync, malformed frames, transport loss notifications and interrupted partial batches. These counters measure incidents. One incident can affect several counters, and each can cover multiple lost ticks. Do not sum them to estimate missing samples.
 
-### ForgeTool
+## Verification
 
-Open a ForgeDriveMC connection and expand **DAQ streams**. Discovery starts automatically. ForgeTool displays each stream's synchronization state, rate, completed batches, loss statistics and latest complete tick with raw channel values. The display keeps one tick per stream. It does not record a history.
-
-[The receiver](../../../../ForgeTool/Fdmc/DaqReceiver.cpp) queries one descriptor at a time, matching method and request ID. The upper half of the 16-bit request ID space is reserved for discovery. Manual RPCs use the lower half. A failed write, invalid descriptor, RPC error or three-second timeout enables **Retry DAQ discovery**. A retry discards the current discovery progress. Each configured stream can start decoding at its next Sync while other streams are still being discovered.
+Run `tools/test.sh -R DAQ` from the repository root. The [codec tests](@${fdBase}$@/test/middleware/test_daq.cpp) exercise wrapped reservations, incremental progress, overflow, predictor round trips, packing and malformed input. For protocol changes, compare actual bytes against independent vectors as well as round trips. Verify that a missing channel prevents publication, a valid Sync restores decoding and raw fallback preserves the next predictor. See the [verification workflow](../../Verification.md).

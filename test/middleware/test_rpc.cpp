@@ -1,0 +1,175 @@
+#include "Fdmc.rpc.h"
+#include "Rpc.h"
+#include <algorithm>
+#include <catch2/catch_test_macros.hpp>
+#include <initializer_list>
+// Bind test handlers to the same generated method traits as the firmware.
+FDRPC_DEF(Daq, GetRegistry, (void)arg; ret.streamCount = 2; return Rpc::DispatchSts_Ok;)
+FDRPC_DEF(Daq, GetStream, {
+  ret            = {};
+  ret.error      = arg.daqId == 0 ? DaqError_None : DaqError_InvalidStream;
+  ret.has_stream = ret.error == DaqError_None;
+  return Rpc::DispatchSts_Ok;
+})
+namespace {
+using namespace Rpc;
+using Byte = unsigned char;
+// Use existing bounded protobuf messages for a test service independent of firmware handlers.
+struct Calls {
+  unsigned count;
+  uint16_t id;
+  uint16_t rid;
+};
+Calls calls;
+DispatchSts Increment(DispatchStack stack) {
+  calls           = {calls.count + 1, stack.id, stack.rid};
+  const auto& arg = *reinterpret_cast<const DaqId*>(stack.arg.data());
+  auto&       ret = *reinterpret_cast<RegistryInfo*>(stack.ret.data());
+  ret.streamCount = arg.daqId + 1;
+  return DispatchSts_Ok;
+}
+DispatchSts Reject(DispatchStack stack) {
+  calls = {calls.count + 1, stack.id, stack.rid};
+  return DispatchSts_ExecErr;
+}
+const Method methods[] = {
+    {1, &DaqId_msg, &RegistryInfo_msg, Increment},
+    {0x1234, &DaqId_msg, &RegistryInfo_msg, Increment},
+    {0x1fff, &DaqId_msg, &RegistryInfo_msg, Reject},
+};
+struct Service {
+  RpcServer<>  server{methods};
+  DaqId        arg{};
+  RegistryInfo ret{};
+  Byte         reply[16]{};
+  size_t       written = 99;
+  Service() { calls = {}; }
+  DispatchSts Dispatch(etl::span<Byte> request, size_t capacity = 16) {
+    DispatchStack stack{0, 0, {reinterpret_cast<Byte*>(&arg), sizeof arg}, {reinterpret_cast<Byte*>(&ret), sizeof ret}};
+    std::fill_n(reply, sizeof reply, 0xaa);
+    auto status = server.Dispatch(request, {reply, capacity}, stack, written);
+    REQUIRE(written <= capacity);
+    for (size_t i = capacity; i < sizeof reply; ++i) REQUIRE(reply[i] == 0xaa);
+    return status;
+  }
+  void CheckReply(std::initializer_list<Byte> expected) const {
+    REQUIRE(written == expected.size());
+    REQUIRE(std::equal(expected.begin(), expected.end(), reply));
+  }
+};
+TEST_CASE("RPC validates method order, uniqueness and required pointers", "[rpc]") {
+  REQUIRE(RpcServer<>(methods).validate() == DispatchSts_Ok);
+  const Method reversed[]  = {methods[1], methods[0]};
+  const Method duplicate[] = {methods[0], methods[0]};
+  REQUIRE(RpcServer<>(reversed).validate() == DispatchSts_RegistryInvalid);
+  REQUIRE(RpcServer<>(duplicate).validate() == DispatchSts_RegistryInvalid);
+  const Method missing[] = {
+      {2, nullptr, &RegistryInfo_msg, Increment},
+      {2, &DaqId_msg, nullptr, Increment},
+      {2, &DaqId_msg, &RegistryInfo_msg, nullptr},
+  };
+  for (auto& entry : missing) {
+    const Method registry[] = {methods[0], entry};
+    REQUIRE(RpcServer<>(registry).validate() == DispatchSts_RegistryInvalid);
+  }
+}
+TEST_CASE_METHOD(Service, "RPC decodes a varint and echoes both little-endian IDs", "[rpc]") {
+  Byte request[] = {0x34, 0x12, 0xcd, 0xab, 0x08, 0xac, 0x02}; // 300
+  REQUIRE(Dispatch(request, 7) == DispatchSts_Ok);
+  CheckReply({0x34, 0x12, 0xcd, 0xab, 0x08, 0xad, 0x02});
+  REQUIRE(calls.count == 1);
+  REQUIRE(calls.id == 0x1234);
+  REQUIRE(calls.rid == 0xabcd);
+  REQUIRE(arg.daqId == 300);
+  // An omitted proto3 scalar must decode to zero even when reusing the previous object.
+  Byte next[] = {1, 0, 0, 0};
+  REQUIRE(Dispatch(next) == DispatchSts_Ok);
+  CheckReply({1, 0, 0, 0, 8, 1});
+  REQUIRE(calls.count == 2);
+}
+TEST_CASE("RPC discovery distinguishes service errors from dispatch errors", "[rpc]") {
+  const Method registry[] = {
+      {Daq::Id_GetRegistry, &Empty_msg, &RegistryInfo_msg, Daq::GetRegistry},
+      {Daq::Id_GetStream, &DaqId_msg, &StreamRet_msg, Daq::GetStream},
+  };
+  RpcServer<> server(registry);
+  alignas(max_align_t) Byte arg[Fdmc::MaxArgStructSz];
+  alignas(max_align_t) Byte ret[Fdmc::MaxRetStructSz];
+  DispatchStack stack{0, 0, arg, ret};
+  Byte          reply[32]{};
+  size_t        written = 0;
+  // Empty GetRegistry argument followed by a GetStream with an out-of-range ID.
+  Byte discover[] = {0x40, 0x1f, 0xff, 0xff};
+  REQUIRE(server.Dispatch(discover, reply, stack, written) == DispatchSts_Ok);
+  const Byte count[] = {0x40, 0x1f, 0xff, 0xff, 8, 2};
+  REQUIRE(written == sizeof count);
+  REQUIRE(std::equal(count, count + sizeof count, reply));
+  Byte stream[] = {0x41, 0x1f, 0, 0, 8, 0x80, 2};
+  REQUIRE(server.Dispatch(stream, reply, stack, written) == DispatchSts_Ok);
+  const Byte invalid[] = {0x41, 0x1f, 0, 0, 8, 1};
+  REQUIRE(written == sizeof invalid);
+  REQUIRE(std::equal(invalid, invalid + sizeof invalid, reply));
+  REQUIRE(idRpcType(reply[0] | (reply[1] << 8)) == RpcType_Call);
+  stream[6] = 0x80; // Truncated argument now fails before the service runs.
+  REQUIRE(server.Dispatch(stream, reply, stack, written) == DispatchSts_InvalidArg);
+  const Byte error[] = {0, 0, 0x41, 0x1f, 0, 0, 1};
+  REQUIRE(written == sizeof error);
+  REQUIRE(std::equal(error, error + sizeof error, reply));
+  REQUIRE(idRpcType(reply[0] | (reply[1] << 8)) == RpcType_Err);
+}
+TEST_CASE("RPC classifies method IDs at the high-bit boundaries", "[rpc]") {
+  REQUIRE(idRpcType(0) == RpcType_Err);
+  REQUIRE(idRpcType(1) == RpcType_Call);
+  REQUIRE(idRpcType(0x1fff) == RpcType_Call);
+  REQUIRE(idRpcType(0x2000) == RpcType_Notif);
+  REQUIRE(idRpcType(0x4000) == RpcType_Async);
+  REQUIRE(idRpcType(0x6000) == RpcType_Stream);
+  REQUIRE(idRpcType(0x8000) == RpcType_Control);
+  REQUIRE(idRpcType(0xa000) == RpcType_None);
+  REQUIRE(idRpcType(0xffff) == RpcType_None);
+}
+TEST_CASE_METHOD(Service, "RPC short requests produce no callback or reply", "[rpc]") {
+  Byte request[] = {1, 0, 7, 0};
+  for (size_t length = 0; length < sizeof request; ++length) {
+    CAPTURE(length);
+    REQUIRE(Dispatch({request, length}) == DispatchSts_ExecErr);
+    CheckReply({});
+    REQUIRE(calls.count == 0);
+  }
+}
+TEST_CASE_METHOD(Service, "RPC lookup rejects missing IDs without invoking a neighbor", "[rpc]") {
+  for (uint16_t id : {0, 2, 0x1233, 0x1235, 0xffff}) {
+    CAPTURE(id);
+    Byte request[] = {Byte(id), Byte(id >> 8), 0xfe, 0xca};
+    REQUIRE(Dispatch(request, 7) == DispatchSts_NotFound);
+    CheckReply({0, 0, Byte(id), Byte(id >> 8), 0xfe, 0xca, 2});
+    REQUIRE(calls.count == 0);
+  }
+}
+TEST_CASE_METHOD(Service, "RPC malformed arguments skip the handler and allow the next call", "[rpc]") {
+  Byte request[] = {0x34, 0x12, 7, 0, 8, 0x80}; // Truncated varint.
+  REQUIRE(Dispatch(request) == DispatchSts_InvalidArg);
+  CheckReply({0, 0, 0x34, 0x12, 7, 0, 1});
+  REQUIRE(calls.count == 0);
+  request[5] = 42;
+  REQUIRE(Dispatch(request) == DispatchSts_Ok);
+  CheckReply({0x34, 0x12, 7, 0, 8, 43});
+  REQUIRE(calls.count == 1);
+}
+TEST_CASE_METHOD(Service, "RPC handler failure replaces the normal result with an error", "[rpc]") {
+  Byte request[] = {0xff, 0x1f, 9, 1};
+  REQUIRE(Dispatch(request) == DispatchSts_ExecErr);
+  CheckReply({0, 0, 0xff, 0x1f, 9, 1, 3});
+  REQUIRE(calls.count == 1);
+}
+TEST_CASE_METHOD(Service, "RPC encode failure preserves callback effects and retries run again", "[rpc]") {
+  Byte request[] = {1, 0, 9, 0, 8, 0xff, 0x7f}; // 16383 increments to a three-byte varint.
+  REQUIRE(Dispatch(request, 7) == DispatchSts_InternalErr);
+  CheckReply({0, 0, 1, 0, 9, 0, 4});
+  REQUIRE(calls.count == 1);
+  REQUIRE(ret.streamCount == 16384);
+  REQUIRE(Dispatch(request, 8) == DispatchSts_Ok);
+  CheckReply({1, 0, 9, 0, 8, 0x80, 0x80, 1});
+  REQUIRE(calls.count == 2);
+}
+} // namespace

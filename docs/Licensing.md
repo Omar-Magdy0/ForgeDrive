@@ -50,7 +50,7 @@ independently licensed generated material.
 
 ## Contact
 
-For commercial licensing inquiries, contact **[ForgeDrive rights holder / maintainer]** at **[preferred email or contact link]**.
+For commercial licensing inquiries, contact **Omar Magdy** at **(omar.magdy.om.om@gmail.com)**.
 
 ## License identifiers
 

@@ -43,14 +43,26 @@ add_fd_test(abf_tests
 target_compile_features(abf_tests PRIVATE c_std_99)
 target_include_directories(abf_tests PRIVATE "${FDLIB_DIR}/middleware")
 
-find_package(Threads REQUIRED)
-add_fd_test(daq_tests
-    "${FDLIB_DIR}/driver/host/Drv.cpp"
-    "${FDLIB_DIR}/middleware/Daq/DaqDecoder.cpp"
+set(NANOPB_TEST_SOURCES
     "${FDLIB_DIR}/middleware/generated/Daq.npb.c"
     "${FDLIB_DIR}/../thirdparty/nanopb/pb_common.c"
     "${FDLIB_DIR}/../thirdparty/nanopb/pb_encode.c"
     "${FDLIB_DIR}/../thirdparty/nanopb/pb_decode.c"
+)
+add_fd_test(rpc_tests
+    middleware/test_rpc.cpp
+    "${FDLIB_DIR}/middleware/generated/Fdrpc.npb.c"
+    ${NANOPB_TEST_SOURCES}
+)
+target_include_directories(rpc_tests PRIVATE
+    "${FDLIB_DIR}/middleware/Fdrpc" "${FDLIB_DIR}/middleware/generated" ../thirdparty/nanopb ../ForgeDriveMC/Fdmc
+)
+target_link_libraries(rpc_tests PRIVATE etl::etl)
+
+add_fd_test(daq_tests
+    "${FDLIB_DIR}/driver/host/Drv.cpp"
+    "${FDLIB_DIR}/middleware/Daq/DaqDecoder.cpp"
+    ${NANOPB_TEST_SOURCES}
     "${FDLIB_DIR}/../ForgeTool/Fdmc/DaqReceiver.cpp"
     middleware/test_daq.cpp
     "${FDLIB_DIR}/middleware/Daq/Daq.cpp"

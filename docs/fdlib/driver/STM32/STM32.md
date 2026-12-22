@@ -1,0 +1,38 @@
+# STM32 driver backend
+
+The STM32 backend specializes [portable operations](../Driver.md) using device metadata, vendor headers and platform templates. A family listed in [device.py](../../../../fdlib/driver/stm32/gen/device.py) establishes metadata only. Check the specific device, available templates and generated output together.
+
+## How the backend specializes drivers
+
+1. [Platform setup](../../../../fdlib/driver/stm32/gen/gen.py) uses the [header parser](../../../../fdlib/driver/gen/c_parse.py) to extract CMSIS definitions, including IRQ names and peripheral instances. Family metadata supplies properties such as DMA architecture. Check the selected header path on case-sensitive filesystems.
+2. Platform helpers expose resource information to Jinja. Templates such as [Mc3p.c](../../../../fdlib/driver/stm32/Mc3p.c) request clocks, interrupt priorities and handler bindings through FDGEN directives.
+3. After rendering, the STM32 hook runs `pre_macro`, `fdgen_macro` and `emit_system`. Inspect the generated [system layer](../../../../fdlib/driver/stm32/System.c) alongside each peripheral implementation. Check interrupt vectors, shared IRQ dispatch, GPIO alternate functions and DMA request routing against the selected device.
+
+## Drv
+
+[Drv.c](../../../../fdlib/driver/stm32/Drv.c) configures system clocks, priority grouping, peripheral clocks, NVIC and GPIO. With a handle it sets `adc2Vlt` to 3.3/4095 V per count and leaves `adcRefVlt` untouched. This differs from [Host](../Host/Host.md#drv). Delay delegates to HAL_Delay and requires a running HAL tick.
+
+[AtomicStart](../Drv.md#critical-sections) saves PRIMASK, disables interrupts and restores the saved mask on exit. Keep sections short and nested in reverse acquisition order. Interrupt masking does not stop DMA. For cycle measurements, check `FDDRV_CCNT_AVAILABLE` before using the DWT counter. The count can return zero even when the frequency function returns the CPU clock.
+
+The availability macro is evaluated when Drv.h is first included. The current Drv.c includes it before the device header. Check whether the compiler already sees the CMSIS DWT definitions. When available, CCntInit resets and enables CYCCNT.
+
+## Timer
+
+[Timer.c](../../../../fdlib/driver/stm32/Timer.c) takes the peripheral number from `timer.instances[].tim` and the requested vector priority from `irq.tim`. Initialization selects up-counting with prescaler zero and auto-reload preload. Frequency writes the reload value, generates an update and clears its flag. Enable controls the selected counter. Check the actual input clock, divider and reload width against the [requested period](../Timer.md).
+
+**Interrupt routing gap.** The template calls `LL_TIM_EnableIT_UPDATE(TIM1)` even when the selected timer differs. A generated TIM10 instance configures TIM10 and binds its shared vector but still enables the TIM1 update source. A valid vector binding alone therefore cannot establish periodic callbacks.
+
+The handler clears the update flag before OnPeriod. It checks CC1 through CC4 and calls OnChannel with indices 1–4 without clearing those flags in this handler. The template does not configure capture or PWM channels. Supply referenced callback symbols even if channel events are unused.
+
+## Usbxch
+
+[Usbxch.c](../../../../fdlib/driver/stm32/Usbxch.c) initializes fixed TX and RX arrays sized by `tx_bufsize` and `rx_bufsize` per instance. Each [C ring](@${fdBase}$@/fdlib/fd/CRing.h) uses a 16-bit capacity and leaves one slot empty. Use sizes from 2 through 65535 bytes and budget for the required contiguous endpoint transfer. The USB device and class context are shared. Initialization failures call Error_Handler.
+
+- **TX** has one foreground producer and a USB completion consumer. Write enqueues the whole request or returns zero for insufficient room, provided the length fits 16 bits. Larger lengths narrow before reservation. Update or Flush attempts to start the first contiguous span. Flush returns 1 if already busy and otherwise 0, even if no transfer starts. Completion releases that span and attempts the next. A failed start leaves bytes queued.
+- **RX** publishes the contiguous OUT transfer on completion. A foreground [reservation](../Usbxch.md#borrowed-input) can expose two spans across wrap. A partial commit retains the suffix. The length check uses current occupancy, so the caller must still enforce the original reservation bound.
+- **Full RX** returns null storage and zero length to the [USB class](../../../../thirdparty/stm32/usbd/Class/XCH/Src/usbd_xch.c), which calls PrepareReceive. Neither ReadCommit nor Update explicitly rearms reception. Verify recovery after freeing space and behavior with a short contiguous span on target.
+- **Reset** cancels endpoint ownership while retaining unconfirmed TX bytes. Connected tests the configured device state. After reconfiguration, Update or Flush can retry pending bytes. Clear discards queued RX and unsent TX while preserving an active TX span and leaving the armed receive operation intact.
+
+## MC3P
+
+See [MC3P on STM32](Mc3p.md) for synchronized acquisition and known implementation gaps. Cross-compilation checks the selected declarations and linkage. Verify clock rates, pin routing, interrupt timing and peripheral behavior separately.
