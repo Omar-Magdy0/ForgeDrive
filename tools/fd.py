@@ -289,6 +289,9 @@ def run_job(operation, commands, metadata, key):
         run_dir.mkdir(parents=True)
         log_path = run_dir / "output.log"
         record_path = run_dir / "result.json"
+        if operation == "test":
+            for command in commands:
+                if command[0] == "ctest": command.extend(["--output-junit", str((run_dir / "tests.xml").resolve())])
         result = {
             "id": run_id, "operation": operation,
             **metadata, "cwd": str(ROOT),
