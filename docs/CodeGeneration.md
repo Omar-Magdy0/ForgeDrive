@@ -22,16 +22,14 @@ See the [driver pipeline](fdlib/driver/Driver.md#driver-specialization) and [con
 
 ### Switching targets
 
-Firmware CMake writes `ForgeDriveMC/fd_driver_gen/`, including the toolchain, device configuration and configured driver sources. This path is shared across build directories. Avoid concurrent firmware configurations in one checkout. Reconfigure the intended device before building after a switch. Use separate source trees for simultaneous targets.
+Firmware CMake writes drivers, toolchain and device configuration into
+`ForgeDriveMC/build/<preset>/fd_driver_gen/`. Each preset has independent
+generated sources and a CMake cache. Never change DEVICE or compiler within an
+existing binary directory. Use separate presets for targets and build types.
+See the [build workflow](Build.md).
 
-The [verification workflow](Verification.md) uses the following device spelling. Check case against the installed CMSIS headers.
-
-```sh
-cmake -S ForgeDriveMC -B ForgeDriveMC/build-stm32 -DDEVICE=stm32f401xc -DCMAKE_BUILD_TYPE=Release
-cmake --build ForgeDriveMC/build-stm32 --parallel
-```
-
-Check the generator's result, stderr and selected device in the configure log. A stale output tree can obscure a generation failure. Reconfigure explicitly after changing generator scripts or templates.
+Check the generator's result, stderr and selected device in the configure log.
+Do not run two operations on the same preset simultaneously.
 
 ## 2. Shared middleware bindings
 
@@ -46,8 +44,13 @@ This produces nanopb C (`.npb.c`, `.npb.h`), C++ protobuf (`.pb.cc`, `.pb.h`) an
 
 ## 3. Application middleware and RPC registry
 
-The Python middleware plugin is [protoc-gen-fdrpc.py](../fdlib/middleware/Fdrpc/protoc-gen-fdrpc.py). CMake configures its interpreter, copies `Fdrpc_pb2.py` into the binary directory and runs the plugin alongside nanopb on [Fdmc.proto](../ForgeDriveMC/Fdmc/Fdmc.proto). Imported services contribute to the registry. Outputs include `ForgeDriveMC/Fdmc/Fdmc.npb.{c,h}` and `Fdmc.rpc.h`.
+The Python middleware plugin is [protoc-gen-fdrpc.py](../fdlib/middleware/Fdrpc/protoc-gen-fdrpc.py). CMake configures its interpreter, copies `Fdrpc_pb2.py` into the binary directory and runs the plugin alongside nanopb on [Fdmc.proto](../ForgeDriveMC/Fdmc/Fdmc.proto). Imported services contribute to the registry. Firmware outputs now live in `ForgeDriveMC/build/<preset>/fdmc_generated/`. The tracked copies in `ForgeDriveMC/Fdmc/` remain the test fixtures consumed by host unit tests.
 
-After a shared service change, run step 2 first, then reconfigure firmware for the intended target. For an application-only RPC change, reconfigure firmware directly. Check the generated method traits, registry entries and maximum sizes. Implement callbacks in [FdmcRpcDef.cpp](@${fdBase}$@/ForgeDriveMC/PmsmControl/FdmcRpcDef.cpp) using the existing macros. Rebuild affected consumers and run the [host tests](Verification.md).
+After a shared service change, run step 2 first, then reconfigure firmware for the intended target. For an application-only RPC change, reconfigure firmware directly. Check the generated method traits, registry entries and maximum sizes. Implement callbacks in [FdmcRpcDef.cpp](@${fdBase}$@/ForgeDriveMC/PmsmControl/FdmcRpcDef.cpp) using the existing macros. When intentionally changing schemas, compare the freshly generated `Fdmc.npb.c`,
+`Fdmc.npb.h` and `Fdmc.rpc.h` against the tracked copies in
+`ForgeDriveMC/Fdmc/`. Refresh those copies deliberately and review the diff
+before running host tests. Do not refresh shared bindings while other
+builds/tests are reading them. Rebuild affected consumers and run the
+[host tests](Verification.md).
 
 A successful protobuf generation alone does not verify a handler. Exercise dispatch with valid and invalid arguments and check the response and side effects.

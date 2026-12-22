@@ -1,7 +1,15 @@
 cmake_minimum_required(VERSION 3.20)
 
 set(THIRDPARTY_DIR ${CMAKE_SOURCE_DIR}/../thirdparty)
-set(DEVICE "STM32F401xC" CACHE STRING "Target MCU or platform") # Select target platform
+set(DEVICE "" CACHE STRING "Target MCU or platform")
+if(DEVICE STREQUAL "")
+    message(FATAL_ERROR "No target device specified. Use -DDEVICE=<device>.")
+endif()
+# Prevent reuse of a build directory for another device.
+if(DEFINED FD_CONFIGURED_DEVICE AND NOT "${FD_CONFIGURED_DEVICE}" STREQUAL "${DEVICE}")
+    message(FATAL_ERROR"Cannot change device in an existing build directory.")
+endif() 
+set(FD_CONFIGURED_DEVICE "${DEVICE}" CACHE INTERNAL "Configured target device")# Select target platform
 set(FDMC_DIR ${CMAKE_SOURCE_DIR}/Fdmc)
 set(FDLIB_DIR ${CMAKE_SOURCE_DIR}/../fdlib)
 set(PMSMCONTROL_DIR ${CMAKE_SOURCE_DIR}/PmsmControl)
@@ -12,7 +20,8 @@ set(Python3_DIR "${CMAKE_SOURCE_DIR}/../venv")
 set(Python3_EXECUTABLE "${Python3_DIR}/bin/python")
 set(GEN_SCRIPT "${FDLIB_DIR}/driver/gen/generate.py")
 set(CONFIG_FILE "${CMAKE_CURRENT_SOURCE_DIR}/fd_driver_conf.py")
-set(FDDRV_DIR "${CMAKE_CURRENT_SOURCE_DIR}/fd_driver_gen")
+set(FDDRV_DIR "${CMAKE_CURRENT_BINARY_DIR}/fd_driver_gen")
+set(FDMC_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/fdmc_generated")
 set(NANOPB_DIR ${THIRDPARTY_DIR}/nanopb)
 # Prevent in-source builds
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
@@ -30,6 +39,9 @@ file(GLOB_RECURSE TEMPLATE_FILES
     "${FDLIB_DIR}/driver/*.c"
     "${FDLIB_DIR}/driver/*.h"
     "${FDLIB_DIR}/driver/*.j2"
+    "${FDLIB_DIR}/driver/*.py"
+    "${FDLIB_DIR}/driver/*.cmake"
+    "${FDLIB_DIR}/driver/*/CMakeLists.txt"
 )
 # Tell CMake to re-configure if the generator script, config, or templates change
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS 
@@ -47,6 +59,9 @@ execute_process(
     ERROR_VARIABLE GEN_ERROR
 )
 message(STATUS "Result ${GEN_RESULT}\n" "stdout:\n${GEN_OUTPUT}\n" "stderr:\n${GEN_ERROR}\n")
+if(NOT GEN_RESULT STREQUAL "0")
+    message(FATAL_ERROR "Driver generation failed for ${DEVICE}: ${GEN_ERROR}")
+endif()
 
 ########### FD_DRIVER GENERATION END ################
 
@@ -78,7 +93,7 @@ target_include_directories(fd_freertos PUBLIC
     ${FREERTOS_DIR}/include
 )
 add_compile_definitions($<$<CONFIG:Debug>:FD_DEBUG>)
-add_subdirectory("${FDDRV_DIR}")
+add_subdirectory("${FDDRV_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/fd_driver_build")
 include("platform/${DEVICE_PLATFORM}/platform.cmake")
 
 ########### PROTO_BUF BEGIN #########################
@@ -89,17 +104,24 @@ file(COPY "${FDLIB_DIR}/middleware/generated/Fdrpc_pb2.py" DESTINATION ${CMAKE_C
 configure_file(${FDRPC_DIR}/protoc-gen-fdrpc.py ${CMAKE_CURRENT_BINARY_DIR}/protoc-gen-fdrpc @ONLY)
 file(CHMOD ${CMAKE_CURRENT_BINARY_DIR}/protoc-gen-fdrpc PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
 find_program(PROTOC_EXECUTABLE protoc REQUIRED)
+file(MAKE_DIRECTORY "${FDMC_GENERATED_DIR}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${FDMC_DIR}/Fdmc.proto"
+    "${FDRPC_DIR}/Fdrpc.proto"
+    "${DAQ_DIR}/Daq.proto"
+    "${FDLIB_DIR}/middleware/generated/Fdrpc_pb2.py"
+)
 execute_process(
     COMMAND
         ${PROTOC_EXECUTABLE}
         --plugin=protoc-gen-nanopb=${Python3_DIR}/bin/protoc-gen-nanopb
         --plugin=protoc-gen-fdrpc=${CMAKE_CURRENT_BINARY_DIR}/protoc-gen-fdrpc
         -I ${FDMC_DIR} -I ${FDRPC_DIR} -I ${DAQ_DIR}
-        --nanopb_out=${FDMC_DIR}
+        --nanopb_out=${FDMC_GENERATED_DIR}
         --nanopb_opt=-e,.npb
         --nanopb_opt=-s,mangle_names:M_STRIP_PACKAGE
         --nanopb_opt=-s,long_names:false
-        --fdrpc_out=${FDMC_DIR}
+        --fdrpc_out=${FDMC_GENERATED_DIR}
         Fdmc.proto
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     RESULT_VARIABLE GEN_RESULT
@@ -107,10 +129,14 @@ execute_process(
     ERROR_VARIABLE GEN_ERROR
 )
 message(STATUS "Result ${GEN_RESULT}\n" "stdout:\n${GEN_OUTPUT}\n" "stderr:\n${GEN_ERROR}\n")
+if(NOT GEN_RESULT STREQUAL "0")
+    message(FATAL_ERROR "Fdmc protobuf/RPC generation failed: ${GEN_ERROR}")
+endif()
 ########### PROTO_BUF END #########################
 
 # Include directories
 include_directories(
+    ${FDMC_GENERATED_DIR}
     ${CMAKE_SOURCE_DIR}
     ${CMAKE_SOURCE_DIR}/PosDriver
     ${FDLIB_DIR}
@@ -156,7 +182,7 @@ set(MIDDLEWARE_SRC
     ${DAQ_DIR}/Daq.cpp
     ${FDLIB_DIR}/middleware/generated/Daq.npb.c
     ${FDLIB_DIR}/middleware/generated/Fdrpc.npb.c
-    ${FDMC_DIR}/Fdmc.npb.c
+    ${FDMC_GENERATED_DIR}/Fdmc.npb.c
     ${NANOPB_DIR}/pb_common.c
     ${NANOPB_DIR}/pb_decode.c
     ${NANOPB_DIR}/pb_encode.c
