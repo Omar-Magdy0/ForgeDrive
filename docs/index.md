@@ -2,7 +2,7 @@
 
 Welcome to the ForgeDrive engineering documentation.
 
-ForgeDrive is an embedded motor control platform encompassing motor control firmware, reusable embedded software infrastructure, and host-side engineering tools. The project emphasizes deterministic execution, resource efficiency, modularity, portability, and verifiable engineering.
+ForgeDrive is an open-source embedded systems engineering platform encompassing portable drivers, reusable C/C++ middleware, real-time execution, communication protocols, RPC, high-speed data acquisition, host-side engineering tools, simulation and verification, with motor control as a principal application domain.
 
 This documentation serves as the technical reference for understanding, developing, extending, and verifying the platform.
 
