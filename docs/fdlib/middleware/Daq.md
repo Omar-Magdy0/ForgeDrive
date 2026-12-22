@@ -19,6 +19,7 @@ The [template implementation](../../../fdlib/middleware/Daq/Daq.tpp) owns typed 
 
 Define the channel array and registry at namespace scope. The array order determines the channel addresses and tuple element types. A stream's index in the registry determines its stream address. Keep both arrays alive for the lifetime of the codec.
 
+{% raw %}
 ```cpp
 #include "Daq.h"
 
@@ -44,6 +45,7 @@ Daq::CodecEvent PollAxis(uint32_t now_ms) {
   return axis.Process(now_ms, payload);
 }
 ```
+{% endraw %}
 
 Call `InitAxis()` successfully before enabling capture. This example stores 64 usable sample ticks in 65 slots. Its sample arrays occupy 390 bytes, plus codec state and any alignment padding. The 254-byte output buffer can be shared across streams.
 
