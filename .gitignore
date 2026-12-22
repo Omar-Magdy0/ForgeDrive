@@ -54,3 +54,7 @@ tools/env
 # Documentation tooling
 .venv-docs/
 site/
+
+# Local CMake overrides and engineering run records
+CMakeUserPresets.json
+/.fd/

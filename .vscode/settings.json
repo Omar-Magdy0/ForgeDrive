@@ -10,6 +10,7 @@
         "--query-driver=/usr/bin/arm-none-eabi-*",
         "--log=verbose"
     ],
+    "cmake.useCMakePresets": "always",
     "cmake.sourceDirectory": [
         "${workspaceFolder}/ForgeDriveMC",
         "${workspaceFolder}/ForgeTool",

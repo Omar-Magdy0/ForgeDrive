@@ -287,15 +287,11 @@ def setup(ctx):
     # get the product code, flash/ density and so on letters and variants and add them to device dictionary
     device = ctx["device"]
     # parse CMSIS headers for device information
-    ctx["device_def"] = parse_header(
-        ctx["cmsis_dir"]
-        / f"Device/ST/STM32{device["family"].upper()}xx/Include/stm32{device["family"][0]}{device["product"]}x{device["density_code"]}.h"
-    )
+    family = device["family"].upper()
+    header = (f"stm32{device['family'][0]}{device['product']}x{device['density_code']}.h").lower()
+    ctx["device_def"] = parse_header(ctx["cmsis_dir"]/f"Device/ST/STM32{family}xx/Include"/header)
     # now we have device definitions... Awesome, we can get most information such as IRQ handler names, peripheral instances, clock buses and much more
-    ctx["device"]["irq"] = [
-        name.removesuffix("_IRQn")
-        for name in ctx["device_def"]["enums"].get("IRQn_Type", [])
-    ]
+    ctx["device"]["irq"] = [name.removesuffix("_IRQn") for name in ctx["device_def"]["enums"].get("IRQn_Type", []) ]
     ctx["device"]["periph"] = [
         {"name": name, "bus": bus}
         for macro in ctx["device_def"]["macros"]

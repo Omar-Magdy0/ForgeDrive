@@ -16,13 +16,13 @@ Choose evidence for the claim being made. A successful build establishes compila
 
 ## Existing host infrastructure
 
-Run from the repository root. [Test CMake](../test/CMakeLists.txt) fetches Catch2 v3.8.1 on first configuration and registers discovered cases with CTest. [tools/test.sh](../tools/test.sh) configures Debug in test/build, builds with make and forwards arguments to CTest. Inspect the cache before reuse. An empty selection fails.
+Run from the repository root. [Test CMake](../test/CMakeLists.txt) fetches Catch2 v3.8.1 on first configuration and registers discovered cases with CTest. [tools/test.sh](../tools/test.sh) uses the Debug preset and forwards arguments to CTest. Inspect the cache before reuse. An empty selection fails.
 
 ```sh
 tools/test.sh
 tools/test.sh -R '^RPC '
 tools/test.sh -R DAQ
-ctest --test-dir test/build -N
+ctest --test-dir test/build/debug -N
 tools/check-generated.sh
 ```
 
@@ -42,18 +42,17 @@ ASan checks instrumented memory accesses on exercised paths. It cannot establish
 
 ## Existing application builds
 
-Review [setup](../setup.sh) for prerequisites. **Firmware configurations replace the same driver sources.** Follow [target switching](CodeGeneration.md#switching-targets) and check the device and generation log before each build. Choose only the relevant commands.
+Review [setup](../setup.sh) for prerequisites and [Build](Build.md) for
+the supported presets. Use the build CLI for persistent logs and exit codes.
 
 ```sh
-cmake -S ForgeTool -B ForgeTool/build
-cmake --build ForgeTool/build --parallel
-
-cmake -S ForgeDriveMC -B ForgeDriveMC/build-host -DDEVICE=host
-cmake --build ForgeDriveMC/build-host --parallel
-
-cmake -S ForgeDriveMC -B ForgeDriveMC/build-stm32 -DDEVICE=stm32f401xc -DCMAKE_BUILD_TYPE=Release
-cmake --build ForgeDriveMC/build-stm32 --parallel
+python3 tools/fd.py build tool debug
+python3 tools/fd.py build mc host-debug
+python3 tools/fd.py build mc stm32f401xc-release
 ```
+
+Each firmware preset uses an independent cache, generated drivers and generated
+application bindings. Do not run simultaneous builds of the same preset.
 
 ## Scenario and measurement guidance
 
