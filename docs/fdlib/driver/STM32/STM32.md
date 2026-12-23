@@ -1,6 +1,6 @@
 # STM32 driver backend
 
-The STM32 backend specializes [portable operations](../Driver.md) using device metadata, vendor headers and platform templates. A family listed in [device.py](../../../../fdlib/driver/stm32/gen/device.py) establishes metadata only. Check the specific device, available templates and generated output together.
+The STM32 backend specializes [portable operations](../index.md) using device metadata, vendor headers and platform templates. A family listed in [device.py](../../../../fdlib/driver/stm32/gen/device.py) establishes metadata only. Check the specific device, available templates and generated output together.
 
 ## How the backend specializes drivers
 

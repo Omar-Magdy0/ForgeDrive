@@ -1,4 +1,4 @@
-# 006 — Support runtime and compile-time driver polymorphism
+# Support runtime and compile-time driver polymorphism
 
 **Status** Accepted
 
@@ -10,7 +10,7 @@ Some callers only know the selected instance at runtime. Others always use the s
 
 ## Decision and rationale
 
-Generate both dispatch paths from one method description. Resource bindings remain fixed under [decision 001](001-Generation.md). Runtime selection chooses among the instances already generated.
+Generate both dispatch paths from one method description. Resource bindings remain fixed under [the resource binding decision](Generation.md). Runtime selection chooses among the instances already generated.
 
 | Caller knows | Example with a configured timer named Pulse | Reason |
 |---|---|---|
@@ -28,4 +28,4 @@ Runtime dispatch can add a branch. Specializations can duplicate code. The desig
 
 ## Evidence and related decisions
 
-See [api.j2](../../fdlib/driver/gen/api.j2), [method kinds](../fdlib/driver/Driver.md#method-kinds), [event binding](../fdlib/driver/Driver.md#binding-events) and the [Timer declarations](@${fdBase}$@/fdlib/driver/Timer.h).
+See [api.j2](@${fdBase}$@/fdlib/driver/gen/api.j2), [method kinds](../index.md#method-kinds), [event binding](../index.md#binding-events) and the [Timer declarations](@${fdBase}$@/fdlib/driver/Timer.h).

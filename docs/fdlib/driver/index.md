@@ -1,8 +1,8 @@
 # fdlib drivers
 
-The [driver layer](../../../fdlib/driver/) exposes operations through shared C declarations and generated instance interfaces. A backend implements those operations for a device or simulation environment. A behavioral driver such as [MC3P](Mc3p.md) coordinates several resources behind a single interface.
+The [driver layer](https://github.com/Omar-Magdy0/ForgeDrive/tree/main/fdlib/driver) exposes operations through shared C declarations and generated instance interfaces. A backend implements those operations for a device or simulation environment. A behavioral driver such as [MC3P](Mc3p.md) coordinates several resources behind a single interface.
 
-See [driver ownership and static binding](../../Decisions/001-Generation.md) and [runtime and compile-time dispatch](../../Decisions/006-DriverDispatch.md) for the design rationale.
+See [driver ownership and static binding](adr/Generation.md), [runtime and compile-time dispatch](adr/DriverDispatch.md) and [host MC3P ownership](adr/HostMc3p.md) for the design rationale.
 
 ## API navigation
 
@@ -13,14 +13,14 @@ See [driver ownership and static binding](../../Decisions/001-Generation.md) and
 | Delay or measure elapsed cycles | [Drv.h](@${fdBase}$@/fdlib/driver/Drv.h) — `FdDrv_Delay`, `FdDrv_CCntInit`, `FdDrv_CCnt`, `FdDrv_CCntFreq` | Delay takes milliseconds. Check availability and a nonzero frequency before converting a counter difference to time. |
 | [Schedule periodic work](Timer.md) | [Timer.h](@${fdBase}$@/fdlib/driver/Timer.h) — `Init`, `Frequency`, `PeriodNs`, `Enable`, `OnPeriod`, `OnChannel` | Configure the instance and supply required callbacks before enabling it. Verify the achievable period and callback context. |
 | Sample an analog input | [Adc.h](@${fdBase}$@/fdlib/driver/Adc.h) — `FdAdc_Calibrate`, `FdAdc_SampleSingle` | Check backend availability and ownership of the converter before sharing it with a scan. |
-| [Exchange bytes](Usbxch.md) | [Usbxch.h](@${fdBase}$@/fdlib/driver/Usbxch.h) — `Connected`, `Update`, `Write`, `Read`, `ReadReserve`, `ReadCommit` | Check progress. Retain unsent bytes. Consume both spans before committing for portable behavior. |
+| [Usbxch](Usbxch.md) | [Usbxch.h](@${fdBase}$@/fdlib/driver/Usbxch.h) — `Connected`, `Update`, `Write`, `Read`, `ReadReserve`, `ReadCommit` | Check progress. Retain unsent bytes. Consume both spans before committing for portable behavior. |
 | Coordinate phase outputs and measurements | [Mc3p.h](@${fdBase}$@/fdlib/driver/Mc3p.h) | See [MC3P configuration, commands and measurement storage](Mc3p.md). |
 
 ## Instances and ownership
 
 The configuration selects instances and binds resources. An instance name becomes part of generated symbols. Renaming it affects callers and callbacks. Keep handle lifetime and initialization consistent with the emitted definitions. Serialize changes to configuration against active callbacks. No shared synchronization or interrupt-safety guarantee applies to every driver.
 
-[Timer](Timer.md), [MC3P](Mc3p.md) and [Usbxch](Usbxch.md) use [api.j2](../../../fdlib/driver/gen/api.j2). Choose the binding that fits the caller. All bindings for one instance use the same generated handle. [Drv](Drv.md) exposes plain C functions directly to C and C++.
+[Timer](Timer.md), [MC3P](Mc3p.md) and [Usbxch](Usbxch.md) use [api.j2](@${fdBase}$@/fdlib/driver/gen/api.j2). Choose the binding that fits the caller. All bindings for one instance use the same generated handle. [Drv](Drv.md) exposes plain C functions directly to C and C++.
 
 ## Calling a method
 
@@ -70,8 +70,8 @@ The public event macro works only for events the backend actually calls. The sep
 
 ## Driver specialization
 
-1. [generate.py](../../../fdlib/driver/gen/generate.py) resolves the device through platform metadata, executes the supplied Python configuration and reads its `config` dictionary. Use trusted inputs. Top-level keys select candidate driver filenames.
-2. [drv.py](../../../fdlib/driver/gen/drv.py) collects GPIO and DMA assignments and derives MC3P mappings. The current path calls MC3P processing unconditionally and expects a `mc3p` entry.
+1. [generate.py](@${fdBase}$@/fdlib/driver/gen/generate.py) resolves the device through platform metadata, executes the supplied Python configuration and reads its `config` dictionary. Use trusted inputs. Top-level keys select candidate driver filenames.
+2. [drv.py](@${fdBase}$@/fdlib/driver/gen/drv.py) collects GPIO and DMA assignments and derives MC3P mappings. The current path calls MC3P processing unconditionally and expects a `mc3p` entry.
 3. Platform setup adds files, device capabilities and template helpers. Jinja renders the selected templates into a temporary directory. Some C and C++ files are templates and cannot be compiled directly.
 4. The platform FDGEN hook processes rendered output. Its work varies by [backend](#platforms). The generator replaces the destination contents and writes `.fd_manifest` with device metadata, generated paths and diagnostics.
 
@@ -83,7 +83,7 @@ venv/bin/python fdlib/driver/gen/generate.py "$configFile" -d "$device" -o "$out
 cat "$out/.fd_manifest"
 ```
 
-Inspect both `error` and `warning` arrays. Collected errors can coexist with a successful exit code. Missing candidate templates can be skipped. Check the actual files, compile the generated headers and link the selected backend and callbacks before relying on the interface. Change configuration, templates or generator inputs and regenerate. See the [generation decision](../../Decisions/001-Generation.md).
+Inspect both `error` and `warning` arrays. Collected errors can coexist with a successful exit code. Missing candidate templates can be skipped. Check the actual files, compile the generated headers and link the selected backend and callbacks before relying on the interface. Change configuration, templates or generator inputs and regenerate. See the [generation decision](adr/Generation.md).
 
 ## Platforms
 
@@ -92,4 +92,4 @@ Inspect both `error` and `warning` arrays. Collected errors can coexist with a s
 | [Host](Host/Host.md) | Simulation services, timing, locking and provider boundaries |
 | [STM32](STM32/STM32.md) | CMSIS feature discovery, FDGEN, IRQ binding and [MC3P implementation](STM32/Mc3p.md) |
 
-Return to [fdlib](../fdlib.md).
+Return to [fdlib](../index.md).

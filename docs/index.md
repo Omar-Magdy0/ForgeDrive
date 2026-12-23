@@ -12,9 +12,9 @@ ForgeDrive is organized around three principal components.
 
 | Component | Responsibility |
 | --- | --- |
-| **ForgeDriveMC** | Motor control firmware, control algorithms, estimation, commissioning, and application-level integration. |
-| **fdlib** | Reusable embedded drivers, middleware, communication protocols, and software utilities. |
-| **ForgeTool** | Host-side configuration, communication, data acquisition, diagnostics, and engineering tools. |
+| **[ForgeDriveMC](ForgeDriveMC/index.md)** | Motor control firmware, control algorithms, estimation, commissioning, and application-level integration. |
+| **[fdlib](fdlib/index.md)** | Reusable embedded drivers, middleware, communication protocols, and software utilities. |
+| **[ForgeTool](ForgeTool/index.md)** | Host-side configuration, communication, data acquisition, diagnostics, and engineering tools. |
 
 The platform targets embedded microcontrollers while supporting host-native execution for software-in-the-loop simulation, development, and verification.
 

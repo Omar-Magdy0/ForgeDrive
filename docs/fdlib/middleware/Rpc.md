@@ -32,7 +32,7 @@ There is no version field or schema negotiation in this envelope. Preserve metho
 ## Generate a registry
 
 1. Import `Fdrpc.proto` and assign each method an explicit `option (Fdrpc.id)`. Use 1–8191 for ordinary calls. The option is a protobuf `uint32` while the registry uses `uint16_t`. An omitted option defaults to zero.
-2. Follow the [generation workflow](../../CodeGeneration.md). The [plugin](../../../fdlib/middleware/Fdrpc/protoc-gen-fdrpc.py) collects imported services recursively, rejects duplicate IDs across the combined set and emits a sorted `registry` in the output file's stem namespace. Neither the duplicate check nor `validate()` rejects a lone zero ID.
+2. Follow the [generation workflow](../../CodeGeneration.md#rpc-registries). The [plugin](../../../fdlib/middleware/Fdrpc/protoc-gen-fdrpc.py) collects imported services recursively, rejects duplicate IDs across the combined set and emits a sorted `registry` in the output file's stem namespace. Neither the duplicate check nor `validate()` rejects a lone zero ID.
 3. Include the generated `.rpc.h`. Each service namespace exposes `Id_<method>`, `MethodTraits<…>::Arg` and `Ret`, and callback declarations. Define each callback once. `FDRPC_DEF(service, method, op)` binds `arg` and `ret` to typed references inside the callback. Return a `Rpc::DispatchSts` from `op`.
 4. Construct `Rpc::RpcServer<>` over the registry and call `validate()` before serving requests. It returns `DispatchSts_RegistryInvalid` for missing callbacks, null descriptors or IDs that fail strict ascending order. Dispatch skips this check. Keep the registry and descriptors alive and unchanged for the server's lifetime.
 

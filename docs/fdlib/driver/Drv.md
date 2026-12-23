@@ -1,6 +1,6 @@
 # Drv platform services
 
-[Drv.h](@${fdBase}$@/fdlib/driver/Drv.h) exposes startup, critical sections, delays and a cycle counter through a C interface. It also emits device identity macros. Unlike [instance drivers](Driver.md#instances-and-ownership), Drv exposes one global `FdDrv DRV`. See [Host](Host/Host.md#drv) and [STM32](STM32/STM32.md#drv) for the actual startup and timing behavior.
+[Drv.h](@${fdBase}$@/fdlib/driver/Drv.h) exposes startup, critical sections, delays and a cycle counter through a C interface. It also emits device identity macros. Unlike [instance drivers](index.md#instances-and-ownership), Drv exposes one global `FdDrv DRV`. See [Host](Host/Host.md#drv) and [STM32](STM32/STM32.md#drv) for the actual startup and timing behavior.
 
 ## Types and macros
 
@@ -23,7 +23,7 @@ The handle exposes `adc2Vlt` in volts per count and `adcRefVlt` in volts. Backen
 
 ## Events
 
-Drv declares no consumer events. [Instance event binding](Driver.md#binding-events) applies to drivers that declare callback symbols.
+Drv declares no consumer events. [Instance event binding](index.md#binding-events) applies to drivers that declare callback symbols.
 
 ## Critical sections
 

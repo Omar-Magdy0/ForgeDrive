@@ -51,7 +51,7 @@ The host test project fetches Catch2 v3.8.1 on first use. For offline builds,
 pass `--catch2-source PATH` to an existing checkout. CMake caches that path.
 CTest fails on an empty selection. ASan requires a compatible Debug compiler.
 The middleware command checks tracked files. Use `--write` only for a deliberate
-[bindings update](CodeGeneration.md).
+[bindings update](CodeGeneration.md#shared-middleware-bindings).
 
 ## Repository CLI
 
@@ -92,7 +92,7 @@ This puts each project under the chosen directory using its existing build direc
 (`fdmc`, `fdtool`, `test`). Keep the same setting for subsequent operations.
 Use a fresh root after moving a checkout or switching compilers.
 
-Firmware configure and build run [generation](CodeGeneration.md) first.
+Firmware configure and build run [generation](ForgeDriveMC/CodeGeneration.md) first.
 CMake consumes the resulting files. Direct CMake or IDE builds reuse them,
 so rerun the Python command after changing templates, schemas, device settings
 or generator code. Point the IDE at the selected tree's `compile_commands.json`.

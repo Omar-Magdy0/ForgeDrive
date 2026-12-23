@@ -23,7 +23,7 @@ python3 tools/fd.py UnitTests test debug
 python3 tools/fd.py UnitTests test debug --filter '^RPC '
 python3 tools/fd.py UnitTests test debug --filter DAQ
 ctest --test-dir test/build/debug -N
-python3 tools/fd.py mwgen
+python3 tools/fd.py middleware
 ```
 
 - [Ring and atomic cases](../test/fd/) build as ring_tests, atomic_tests and atomic_fallback_tests. The last forces the fallback macros.

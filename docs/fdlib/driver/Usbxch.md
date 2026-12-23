@@ -1,4 +1,4 @@
-# Usbxch byte exchange
+# Usbxch
 
 Usbxch provides a bidirectional byte stream. The caller owns message framing, retries and reconnect policy. A successful write reports local progress. It cannot establish that the peer received or processed a message.
 
@@ -10,7 +10,7 @@ Configure `usbxch.instances` with a named instance. The examples use `Link`. Che
 
 ## Methods
 
-Every operation below is an [instance method](Driver.md#method-kinds). For example, `FdUsbxch_Link_Update(&Link)`, `FdUsbxchInst_Update(Link)`, `FdUsbxch_Update(FdUsbxchInst_Link)` and `Fd::Link::Update()` select the same operation. `Fd::Link` aliases `Fd::Usbxch<FdUsbxchInst_Link>`.
+Every operation below is an [instance method](index.md#method-kinds). For example, `FdUsbxch_Link_Update(&Link)`, `FdUsbxchInst_Update(Link)`, `FdUsbxch_Update(FdUsbxchInst_Link)` and `Fd::Link::Update()` select the same operation. `Fd::Link` aliases `Fd::Usbxch<FdUsbxchInst_Link>`.
 
 
 | Purpose | [Usbxch.h](@${fdBase}$@/fdlib/driver/Usbxch.h) operations via `Fd::Link` | Contract |
@@ -24,7 +24,7 @@ Every operation below is an [instance method](Driver.md#method-kinds). For examp
 
 ## Events
 
-There are no public Usbxch events. The common generator emits `FdUsbxchInst_Event` for [symbol construction](Driver.md#binding-events), but no consumer callback is declared. Poll the methods above. USB class callbacks belong to the backend.
+There are no public Usbxch events. The common generator emits `FdUsbxchInst_Event` for [symbol construction](index.md#binding-events), but no consumer callback is declared. Poll the methods above. USB class callbacks belong to the backend.
 
 ## Sending incrementally
 

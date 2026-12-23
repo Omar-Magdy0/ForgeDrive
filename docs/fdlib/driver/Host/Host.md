@@ -1,6 +1,6 @@
 # Host driver backend
 
-The [host generator](../../../../fdlib/driver/host/gen/gen.py) adds the build files, system layer and simulation headers to the [shared pipeline](../Driver.md#driver-specialization). Its FDGEN hook writes device metadata to device.cmake. See [device.py](../../../../fdlib/driver/host/gen/device.py) for host capabilities.
+The [host generator](../../../../fdlib/driver/host/gen/gen.py) adds the build files, system layer and simulation headers to the [shared pipeline](../index.md#driver-specialization). Its FDGEN hook writes device metadata to device.cmake. See [device.py](../../../../fdlib/driver/host/gen/device.py) for host capabilities.
 
 ## Drv
 
@@ -24,6 +24,6 @@ ReadReserve drains available socket data into temporary storage and splits it ra
 
 ## MC3P provider boundary
 
-Each consumer owns its host MC3P implementation. The [generated MC3P API](../Mc3p.md) stays the same as on embedded targets. The consumer supplies the referenced instance handle, backend hooks, measurements and output operations. It chooses the motor model, fidelity, time stepping and any co-simulation interface. See [decision 005](../../../Decisions/005-HostMc3p.md).
+Each consumer owns its host MC3P implementation. The [generated MC3P API](../Mc3p.md) stays the same as on embedded targets. The consumer supplies the referenced instance handle, backend hooks, measurements and output operations. It chooses the motor model, fidelity, time stepping and any co-simulation interface. See [the host MC3P decision](../adr/HostMc3p.md).
 
 Check linkage and test the provider's model of current polarity, callback order, calibration and background scans independently. Do not infer physical peripheral behavior from host results.

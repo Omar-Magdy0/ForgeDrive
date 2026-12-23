@@ -1,59 +1,42 @@
 # Code generation
 
-ForgeDrive has three generation paths. Run commands from the repository root. The [build tools](Build.md) select the Python environment. [setup.sh](../tools/setup.sh) lists the dependencies, including Jinja2, nanopb, protobuf and the system protobuf compiler. Quote paths because the workspace may contain spaces.
+Choose the generator by the input that changed. Run commands from the repository root. See [build prerequisites](Build.md) for Python, Jinja2, nanopb and protobuf tools.
 
-## 1. fdlib drivers
+| Input | Output | Owner |
+|---|---|---|
+| Driver templates, device metadata and a hardware configuration | [Specialized drivers](#driver-specialization) | The application selects the device and output directory. |
+| Shared protobuf schemas and nanopb options | [Language bindings](#shared-middleware-bindings) | Shared middleware maintains the tracked files. |
+| A service schema and its imports | [RPC registry](#rpc-registries) | The service provider selects methods and supplies callbacks. |
 
-[generate.py](../fdlib/driver/gen/generate.py) is the Python driver generator. [ForgeDriveMC.py](../tools/ForgeDriveMC.py) runs it before CMake configuration with [fd_driver_conf.py](../ForgeDriveMC/fd_driver_conf.py), a device and an output directory.
+## Driver specialization
 
-- Edit shared templates in `fdlib/driver/` and target implementations in `fdlib/driver/host/` or `fdlib/driver/stm32/`. Some files with C or C++ extensions contain Jinja directives.
-- Inspect `gen/device.py` and `gen/gen.py` under the selected platform for device metadata and file selection. Check generated output when adding a template.
-- The generator renders into a temporary directory and replaces the contents of the destination on success. **Use a dedicated disposable output directory.** Never point it at a source tree, the repository root or a directory containing unrelated files.
+[generate.py](@${fdBase}$@/fdlib/driver/gen/generate.py) takes a Python configuration, a device and an output directory. Edit shared templates in `fdlib/driver/` and backend implementations in `fdlib/driver/host/` or `fdlib/driver/stm32/`. Some C and C++ files contain Jinja directives. The backend’s `gen/device.py` describes device resources and `gen/gen.py` selects files to render.
 
-To inspect generated host files without changing the active firmware target:
+**Use a dedicated disposable output directory.** After rendering succeeds the generator replaces the destination contents. Keep source files and unrelated artifacts outside that directory.
+
+Inspect the selected device, emitted files and the `error` and `warning` arrays in `.fd_manifest`. A successful process exit can coexist with configuration errors. See the [driver pipeline](fdlib/driver/index.md#driver-specialization) and [resource binding decision](fdlib/driver/adr/Generation.md).
+
+## Shared middleware bindings
+
+[middleware.py](@${fdBase}$@/tools/middleware.py) invokes `protoc` for [Fdrpc.proto](@${fdBase}$@/fdlib/middleware/Fdrpc/Fdrpc.proto) and [Daq.proto](@${fdBase}$@/fdlib/middleware/Daq/Daq.proto). Check [Daq.options](@${fdBase}$@/fdlib/middleware/Daq/Daq.options) for nanopb storage limits. Each schema produces nanopb C (`.npb.c`, `.npb.h`), C++ protobuf (`.pb.cc`, `.pb.h`) and Python (`_pb2.py`) bindings.
+
+Check the tracked files by regenerating them in a temporary directory and comparing bytes.
 
 ```sh
-out="$(mktemp -d)"
-.venv/bin/python fdlib/driver/gen/generate.py ForgeDriveMC/fd_driver_conf.py -d host -o "$out"
-ls "$out"
+python3 tools/fd.py middleware
 ```
 
-See the [driver pipeline](fdlib/driver/Driver.md#driver-specialization) and [configuration decision](Decisions/001-Generation.md).
-
-### Switching targets
-
-The firmware CLI writes drivers, toolchain and device configuration into
-`ForgeDriveMC/build/<device>/<mode>/fd_driver_gen/`. Each configuration has independent
-generated sources and a CMake cache. Never change DEVICE or compiler within an
-existing binary directory. Use separate directories for targets and build types.
-See the [build workflow](Build.md).
-
-The CLI runs both generators in a temporary directory and rejects driver
-manifest errors even if the generator exits successfully. It preserves timestamps
-on identical generated files. Check the generator's diagnostics and selected
-device in the run log.
-Do not run two operations on the same build tree simultaneously.
-
-## 2. Shared middleware bindings
-
-The shared middleware entry point is [middleware.py](../tools/middleware.py). It invokes `protoc` for [Fdrpc.proto](../fdlib/middleware/Fdrpc/Fdrpc.proto) and [Daq.proto](../fdlib/middleware/Daq/Daq.proto). Check [Daq.options](../fdlib/middleware/Daq/Daq.options) for nanopb storage limits.
+For an intentional update, wait until builds and tests have finished reading the shared files. Regenerate and review the diff for unexpected toolchain changes.
 
 ```sh
-python3 tools/fd.py mwgen --write
+python3 tools/fd.py middleware --write
 git diff -- fdlib/middleware/generated
 ```
 
-This produces nanopb C (`.npb.c`, `.npb.h`), C++ protobuf (`.pb.cc`, `.pb.h`) and Python (`_pb2.py`) bindings. Keep tracked generated artifacts consistent with their inputs. Review changes for tool-version churn. Preserve existing protobuf field numbers, enum values, RPC IDs and defaults unless deliberately migrating the protocol.
+Preserve field numbers, enum values, RPC IDs and defaults unless deliberately migrating the protocol. Regenerate dependent registries after updating shared bindings and rebuild affected consumers.
 
-## 3. Application middleware and RPC registry
+## RPC registries
 
-The Python middleware plugin is [protoc-gen-fdrpc.py](../fdlib/middleware/Fdrpc/protoc-gen-fdrpc.py). [ForgeDriveMC.py](../tools/ForgeDriveMC.py) configures its interpreter, copies `Fdrpc_pb2.py` into a temporary directory and runs the plugin alongside nanopb on [Fdmc.proto](../ForgeDriveMC/Fdmc/Fdmc.proto). Imported services contribute to the registry. Firmware outputs live in `ForgeDriveMC/build/<device>/<mode>/fdmc_generated/`. The tracked copies in `ForgeDriveMC/Fdmc/` remain the test fixtures consumed by host unit tests.
+The [FDRPC plugin](@${fdBase}$@/fdlib/middleware/Fdrpc/protoc-gen-fdrpc.py) reads method IDs using the generated `Fdrpc_pb2.py` module. Run it alongside nanopb for the service schema. Services from imported schemas also contribute methods, even when the importing file uses none of their message types directly.
 
-After a shared service change, run step 2 first, then reconfigure firmware for the intended target. For an application-only RPC change, reconfigure firmware directly. Check the generated method traits, registry entries and maximum sizes. Implement callbacks in [FdmcRpcDef.cpp](@${fdBase}$@/ForgeDriveMC/PmsmControl/FdmcRpcDef.cpp) using the existing macros. When intentionally changing schemas, compare the freshly generated `Fdmc.npb.c`,
-`Fdmc.npb.h` and `Fdmc.rpc.h` against the tracked copies in
-`ForgeDriveMC/Fdmc/`. Refresh those copies deliberately and review the diff
-before running host tests. Do not refresh shared bindings while other
-builds/tests are reading them. Rebuild affected consumers and run the
-[host tests](Verification.md).
-
-A successful protobuf generation alone does not verify a handler. Exercise dispatch with valid and invalid arguments and check the response and side effects.
+Inspect the generated `.rpc.h` for method IDs, argument and result types, registry entries and maximum sizes. Follow the [RPC contract](fdlib/middleware/Rpc.md#generate-a-registry) to implement callbacks. The shared binding check excludes service registries. [Verify dispatch](fdlib/middleware/Rpc.md#verification) with valid and invalid requests and check both the reply and handler side effects.

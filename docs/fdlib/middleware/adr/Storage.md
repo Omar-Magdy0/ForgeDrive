@@ -1,4 +1,4 @@
-# 002 — Publish typed channel arrays together
+# Publish typed channel arrays together
 
 **Status** Accepted
 
@@ -16,4 +16,4 @@ Retain registry-derived tuples and non-interleaved typed arrays. Publish all fie
 
 A delayed consumer holds all fields. Overflow drains the consecutive run before admitting new samples. Revisit the ownership model if independent clocks or multiple consumers become requirements.
 
-See the [producer contract](../fdlib/middleware/Daq.md#producer-and-consumer-contract), [implementation](../../fdlib/middleware/Daq/Daq.tpp) and [framing decision](003-Framing.md).
+See the [producer contract](../Daq.md#producer-and-consumer-contract), [implementation](@${fdBase}$@/fdlib/middleware/Daq/Daq.tpp) and [framing decision](Framing.md).

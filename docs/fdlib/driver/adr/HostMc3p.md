@@ -1,8 +1,8 @@
-# 005 — Consumers implement host MC3P behind the embedded API
+# Consumers implement host MC3P behind the embedded API
 
 **Status** Accepted
 
-**Scope** [MC3P](../fdlib/driver/Mc3p.md) and its [host integration](../fdlib/driver/Host/Host.md).
+**Scope** [MC3P](../Mc3p.md) and its [host integration](../Host/Host.md).
 
 ## Context and decision
 

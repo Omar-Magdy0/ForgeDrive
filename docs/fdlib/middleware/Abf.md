@@ -2,7 +2,7 @@
 
 ABFv0 carries one service payload per frame on a byte stream. A zero byte marks the start of a frame. Encoding removes zeros from the rest of the frame, so a receiver can find the next boundary after lost bytes. The caller supplies storage, moves bytes and routes completed frames by service ID.
 
-See [decision 007](../../Decisions/007-Abf.md) for the reasons behind service multiplexing, in-place encoding and header CRC coverage.
+See [the ABF framing decision](adr/Abf.md) for the reasons behind service multiplexing, in-place encoding and header CRC coverage.
 
 ## API navigation
 

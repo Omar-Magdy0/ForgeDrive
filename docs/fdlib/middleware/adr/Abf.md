@@ -1,4 +1,4 @@
-# 007 — Multiplex services with compact, incremental ABF framing
+# Multiplex services with compact, incremental ABF framing
 
 **Status** Accepted
 
@@ -27,4 +27,4 @@ The CRC excludes the sync marker and payload. A changed payload can pass framing
 
 ## Evidence and related decisions
 
-See the [wire contract](../fdlib/middleware/Abf.md#wire-format), [implementation](../../fdlib/middleware/Abf.c), [wire vectors](../../test/middleware/test_abf.c) and [stream tests](@${fdBase}$@/test/middleware/test_ABFStream.cpp). The [DAQ framing decision](003-Framing.md) governs how one service uses ABF.
+See the [wire contract](../Abf.md#wire-format), [implementation](@${fdBase}$@/fdlib/middleware/Abf.c), [wire vectors](@${fdBase}$@/test/middleware/test_abf.c) and [stream tests](@${fdBase}$@/test/middleware/test_ABFStream.cpp). The [DAQ framing decision](Framing.md) governs how one service uses ABF.

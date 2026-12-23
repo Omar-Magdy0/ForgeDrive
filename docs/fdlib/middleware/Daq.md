@@ -13,7 +13,7 @@ The DAQ codec captures synchronized channels at a common rate. A producer pushes
 | Receive | [DaqDecoder.h](@${fdBase}$@/fdlib/middleware/Daq/DaqDecoder.h) — `Daq::StreamDecoder::Configure`, `Decode`, `SampleBits` | [Storage and publication](#using-the-production-decoder) |
 | Monitor and recover | [DaqDecoder.h](@${fdBase}$@/fdlib/middleware/Daq/DaqDecoder.h) — `Synced`, `Rate`, `NextCounter`, `FirstCounter`, `Count`, `TransportLost`, `Stats` | [Loss handling](#receiver-recovery). Use timing while synchronized and batch accessors upon Complete. |
 
-The [template implementation](../../../fdlib/middleware/Daq/Daq.tpp) owns typed storage and publication. [Shared encoding](@${fdBase}$@/fdlib/middleware/Daq/Daq.cpp) handles batch policy and compression. The codec uses fixed storage and caller buffers without heap allocation. The [storage decision](../../Decisions/002-Storage.md) and [wire decision](../../Decisions/003-Framing.md) explain the boundaries.
+The [template implementation](../../../fdlib/middleware/Daq/Daq.tpp) owns typed storage and publication. [Shared encoding](@${fdBase}$@/fdlib/middleware/Daq/Daq.cpp) handles batch policy and compression. The codec uses fixed storage and caller buffers without heap allocation. The [storage decision](adr/Storage.md) and [wire decision](adr/Framing.md) explain the boundaries.
 
 ## Add a stream
 
@@ -230,7 +230,7 @@ ABF's CRC covers the service ID, size and first MCOBS code. It does not protect 
 
 ## Using the production decoder
 
-[StreamDecoder](@${fdBase}$@/fdlib/middleware/Daq/DaqDecoder.h) supports host and embedded use through a [single portable implementation](../../Decisions/004-Decoder.md). Compile [DaqDecoder.cpp](@${fdBase}$@/fdlib/middleware/Daq/DaqDecoder.cpp) with the generated nanopb headers. The core has no driver, ETL, USB or GUI dependency. Use one instance per stream and route decoded ABF service 127 payloads by their high address nibble.
+[StreamDecoder](@${fdBase}$@/fdlib/middleware/Daq/DaqDecoder.h) supports host and embedded use through a [single portable implementation](adr/Decoder.md). Compile [DaqDecoder.cpp](@${fdBase}$@/fdlib/middleware/Daq/DaqDecoder.cpp) with the generated nanopb headers. The core has no driver, ETL, USB or GUI dependency. Use one instance per stream and route decoded ABF service 127 payloads by their high address nibble.
 
 The example below uses the two-channel axis registry defined above. The channel widths sum to six bytes per tick. A 64-tick buffer therefore requires 384 bytes.
 

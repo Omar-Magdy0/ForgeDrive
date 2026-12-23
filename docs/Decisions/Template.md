@@ -1,4 +1,4 @@
-# NNN — Decision title
+# Decision title
 
 **Status** Proposed
 

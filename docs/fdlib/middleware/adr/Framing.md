@@ -1,4 +1,4 @@
-# 003 — Keep packing independent of block framing
+# Keep packing independent of block framing
 
 **Status** Accepted
 
@@ -16,4 +16,4 @@ Carry one block per payload. Select packing through channel discovery independen
 
 Each block pays framing overhead. Older readers may silently assume Simple-8b. A Sync restores predictor state without supplying descriptors. Revisit negotiation if mixed-version deployment requires reliable capability detection. Require interoperability and loss tests before changing the contract.
 
-See the [schema](../../fdlib/middleware/Daq/Daq.proto), [wire format](../fdlib/middleware/Daq.md#discovery-and-wire-format), [storage](002-Storage.md) and [decoder](004-Decoder.md).
+See the [schema](@${fdBase}$@/fdlib/middleware/Daq/Daq.proto), [wire format](../Daq.md#discovery-and-wire-format), [storage](Storage.md) and [decoder](Decoder.md).

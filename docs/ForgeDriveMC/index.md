@@ -28,11 +28,11 @@ flowchart LR
 
 The initial configuration uses 20 kHz PWM and 4 kHz XMC. Check the applied configuration for runtime rates. The requested task periods are 1 ms for communication and 5 ms for control. DrainDaq budgets up to 12 processing attempts per pass. A call may return None while waiting for samples. Two consecutive idle results, a pending write or an error end the pass early.
 
-On host, the scheduler runs on a separate thread from the simulation UI. Follow [ownership](#ownership-and-concurrency) when sharing state. On the desktop, check [current receiver integration](../ForgeTool/ForgeTool.md) before tracing a frame into a plot.
+On host, the scheduler runs on a separate thread from the simulation UI. Follow [ownership](#ownership-and-concurrency) when sharing state. On the desktop, check [current receiver integration](../ForgeTool/index.md) before tracing a frame into a plot.
 
 ## Ownership and concurrency
 
-Trace [Sys.cpp](@${fdBase}$@/ForgeDriveMC/PmsmControl/Sys.cpp), [Daq.tpp](../fdlib/middleware/Daq/Daq.tpp) and [AbfTx.h](@${fdBase}$@/ForgeDriveMC/PmsmControl/AbfTx.h) together when changing scheduling or buffers.
+Trace [Sys.cpp](@${fdBase}$@/ForgeDriveMC/PmsmControl/Sys.cpp), [Daq.tpp](@${fdBase}$@/fdlib/middleware/Daq/Daq.tpp) and [AbfTx.h](@${fdBase}$@/ForgeDriveMC/PmsmControl/AbfTx.h) together when changing scheduling or buffers.
 
 | Resource | Writer or owner | Handoff |
 | --- | --- | --- |
@@ -46,7 +46,7 @@ Trace [Sys.cpp](@${fdBase}$@/ForgeDriveMC/PmsmControl/Sys.cpp), [Daq.tpp](../fdl
 
 - Identify the writer and reader in each execution context. A second diagnostic consumer needs its own handoff. Advancing the same tail would release samples still in use.
 - Preserve release publication of head after all writes and acquire observation before reads. Tail publication and observation protect reuse in the other direction. Keep the counter and head snapshot coherent. Never mix manual commits with an active codec reservation.
-- Use [AtomicGuard](@${fdBase}$@/fdlib/fd/Atomic.h) for short coupled updates. The [host driver](@${fdBase}$@/fdlib/driver/host/Drv.cpp) uses a recursive mutex. [STM32](../fdlib/driver/stm32/Drv.c) restores the saved interrupt mask on exit. A guard only coordinates participating host threads. Check readers as well as writers when a pair such as d/q must be coherent.
+- Use [AtomicGuard](@${fdBase}$@/fdlib/fd/Atomic.h) for short coupled updates. The [host driver](@${fdBase}$@/fdlib/driver/host/Drv.cpp) uses a recursive mutex. [STM32](@${fdBase}$@/fdlib/driver/stm32/Drv.c) restores the saved interrupt mask on exit. A guard only coordinates participating host threads. Check readers as well as writers when a pair such as d/q must be coherent.
 - Keep blocking I/O outside critical sections. ABF mutates payload data during framing. Reframing pending bytes or reusing their storage on a short write corrupts the transfer.
 
 ### Failure probes
@@ -55,8 +55,15 @@ Stall transmission mid-frame, wrap the ring while a reservation is live, then re
 
 ## Service integration
 
-See [control numerics](../ControlNumerics.md) for conversions and axis signs. Device configuration lives in [fd_driver_conf.py](../ForgeDriveMC/fd_driver_conf.py). For a peripheral change, follow the selected template to the generated instance and its callback.
+See [control numerics](../ControlNumerics.md) for conversions and axis signs. Device configuration lives in [fd_driver_conf.py](@${fdBase}$@/ForgeDriveMC/fd_driver_conf.py). For a peripheral change, [regenerate the drivers](CodeGeneration.md) and follow the selected template to the generated instance and its callback.
 
 [Sys.h](@${fdBase}$@/ForgeDriveMC/PmsmControl/Sys.h) owns stream order and channel descriptors. Check the tuple order at each Push when extending discovery. The five PWM fields take ten bytes per slot before state and alignment. See the [DAQ contract](../fdlib/middleware/Daq.md) for ring capacity, compression and loss.
 
-[Fdmc.proto](../ForgeDriveMC/Fdmc/Fdmc.proto) imports services for [registry generation](../CodeGeneration.md). The [StreamSync handler](@${fdBase}$@/ForgeDriveMC/PmsmControl/FdmcRpcDef.cpp) checks the packed byte range, extracts the stream and indexes the codec by that stream. It ignores the channel nibble. Thus 0x02 requests PWM and 0x10 requests XMC. Test an out-of-range stream and a value above 255 as well as valid requests. Distinguish dispatch success from the returned DAQ error.
+[Fdmc.proto](@${fdBase}$@/ForgeDriveMC/Fdmc/Fdmc.proto) imports services for [registry generation](CodeGeneration.md#rpc-registry-and-test-fixtures). The [StreamSync handler](@${fdBase}$@/ForgeDriveMC/PmsmControl/FdmcRpcDef.cpp) checks the packed byte range, extracts the stream and indexes the codec by that stream. It ignores the channel nibble. Thus 0x02 requests PWM and 0x10 requests XMC. Test an out-of-range stream and a value above 255 as well as valid requests. Distinguish dispatch success from the returned DAQ error.
+
+## Related decisions
+
+- [Consumer-owned host MC3P](../fdlib/driver/adr/HostMc3p.md)
+- [Typed channel storage](../fdlib/middleware/adr/Storage.md)
+- [Independent packing and framing](../fdlib/middleware/adr/Framing.md)
+- [Compact, incremental ABF framing](../fdlib/middleware/adr/Abf.md)

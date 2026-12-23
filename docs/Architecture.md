@@ -4,9 +4,9 @@ This page is the repository index. Start with the owner of the behavior you want
 
 | Owner | Responsibility and entry points |
 |---|---|
-| [fdlib](fdlib/fdlib.md) | Independent embedded infrastructure. Core primitives, numerical algorithms, middleware and generated drivers can be used separately. |
-| [ForgeDriveMC](ForgeDriveMC/ForgeDriveMC.md) | Motor-control application, device configuration, real-time scheduling, host simulation and service handlers. See [control numerics](ControlNumerics.md). |
-| [ForgeTool](ForgeTool/ForgeTool.md) | Desktop connections, RPC inspection and reception of device data. |
+| [fdlib](fdlib/index.md) | Independent embedded infrastructure. Core primitives, numerical algorithms, middleware and generated drivers can be used separately. |
+| [ForgeDriveMC](ForgeDriveMC/index.md) | Motor-control application, device configuration, real-time scheduling, host simulation and service handlers. See [control numerics](ControlNumerics.md). |
+| [ForgeTool](ForgeTool/index.md) | Desktop connections, RPC inspection and reception of device data. |
 | [EcoJM](../EcoJM/CMakeLists.txt) | Separate application with its own startup and platform selection. Inspect its build independently of ForgeDriveMC. |
 | [Host verification](Verification.md) | Independent test project and checks for shared components and integration boundaries. |
 | [Generation](CodeGeneration.md) | Driver specialization, shared bindings and application RPC registries. |

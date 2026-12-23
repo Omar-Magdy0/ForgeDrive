@@ -2,7 +2,7 @@
 
 MC3P combines phase-state and duty commands with measurements synchronized to modulation. A separate background scan serves slower channels. The caller chooses the control algorithm, supplies calibrated scales and owns the callback workload.
 
-Start with the [driver model](Driver.md) and [declaration template](@${fdBase}$@/fdlib/driver/Mc3p.h). The following names use a generated instance called `Bridge`. Substitute the configured name consistently. Check [host provider requirements](Host/Host.md) or [STM32 resource and implementation limits](STM32/Mc3p.md) before relying on a feature.
+Start with the [driver model](index.md) and [declaration template](@${fdBase}$@/fdlib/driver/Mc3p.h). The following names use a generated instance called `Bridge`. Substitute the configured name consistently. Check [host provider requirements](Host/Host.md) or [STM32 resource and implementation limits](STM32/Mc3p.md) before relying on a feature.
 
 ## Types and macros
 
@@ -12,11 +12,11 @@ Start with the [driver model](Driver.md) and [declaration template](@${fdBase}$@
 | `FdMc3pMode`, `FdMc3pSector`, `FdMc3pPhaseState`, `FdMc3pSectorMap` | Operating mode, sector and U/V/W states. `IS_TRAP_SECTOR` and `IS_SVM_SECTOR` classify sectors. |
 | `FdMc3pCsType`, `FdMc3pSync`, `FdMc3pSvmData`, `FdMc3pTrapData` | Sensing topology, logical scale index and scan destinations. `FDMC3P_SYNC_CHANNELS_MAX` and `FDMC3P_BG_CHANNELS_MAX` bound storage. |
 
-See [conversion macros](#units-and-scaling) and [handle access for every binding](Driver.md#calling-a-method).
+See [conversion macros](#units-and-scaling) and [handle access for every binding](index.md#calling-a-method).
 
 ## Methods
 
-Use any [binding](Driver.md#calling-a-method). Init, ReconfigurePwm, BgStartConv, ReadSync and all Write methods are instance-specific. ScaleSet and ScaleGet are shared handle methods. For example, `FdMc3pInst_ScaleSet(Bridge, index, pair)` and `FdMc3p_ScaleSet(FdMc3pInst_Bridge, index, pair)` both forward to `FdMc3pHandle_ScaleSet(&Bridge, index, pair)`. ScaleCompute is [instance-independent](Driver.md#method-kinds). The plain inline helpers `FdMc3p_Sector2Mode` and `FdMc3p_SaturateQ15` take their inputs directly.
+Use any [binding](index.md#calling-a-method). Init, ReconfigurePwm, BgStartConv, ReadSync and all Write methods are instance-specific. ScaleSet and ScaleGet are shared handle methods. For example, `FdMc3pInst_ScaleSet(Bridge, index, pair)` and `FdMc3p_ScaleSet(FdMc3pInst_Bridge, index, pair)` both forward to `FdMc3pHandle_ScaleSet(&Bridge, index, pair)`. ScaleCompute is [instance-independent](index.md#method-kinds). The plain inline helpers `FdMc3p_Sector2Mode` and `FdMc3p_SaturateQ15` take their inputs directly.
 
 
 | Operation | Generated API from [Mc3p.h](@${fdBase}$@/fdlib/driver/Mc3p.h) | Contract |
@@ -31,7 +31,7 @@ Use any [binding](Driver.md#calling-a-method). Init, ReconfigurePwm, BgStartConv
 
 ## Events
 
-Use the [event binding macro](Driver.md#binding-events) or the corresponding C symbol from [Mc3p.h](@${fdBase}$@/fdlib/driver/Mc3p.h). Both callbacks take no arguments.
+Use the [event binding macro](index.md#binding-events) or the corresponding C symbol from [Mc3p.h](@${fdBase}$@/fdlib/driver/Mc3p.h). Both callbacks take no arguments.
 
 | Definition signature | Expanded symbol | When called |
 |---|---|---|

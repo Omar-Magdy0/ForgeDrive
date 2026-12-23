@@ -4,13 +4,13 @@ Timer schedules periodic callbacks for a named instance. The portable API contro
 
 ## Types and macros
 
-Each `timer.instances` entry supplies a unique `name`. The examples assume `Pulse`. [Generation](Driver.md#instances-and-ownership) creates a handle, instance ID and C++ alias. The current `FdTimerHandle` has no public configuration fields. Configure the instance through its operations.
+Each `timer.instances` entry supplies a unique `name`. The examples assume `Pulse`. [Generation](index.md#instances-and-ownership) creates a handle, instance ID and C++ alias. The current `FdTimerHandle` has no public configuration fields. Configure the instance through its operations.
 
 `FdTimerInst` identifies a runtime instance. `FdTimerInst_Count` and `Fd::TimerBase::Count()` give the configured count. Use `FdTimerInst_Handle(Pulse)`, `FdTimer_Handle(FdTimerInst_Pulse)` or `Fd::Pulse::Handle()` for the same handle.
 
 ## Methods
 
-All methods are [instance methods](Driver.md#method-kinds). For example, choose `FdTimer_Pulse_Enable(&Pulse, true)`, `FdTimerInst_Enable(Pulse, true)`, `FdTimer_Enable(FdTimerInst_Pulse, true)` or `Fd::Pulse::Enable(true)`. The alias is `Fd::Timer<FdTimerInst_Pulse>`.
+All methods are [instance methods](index.md#method-kinds). For example, choose `FdTimer_Pulse_Enable(&Pulse, true)`, `FdTimerInst_Enable(Pulse, true)`, `FdTimer_Enable(FdTimerInst_Pulse, true)` or `Fd::Pulse::Enable(true)`. The alias is `Fd::Timer<FdTimerInst_Pulse>`.
 
 | Operation | [Timer.h](@${fdBase}$@/fdlib/driver/Timer.h) entry point | Behavior |
 |---|---|---|
@@ -23,7 +23,7 @@ Both current implementations return zero from Init, Frequency and Enable. The ge
 
 ## Events
 
-See the [binding example](Driver.md#binding-events) for both definitions. The callback names come from [Timer.h](@${fdBase}$@/fdlib/driver/Timer.h).
+See the [binding example](index.md#binding-events) for both definitions. The callback names come from [Timer.h](@${fdBase}$@/fdlib/driver/Timer.h).
 
 | Event | Definition signature | Contract |
 |---|---|---|

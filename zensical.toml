@@ -10,12 +10,68 @@ repo_url = "https://github.com/Omar-Magdy0/ForgeDrive"
 site_url = "https://Omar-Magdy0.github.io/ForgeDrive/"
 edit_uri = "edit/main/docs/"
 
+nav = [
+    { "Home" = "index.md" },
+    { "Overview" = [
+        { "Architecture" = "Architecture.md" },
+        { "fdlib" = "fdlib/index.md" },
+        { "Build" = "Build.md" },
+        { "Verification" = "Verification.md" },
+        { "Contributing" = "CONTRIBUTING.md" },
+        { "Engineering rules" = "EngineeringRules.md" },
+        { "Naming" = "Naming.md" },
+        { "Code generation" = "CodeGeneration.md" },
+        { "Documentation" = "Documentation.md" },
+        { "ADR workflow" = "Decisions/README.md" },
+        { "ADR template" = "Decisions/Template.md" },
+        { "Licensing" = "Licensing.md" },
+    ] },
+    { "Driver" = [
+        { "Overview" = "fdlib/driver/index.md" },
+        { "Drv" = "fdlib/driver/Drv.md" },
+        { "MC3P" = "fdlib/driver/Mc3p.md" },
+        { "Timer" = "fdlib/driver/Timer.md" },
+        { "Usbxch" = "fdlib/driver/Usbxch.md" },
+        { "Host" = "fdlib/driver/Host/Host.md" },
+        { "STM32" = [
+            { "Overview" = "fdlib/driver/STM32/STM32.md" },
+            { "MC3P" = "fdlib/driver/STM32/Mc3p.md" },
+        ] },
+        { "ADRs" = [
+            { "Resource binding" = "fdlib/driver/adr/Generation.md" },
+            { "Host MC3P ownership" = "fdlib/driver/adr/HostMc3p.md" },
+            { "Driver dispatch" = "fdlib/driver/adr/DriverDispatch.md" },
+        ] },
+    ] },
+    { "Middleware" = [
+        { "Overview" = "fdlib/middleware/index.md" },
+        { "ABF" = "fdlib/middleware/Abf.md" },
+        { "RPC" = "fdlib/middleware/Rpc.md" },
+        { "DAQ" = "fdlib/middleware/Daq.md" },
+        { "ADRs" = [
+            { "DAQ storage" = "fdlib/middleware/adr/Storage.md" },
+            { "DAQ framing" = "fdlib/middleware/adr/Framing.md" },
+            { "DAQ decoder" = "fdlib/middleware/adr/Decoder.md" },
+            { "ABF framing" = "fdlib/middleware/adr/Abf.md" },
+        ] },
+    ] },
+    { "Projects" = [
+        { "ForgeDriveMC" = [
+            { "Overview" = "ForgeDriveMC/index.md" },
+            { "Code generation" = "ForgeDriveMC/CodeGeneration.md" },
+            { "Control numerics" = "ControlNumerics.md" },
+        ] },
+        { "ForgeTool" = [
+            { "Overview" = "ForgeTool/index.md" },
+        ] },
+    ] },
+]
+
 [project.theme]
 language = "en"
 variant = "modern"
 
 features = [
-    "navigation.sections",
     "navigation.top",
     "navigation.path",
     "navigation.footer",

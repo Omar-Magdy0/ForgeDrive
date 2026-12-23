@@ -1,4 +1,4 @@
-# 001 — Bind driver resources at build time
+# Bind driver resources at build time
 
 **Status** Accepted
 
@@ -30,4 +30,4 @@ The current generator replaces its destination. Shared output directories can ca
 
 ## Evidence and related decisions
 
-[Resource processing](../../fdlib/driver/gen/drv.py) checks named DMA conflicts. The [STM32 generator](../../fdlib/driver/stm32/gen/gen.py) collects clock and interrupt directives. These checks do not prove that every mapping is correct. See the [driver pipeline](../fdlib/driver/Driver.md#driver-specialization), [generation procedures](../CodeGeneration.md), [API dispatch](006-DriverDispatch.md) and [consumer-owned host simulation](005-HostMc3p.md).
+[Resource processing](@${fdBase}$@/fdlib/driver/gen/drv.py) checks named DMA conflicts. The [STM32 generator](@${fdBase}$@/fdlib/driver/stm32/gen/gen.py) collects clock and interrupt directives. These checks do not prove that every mapping is correct. See the [driver pipeline](../index.md#driver-specialization), [generation procedures](../../../CodeGeneration.md), [API dispatch](DriverDispatch.md) and [consumer-owned host simulation](HostMc3p.md).
