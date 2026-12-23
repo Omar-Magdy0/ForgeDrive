@@ -1,87 +1,122 @@
 # Build and development commands
 
-Use CMake 3.25 or newer, Ninja, the existing host compiler and ARM GNU toolchain,
-and the repository's Python environment and dependencies (see the setup script).
-Run commands from the repository root unless noted.
+Run the examples from the repository root. Use Python 3.12 or newer for firmware
+generation, CMake 3.25 or newer, Ninja and the relevant host or ARM GNU compiler.
+See [setup.sh](../tools/setup.sh) for system and Python dependencies on Ubuntu.
+The tools use the repository's `.venv` for generation when present and otherwise
+use the invoking interpreter. Firmware generation uses a POSIX plugin launcher.
+Host simulation also uses the POSIX FreeRTOS port.
 
-The CLI is a lightweight wrapper around CMake presets; it does not implement
-its own compiler or build configuration. It needs only Python 3.8+ for orchestration.
-ForgeDriveMC currently uses a POSIX FreeRTOS host port and POSIX protoc plugin
-launchers, so Windows-native firmware/SIL support still requires porting.
-Use the current supported Ubuntu environment for initial validation.
+## Project commands
 
-## Commands
+Each script supports `configure`, `build` and `clean`. A build includes
+configuration. Plain `clean` invokes the CMake clean target and preserves the cache.
+Debug is the default. Use `--release` for Release, `-j 4` to bound compilation,
+and `--dry-run` to inspect commands without acquiring locks or writing reports.
+
+```sh
+python3 tools/ForgeDriveMC.py generate --device host
+python3 tools/ForgeDriveMC.py configure --device host
+python3 tools/ForgeDriveMC.py build --device stm32f401xc --release
+python3 tools/ForgeTool.py build
+python3 tools/ForgeTool.py build --asan
+python3 tools/ForgeTool.py clean
+python3 tools/UnitTests.py test --filter DAQ --test-jobs 2
+python3 tools/UnitTests.py test --asan
+python3 tools/middleware.py
+```
+
+ForgeTool and UnitTests support `--asan` with a Debug build and a compiler
+that supports AddressSanitizer. It is off by default. Use
+`python3 tools/fd.py ForgeTool build --asan` to build the instrumented desktop
+executable in `ForgeTool/build/asan/`. Use `clean --asan` to clean only that tree.
+
+**`clean -a` (or `--all`) deletes entire build type directories**, including
+CMake caches, generated files, downloaded dependencies and incomplete builds.
+The next build starts from scratch and may need network access.
+
+```sh
+python3 tools/fd.py clean -a --dry-run
+python3 tools/fd.py clean -a
+python3 tools/ForgeTool.py clean -a
+python3 tools/ForgeDriveMC.py clean -a --device host
+```
+
+The repository command covers all projects and firmware devices. The project
+commands limit deletion to that project and optionally one firmware device.
+Missing directories are skipped. All selected trees are locked before deletion
+and share one run report. Run history under `.fd/runs/` is preserved.
+
+The host test project fetches Catch2 v3.8.1 on first use. For offline builds,
+pass `--catch2-source PATH` to an existing checkout. CMake caches that path.
+CTest fails on an empty selection. ASan requires a compatible Debug compiler.
+The middleware command checks tracked files. Use `--write` only for a deliberate
+[bindings update](CodeGeneration.md).
+
+## Repository CLI
+
+[fd.py](../tools/fd.py) lists projects and uses each project's own command
+parser. Run `fd.py PROJECT --help` to see its operations, then
+`fd.py PROJECT OPERATION --help` for the arguments.
 
 ```sh
 python3 tools/fd.py list
-python3 tools/fd.py build mc stm32f401xc-release
-python3 tools/fd.py build mc stm32f401xc-debug
-python3 tools/fd.py build mc host-debug
-python3 tools/fd.py build tool debug
-python3 tools/fd.py test debug
-python3 tools/fd.py test debug --filter DAQ
-python3 tools/fd.py test asan
+python3 tools/fd.py ForgeDriveMC --help
+python3 tools/fd.py ForgeDriveMC build --help
+python3 tools/fd.py ForgeDriveMC generate --device host
+python3 tools/fd.py ForgeDriveMC build --device stm32f401xc --release
+python3 tools/fd.py ForgeTool build
+python3 tools/fd.py UnitTests test debug
+python3 tools/fd.py middleware
+python3 tools/fd.py jobs --limit 5 --json
+python3 tools/fd.py logs --follow
 ```
 
-Use `--jobs 4` on build or test to limit parallel compilation. ASan requires
-a compatible host compiler. CTest fails when no tests match.
+Use `list --json` for project paths and operations and `jobs --json` for full run records.
+The project keys in discovery output and new run records are `ForgeDriveMC`,
+`ForgeTool` and `UnitTests`. Older records retain their original names.
+Existing commands such as `build mc stm32f401xc-release`, `build fdtool`
+and `test debug` still work.
 
-## Native CMake
+## Build trees and IDEs
 
-Each project has its own source root and CMakePresets.json. For example:
+| Project | Default directory |
+|---|---|
+| ForgeDriveMC | `ForgeDriveMC/build/<device>/<debug or release>` |
+| ForgeTool | `ForgeTool/build/<debug, release or asan>` |
+| UnitTests | `test/build/<debug, release or asan>` |
 
-```sh
-cd ForgeDriveMC
-cmake --preset stm32f401xc-release
-cmake --build --preset stm32f401xc-release
-# Or configure and build in one command:
-cmake --workflow --preset stm32f401xc-release
-```
+Set `FD_BUILD_ROOT` to use a separate tree, for example
+`FD_BUILD_ROOT="$PWD/.fd/build" python3 tools/fd.py UnitTests test debug`.
+This puts each project under the chosen directory using its existing build directory key
+(`fdmc`, `fdtool`, `test`). Keep the same setting for subsequent operations.
+Use a fresh root after moving a checkout or switching compilers.
 
-From the test directory: `cmake --workflow --preset debug` configures, builds
-and executes the host tests. Choose the corresponding configure preset in IDEs.
+Firmware configure and build run [generation](CodeGeneration.md) first.
+CMake consumes the resulting files. Direct CMake or IDE builds reuse them,
+so rerun the Python command after changing templates, schemas, device settings
+or generator code. Point the IDE at the selected tree's `compile_commands.json`.
+Firmware executables live under `bin/` in that tree.
 
-## Isolation
+CLI locks cover a complete operation per build tree. Separate trees can build
+concurrently. Shared binding writes exclude CLI builds and checks. Direct CMake
+and IDE invocations bypass locking. Use separate worktrees for concurrent edits.
+After abrupt termination, check the owner in `.fd/locks/` and verify that no
+process is active before removing a stale lock.
 
-Each project uses build/<preset>/ for CMake cache, intermediate objects and
-artifacts. Firmware also puts generated drivers, the generated toolchain
-and application RPC/nanopb bindings inside that preset.
+## Reports and automation
 
-- Use one build directory per device, build type, and toolchain variant.
-- Do not change device or compiler in an existing cache. For a new compiler
-  variant add a distinct preset (local overrides in CMakeUserPresets.json).
-- New devices need a compatible board/resource configuration, vendor headers,
-  linker script and generator backend; a preset is not evidence of support.
-- Do not run two builds of the same preset concurrently. The CLI guards
-  against that, but direct CMake/IDE invocations do not use its lock.
-- The shared tracked protocol bindings remain a version-controlled input.
-  Follow [Code generation](CodeGeneration.md) to refresh them deliberately.
-- Source edits in the same checkout are not isolated. Use a Git worktree for
-  independent agent edits; do not regenerate shared files concurrently.
+Each admitted job streams output and writes `output.log` and `result.json`
+under `.fd/runs/<run-id>/`. The JSON includes configuration, commands, step
+timings, status and exit code. CTest also writes `tests.xml` in JUnit format. The JSON record includes
+its path and test totals under `junit` and `test_summary`.
+Use `python3 tools/fd.py logs RUN_ID` for one run. Omitting the ID selects the
+latest start time. An invalid invocation or lock conflict exits with code 2.
+A failed command stops subsequent steps and returns its exit status.
 
-Expected firmware ELF is under build/<preset>/bin/; post-build .hex, .bin
-and linker map outputs are normally under build/<preset>/.
-Use compile_commands.json from the selected preset for clangd.
-Update existing VSCode launch paths to the corresponding preset binaries
-before debugging. Do not reuse the older shared build caches.
+In GitHub Actions, the CLI writes `run_id` and `run_dir` to `GITHUB_OUTPUT`.
+Use one invocation per step and upload the step's directory even on failure.
+Run `python3 -m unittest discover -s tools` for the tooling regression tests.
 
-## Run visibility
-
-Every CLI invocation of build/test records commands and working directory,
-combined output and final exit code in:
-
-```text
-.fd/runs/<run-id>/output.log
-.fd/runs/<run-id>/result.json
-```
-
-The CLI streams output while running. On Linux, open another terminal and use
-`tail -F .fd/runs/<run-id>/output.log` for the printed run path.
-On Windows PowerShell, use `Get-Content <path> -Wait`.
-These files capture only executions through the CLI, not an agent's internal
-reasoning or arbitrary shell activity. A terminated process may leave a lock
-or incomplete record; inspect it and verify no build is active before removing
-the stale lock. The locks are per checkout and per preset.
-
-A successful build is not evidence of safe hardware operation. Flashing and
-hardware actuation are outside the scope of this CLI.
+Builds and host tests do not validate physical hardware. The CLI does not flash
+or actuate devices.

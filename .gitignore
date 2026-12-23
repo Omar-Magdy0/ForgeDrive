@@ -54,6 +54,7 @@ tools/env
 # Documentation tooling
 .venv-docs/
 site/
+.code/
 
 # Local CMake overrides and engineering run records
 CMakeUserPresets.json

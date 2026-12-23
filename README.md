@@ -44,21 +44,20 @@ This repository is open to contributions, ideas, bug reports, and platform ports
 | [`test/`](test/) | Unit tests for selected `fdlib` components and middleware. |
 | [`thirdparty/`](thirdparty/) | Third-party libraries and assets used by the firmware, desktop tool, and tests. Each component retains its own license and notices. |
 | [`docs/`](docs/Architecture.md) | Project and platform documentation. |
-| [`setup.sh`](setup.sh) | Ubuntu/Debian environment setup for the toolchains and dependencies used in this repository. |
+| [`tools/setup.sh`](tools/setup.sh) | Ubuntu/Debian environment setup for the toolchains and dependencies used in this repository. |
 
 ## A portable, generated driver layer
 
 The driver layer in `fdlib/driver` is designed to separate reusable driver interfaces from target-specific hardware implementation. It builds on vendor HALs and CMSIS where appropriate, and uses Python with Jinja2 templates to generate device-specific driver code from a configuration.
 
-For the motor-control firmware, [`ForgeDriveMC/fd_driver_conf.py`](ForgeDriveMC/fd_driver_conf.py) describes configured peripherals and resources. During CMake configuration, the driver generator uses this configuration and the selected device to produce the driver files consumed by the build. This keeps hardware mappings explicit while allowing the same higher-level code to work with different targets and host simulation.
+For the motor-control firmware, [`ForgeDriveMC/fd_driver_conf.py`](ForgeDriveMC/fd_driver_conf.py) describes configured peripherals and resources. Before CMake configuration, the driver generator uses this configuration and the selected device to produce the driver files consumed by the build. This keeps hardware mappings explicit while allowing the same higher-level code to work with different targets and host simulation.
 
-The current firmware build defaults to `STM32F401xC`. Supported device names and platform details are determined by the generator and platform files under `fdlib/driver`.
+Select a target explicitly with `--device`. Supported device names and platform details are determined by the generator and platform files under `fdlib/driver`.
 
-The **Host** platform builds the control application for the development computer and connects it to the SIL platform implementation. Select it with `-DDEVICE=host`:
+The **Host** platform builds the control application for the development computer and connects it to the SIL platform implementation. Select it with `--device host`.
 
 ```bash
-cmake -S ForgeDriveMC -B ForgeDriveMC/build-host -DDEVICE=host
-cmake --build ForgeDriveMC/build-host --parallel
+python3 tools/ForgeDriveMC.py build --device host
 ```
 
 Use the Host build to develop and exercise control logic in simulation without an STM32 target. It does not replace validation on the intended hardware.
@@ -72,8 +71,8 @@ When moving from SIL to a physical drive, use the companion [ForgeDriveHW reposi
 On Ubuntu or Debian, run:
 
 ```bash
-./setup.sh
-source venv/bin/activate
+(cd tools && bash setup.sh)
+source .venv/bin/activate
 ```
 
 The script installs system packages, the ARM embedded toolchain, and Python packages used for code generation and protocol tools. It uses `sudo` for system package installation.
@@ -81,36 +80,25 @@ The script installs system packages, the ARM embedded toolchain, and Python pack
 ### Build the desktop tool
 
 ```bash
-cmake -S ForgeTool -B ForgeTool/build
-cmake --build ForgeTool/build --parallel
+python3 tools/ForgeTool.py build
 ```
 
-The executable is placed at `ForgeTool/build/ForgeTool`. The desktop build uses CMake, a C++23 compiler, OpenGL, GLFW, libusb, Protobuf, and the Asio headers.
+The executable is placed at `ForgeTool/build/debug/ForgeTool`. The desktop build uses CMake, a C++23 compiler, OpenGL, GLFW, libusb, Protobuf, and the Asio headers.
 
 ### Build motor-control firmware
 
-Activate the environment created by `setup.sh`, then configure and build:
+The [build CLI](docs/Build.md) generates configured drivers and protocol sources before running CMake.
 
 ```bash
-source venv/bin/activate
-cmake -S ForgeDriveMC -B ForgeDriveMC/build
-cmake --build ForgeDriveMC/build --parallel
+python3 tools/ForgeDriveMC.py build --device stm32f401xc --release
 ```
 
-The default device is set in `ForgeDriveMC/CMakeLists.txt`. To select another supported target, pass it at configure time, for example:
-
-```bash
-cmake -S ForgeDriveMC -B ForgeDriveMC/build -DDEVICE=STM32F401xC
-```
-
-Review [target switching](docs/CodeGeneration.md#switching-targets) before changing devices. The build generates configured drivers and protocol sources as part of the CMake configure step. Review the target configuration and generated output before flashing firmware to hardware.
+Review [target switching](docs/CodeGeneration.md#switching-targets) before changing devices. Review the target configuration and generated output before flashing firmware to hardware.
 
 ### Build and run unit tests
 
 ```bash
-cmake -S test -B test/build
-cmake --build test/build --parallel
-ctest --test-dir test/build --output-on-failure
+python3 tools/UnitTests.py test
 ```
 
 The test project uses Catch2 through CMake FetchContent, so its initial configure may need network access to retrieve Catch2.

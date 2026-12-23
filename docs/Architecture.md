@@ -22,7 +22,7 @@ This page is the repository index. Start with the owner of the behavior you want
 
 Applications select library components. fdlib owns their portable interfaces and must remain independent of application configuration, service registries, scheduling, channel lists and user interfaces. A generator reading a supplied configuration specializes a build without introducing an application dependency into the library. The test project can combine multiple owners to verify an interaction.
 
-- [Firmware CMake](../ForgeDriveMC/CMakeLists.txt) supplies a device and configuration to the driver generator. The selected backend and [platform glue](../ForgeDriveMC/platform/) connect shared code to host simulation or target peripherals. Backend capabilities, interrupt behavior and timing differ.
+- [The firmware CLI](../tools/ForgeDriveMC.py) supplies a device and configuration to the driver generator. The selected backend and [platform glue](../ForgeDriveMC/platform/) connect shared code to host simulation or target peripherals. Backend capabilities, interrupt behavior and timing differ.
 - [Desktop CMake](../ForgeTool/CMakeLists.txt) selects shared middleware alongside desktop libraries. It has its own executable and lifecycle. The two applications interoperate through service schemas and framed bytes.
 - [Test CMake](../test/CMakeLists.txt) builds selected sources with host dependencies. Test includes and shims do not establish a production dependency.
 

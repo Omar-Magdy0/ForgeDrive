@@ -17,5 +17,7 @@
         "${workspaceFolder}/test"
     ],
     "cmake.buildDirectory": "${sourceDirectory}/build",
-    "cmake.configureOnOpen": false
+    "cmake.configureOnOpen": false,
+    "ruff.configuration": "${workspaceFolder}/tools/pyproject.toml",
+    "ruff.configurationPreference": "filesystemFirst"
 }

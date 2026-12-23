@@ -6,7 +6,7 @@ The STM32 backend specializes [portable operations](../Driver.md) using device m
 
 1. [Platform setup](../../../../fdlib/driver/stm32/gen/gen.py) uses the [header parser](../../../../fdlib/driver/gen/c_parse.py) to extract CMSIS definitions, including IRQ names and peripheral instances. Family metadata supplies properties such as DMA architecture. Check the selected header path on case-sensitive filesystems.
 2. Platform helpers expose resource information to Jinja. Templates such as [Mc3p.c](../../../../fdlib/driver/stm32/Mc3p.c) request clocks, interrupt priorities and handler bindings through FDGEN directives.
-3. After rendering, the STM32 hook runs `pre_macro`, `fdgen_macro` and `emit_system`. Inspect the generated [system layer](../../../../fdlib/driver/stm32/System.c) alongside each peripheral implementation. Check interrupt vectors, shared IRQ dispatch, GPIO alternate functions and DMA request routing against the selected device.
+3. After rendering, the STM32 hook runs `pre_macro`, `fdgen_macro` and `emit_system`. The directive scanner visits rendered files in sorted path order and reads each file from top to bottom. Shared IRQ callbacks run in that discovery order. Inspect the generated [system layer](../../../../fdlib/driver/stm32/System.c) alongside each peripheral implementation. Check interrupt vectors, shared IRQ dispatch, GPIO alternate functions and DMA request routing against the selected device.
 
 ## Drv
 

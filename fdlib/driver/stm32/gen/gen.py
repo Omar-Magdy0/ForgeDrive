@@ -207,7 +207,7 @@ def emit_system(ctx):
     bindings = device.get("irq_bind", {})
     methods = {method for handlers in bindings.values() for method in handlers}
 
-    for method in methods:
+    for method in sorted(methods):
         code.append(f"\nextern void {method}(void);")
 
     # Emit one handler per resolved IRQ vector
@@ -237,7 +237,8 @@ def fdgen_macro(ctx):
         "IRQ_EN": irq_en,
     }
 
-    for file in ctx["generated"]:
+    # Stable file order also fixes the order of callbacks sharing an IRQ.
+    for file in sorted(ctx["generated"]):
         path = Path(file)
         source = path.read_text()
 

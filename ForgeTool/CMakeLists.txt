@@ -75,6 +75,15 @@ add_executable(${PROJECT_NAME}
     ${CORE_SRC}
 )
 
+option(FD_TOOL_ASAN "Enable AddressSanitizer for ForgeTool Debug builds" OFF)
+if(FD_TOOL_ASAN)
+    if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
+        message(FATAL_ERROR "FD_TOOL_ASAN requires a Debug build")
+    endif()
+    target_compile_options(${PROJECT_NAME} PRIVATE -fsanitize=address -fno-omit-frame-pointer)
+    target_link_options(${PROJECT_NAME} PRIVATE -fsanitize=address)
+endif()
+
 # Link libusb and threads
 target_link_libraries(${PROJECT_NAME}
     ${LIBUSB_LIBRARIES}

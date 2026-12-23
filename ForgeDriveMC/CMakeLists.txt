@@ -7,67 +7,37 @@ if(DEVICE STREQUAL "")
 endif()
 # Prevent reuse of a build directory for another device.
 if(DEFINED FD_CONFIGURED_DEVICE AND NOT "${FD_CONFIGURED_DEVICE}" STREQUAL "${DEVICE}")
-    message(FATAL_ERROR"Cannot change device in an existing build directory.")
-endif() 
-set(FD_CONFIGURED_DEVICE "${DEVICE}" CACHE INTERNAL "Configured target device")# Select target platform
+    message(FATAL_ERROR "Cannot change device in an existing build directory.")
+endif()
 set(FDMC_DIR ${CMAKE_SOURCE_DIR}/Fdmc)
 set(FDLIB_DIR ${CMAKE_SOURCE_DIR}/../fdlib)
 set(PMSMCONTROL_DIR ${CMAKE_SOURCE_DIR}/PmsmControl)
 set(CMSIS_DSP_DIR ${THIRDPARTY_DIR}/CMSIS-DSP)
 set(CMSIS_CORE_DIR ${THIRDPARTY_DIR}/CMSIS)
 set(FREERTOS_DIR "${THIRDPARTY_DIR}/FreeRTOS/FreeRTOS-Kernel")
-set(Python3_DIR "${CMAKE_SOURCE_DIR}/../venv")
-set(Python3_EXECUTABLE "${Python3_DIR}/bin/python")
-set(GEN_SCRIPT "${FDLIB_DIR}/driver/gen/generate.py")
-set(CONFIG_FILE "${CMAKE_CURRENT_SOURCE_DIR}/fd_driver_conf.py")
 set(FDDRV_DIR "${CMAKE_CURRENT_BINARY_DIR}/fd_driver_gen")
 set(FDMC_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/fdmc_generated")
 set(NANOPB_DIR ${THIRDPARTY_DIR}/nanopb)
-# Prevent in-source builds
+set(DAQ_DIR ${FDLIB_DIR}/middleware/Daq)
+
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
-    message(FATAL_ERROR "
-    In-source builds are not allowed!
-    Please use:
-    mkdir build && cd build && cmake ..
-    ")
+    message(FATAL_ERROR "In-source builds are not supported.")
 endif()
 
-###### FD_DRIVER GENERATION START #######
-
-# Optional: Glob templates or dependencies inside fdlib or local directory for auto-reconfiguration
-file(GLOB_RECURSE TEMPLATE_FILES 
-    "${FDLIB_DIR}/driver/*.c"
-    "${FDLIB_DIR}/driver/*.h"
-    "${FDLIB_DIR}/driver/*.j2"
-    "${FDLIB_DIR}/driver/*.py"
-    "${FDLIB_DIR}/driver/*.cmake"
-    "${FDLIB_DIR}/driver/*/CMakeLists.txt"
-)
-# Tell CMake to re-configure if the generator script, config, or templates change
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS 
-    "${GEN_SCRIPT}"
-    "${CONFIG_FILE}"
-    ${TEMPLATE_FILES}
-)
-
-# Run your exact generator command at configure time
-execute_process(
-    COMMAND ${Python3_EXECUTABLE} ${GEN_SCRIPT} ${CONFIG_FILE} -d ${DEVICE} -o ${FDDRV_DIR}
-    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-    RESULT_VARIABLE GEN_RESULT
-    OUTPUT_VARIABLE GEN_OUTPUT
-    ERROR_VARIABLE GEN_ERROR
-)
-message(STATUS "Result ${GEN_RESULT}\n" "stdout:\n${GEN_OUTPUT}\n" "stderr:\n${GEN_ERROR}\n")
-if(NOT GEN_RESULT STREQUAL "0")
-    message(FATAL_ERROR "Driver generation failed for ${DEVICE}: ${GEN_ERROR}")
+foreach(input IN ITEMS
+    fd_driver_gen/device.cmake fd_driver_gen/toolchain.cmake fd_driver_gen/CMakeLists.txt
+    fdmc_generated/Fdmc.npb.c fdmc_generated/Fdmc.npb.h fdmc_generated/Fdmc.rpc.h)
+    if(NOT EXISTS "${CMAKE_BINARY_DIR}/${input}")
+        message(FATAL_ERROR "Missing ${input}. Run python3 tools/ForgeDriveMC.py configure --device ${DEVICE} from the repository root.")
+    endif()
+endforeach()
+include("${FDDRV_DIR}/device.cmake")
+string(TOUPPER "${DEVICE}" requested_device)
+if(NOT requested_device STREQUAL DEVICE_NAME)
+    message(FATAL_ERROR "Generated drivers for ${DEVICE_NAME} do not match ${DEVICE}.")
 endif()
 
-########### FD_DRIVER GENERATION END ################
-
-####platform specific settings
-# SET TOOLCHAIN BEFORE PROJECT
-
+set(FD_CONFIGURED_DEVICE "${DEVICE}" CACHE INTERNAL "Configured target device")
 set(CMAKE_TOOLCHAIN_FILE "${FDDRV_DIR}/toolchain.cmake")
 set(CMAKE_C_STANDARD 23)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -78,11 +48,11 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
-include(${FDDRV_DIR}/device.cmake)
 message(STATUS "Target device: ${DEVICE_NAME}")
 message(STATUS "Target platform: ${DEVICE_PLATFORM}")
 project(ForgeDriveMC LANGUAGES C CXX ASM)
-message("Build type: " ${CMAKE_BUILD_TYPE})
+message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
+
 add_library(fd_freertos STATIC
     ${FREERTOS_DIR}/tasks.c
     ${FREERTOS_DIR}/queue.c
@@ -95,44 +65,6 @@ target_include_directories(fd_freertos PUBLIC
 add_compile_definitions($<$<CONFIG:Debug>:FD_DEBUG>)
 add_subdirectory("${FDDRV_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/fd_driver_build")
 include("platform/${DEVICE_PLATFORM}/platform.cmake")
-
-########### PROTO_BUF BEGIN #########################
-
-set(FDRPC_DIR ${FDLIB_DIR}/middleware/Fdrpc)
-set(DAQ_DIR ${FDLIB_DIR}/middleware/Daq)
-file(COPY "${FDLIB_DIR}/middleware/generated/Fdrpc_pb2.py" DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
-configure_file(${FDRPC_DIR}/protoc-gen-fdrpc.py ${CMAKE_CURRENT_BINARY_DIR}/protoc-gen-fdrpc @ONLY)
-file(CHMOD ${CMAKE_CURRENT_BINARY_DIR}/protoc-gen-fdrpc PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
-find_program(PROTOC_EXECUTABLE protoc REQUIRED)
-file(MAKE_DIRECTORY "${FDMC_GENERATED_DIR}")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-    "${FDMC_DIR}/Fdmc.proto"
-    "${FDRPC_DIR}/Fdrpc.proto"
-    "${DAQ_DIR}/Daq.proto"
-    "${FDLIB_DIR}/middleware/generated/Fdrpc_pb2.py"
-)
-execute_process(
-    COMMAND
-        ${PROTOC_EXECUTABLE}
-        --plugin=protoc-gen-nanopb=${Python3_DIR}/bin/protoc-gen-nanopb
-        --plugin=protoc-gen-fdrpc=${CMAKE_CURRENT_BINARY_DIR}/protoc-gen-fdrpc
-        -I ${FDMC_DIR} -I ${FDRPC_DIR} -I ${DAQ_DIR}
-        --nanopb_out=${FDMC_GENERATED_DIR}
-        --nanopb_opt=-e,.npb
-        --nanopb_opt=-s,mangle_names:M_STRIP_PACKAGE
-        --nanopb_opt=-s,long_names:false
-        --fdrpc_out=${FDMC_GENERATED_DIR}
-        Fdmc.proto
-    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-    RESULT_VARIABLE GEN_RESULT
-    OUTPUT_VARIABLE GEN_OUTPUT
-    ERROR_VARIABLE GEN_ERROR
-)
-message(STATUS "Result ${GEN_RESULT}\n" "stdout:\n${GEN_OUTPUT}\n" "stderr:\n${GEN_ERROR}\n")
-if(NOT GEN_RESULT STREQUAL "0")
-    message(FATAL_ERROR "Fdmc protobuf/RPC generation failed: ${GEN_ERROR}")
-endif()
-########### PROTO_BUF END #########################
 
 # Include directories
 include_directories(
@@ -149,8 +81,8 @@ include_directories(
     ${FDMC_DIR}
     ${PMSMCONTROL_DIR}
     ${CMSIS_DSP_DIR}/Include
-    ${CMSIS_CORE_DIR}/Include  
-    ${PLATFORM_DIR} 
+    ${CMSIS_CORE_DIR}/Include
+    ${PLATFORM_DIR}
     ${NANOPB_DIR}
     ${THIRDPARTY_DIR}/fonts/FontAwesome7
 )
@@ -160,9 +92,9 @@ add_subdirectory(${THIRDPARTY_DIR}/etl etl)
 add_subdirectory(${CMSIS_DSP_DIR}/Source ${CMAKE_CURRENT_BINARY_DIR}/cmsis_dsp)
 
 if(DEVICE_PLATFORM STREQUAL "HOST")
-list(APPEND POSDRIVER "${CMAKE_CURRENT_SOURCE_DIR}/PosDriver/PosDriverSIL.cpp")
+    set(POSDRIVER "${CMAKE_CURRENT_SOURCE_DIR}/PosDriver/PosDriverSIL.cpp")
 else()
-set(POSDRIVER "${CMAKE_CURRENT_SOURCE_DIR}/PosDriver/PosDriverVIRT.cpp")
+    set(POSDRIVER "${CMAKE_CURRENT_SOURCE_DIR}/PosDriver/PosDriverVIRT.cpp")
 endif()
 
 set(APPLICATION_SRC
@@ -177,7 +109,7 @@ set(APPLICATION_SRC
     ${CMAKE_SOURCE_DIR}/main.cpp
 )
 
-set(MIDDLEWARE_SRC    
+set(MIDDLEWARE_SRC
     ${FDLIB_DIR}/middleware/Abf.c
     ${DAQ_DIR}/Daq.cpp
     ${FDLIB_DIR}/middleware/generated/Daq.npb.c

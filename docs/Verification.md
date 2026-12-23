@@ -16,19 +16,19 @@ Choose evidence for the claim being made. A successful build establishes compila
 
 ## Existing host infrastructure
 
-Run from the repository root. [Test CMake](../test/CMakeLists.txt) fetches Catch2 v3.8.1 on first configuration and registers discovered cases with CTest. [tools/test.sh](../tools/test.sh) uses the Debug preset and forwards arguments to CTest. Inspect the cache before reuse. An empty selection fails.
+Run from the repository root. [Test CMake](../test/CMakeLists.txt) fetches Catch2 v3.8.1 on first configuration and registers discovered cases with CTest. [UnitTests.py](../tools/UnitTests.py) defaults to Debug and supports CTest name filters. Inspect the cache before reuse. An empty selection fails.
 
 ```sh
-tools/test.sh
-tools/test.sh -R '^RPC '
-tools/test.sh -R DAQ
+python3 tools/fd.py UnitTests test debug
+python3 tools/fd.py UnitTests test debug --filter '^RPC '
+python3 tools/fd.py UnitTests test debug --filter DAQ
 ctest --test-dir test/build/debug -N
-tools/check-generated.sh
+python3 tools/fd.py mwgen
 ```
 
 - [Ring and atomic cases](../test/fd/) build as ring_tests, atomic_tests and atomic_fallback_tests. The last forces the fallback macros.
 - [Middleware cases](../test/middleware/) build as abf_tests, rpc_tests and daq_tests. The [RPC suite](fdlib/middleware/Rpc.md#verification) exercises nanopb dispatch with test handlers and generated method traits. DAQ includes the host driver, production decoder, nanopb and desktop receiver. This exercises integration in process without a live device connection.
-- [Binding comparison](../tools/check-generated.sh) regenerates ten shared files in a temporary directory and compares bytes. Check generator versions on mismatch. It excludes configured drivers and application registries.
+- [Binding comparison](../tools/middleware.py) regenerates ten shared files in a temporary directory and compares bytes. Check generator versions on mismatch. It excludes configured drivers and application registries.
 
 For AddressSanitizer on a compatible host compiler, use the existing test option in a separate build tree.
 
@@ -42,17 +42,17 @@ ASan checks instrumented memory accesses on exercised paths. It cannot establish
 
 ## Existing application builds
 
-Review [setup](../setup.sh) for prerequisites and [Build](Build.md) for
-the supported presets. Use the build CLI for persistent logs and exit codes.
+Review [setup](../tools/setup.sh) for prerequisites and [Build](Build.md) for
+the supported configurations. Use the build CLI for persistent logs and exit codes.
 
 ```sh
-python3 tools/fd.py build tool debug
-python3 tools/fd.py build mc host-debug
-python3 tools/fd.py build mc stm32f401xc-release
+python3 tools/fd.py ForgeTool build
+python3 tools/fd.py ForgeDriveMC build --device host
+python3 tools/fd.py ForgeDriveMC build --device stm32f401xc --release
 ```
 
-Each firmware preset uses an independent cache, generated drivers and generated
-application bindings. Do not run simultaneous builds of the same preset.
+Each firmware configuration uses an independent cache, generated drivers and generated
+application bindings. Do not run simultaneous builds of the same build tree.
 
 ## Scenario and measurement guidance
 

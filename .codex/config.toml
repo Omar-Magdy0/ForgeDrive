@@ -1,4 +1,0 @@
-[mcp_servers.serena]
-command = "python3"
-args = [".codex/serena_mcp.py"]
-startup_timeout_sec = 60
