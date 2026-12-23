@@ -66,15 +66,19 @@ python3 tools/fd.py ForgeDriveMC build --help
 python3 tools/fd.py ForgeDriveMC generate --device host
 python3 tools/fd.py ForgeDriveMC build --device stm32f401xc --release
 python3 tools/fd.py ForgeTool build
+python3 tools/fd.py Dvp build --device host
+python3 tools/fd.py Dvp run --help
 python3 tools/fd.py UnitTests test debug
 python3 tools/fd.py middleware
 python3 tools/fd.py jobs --limit 5 --json
 python3 tools/fd.py logs --follow
 ```
 
+For [Dvp](Dvp/index.md), start the procedure separately, then use `python3 tools/fd.py Dvp run --host` or `--usb` to connect. Verification reports go to `.fd/dvp/`.
+
 Use `list --json` for project paths and operations and `jobs --json` for full run records.
 The project keys in discovery output and new run records are `ForgeDriveMC`,
-`ForgeTool` and `UnitTests`. Older records retain their original names.
+`ForgeTool`, `UnitTests` and `Dvp`. Older records retain their original names.
 Existing commands such as `build mc stm32f401xc-release`, `build fdtool`
 and `test debug` still work.
 
@@ -83,13 +87,14 @@ and `test debug` still work.
 | Project | Default directory |
 |---|---|
 | ForgeDriveMC | `ForgeDriveMC/build/<device>/<debug or release>` |
+| Dvp | `Dvp/build/<device>/<debug or release>` |
 | ForgeTool | `ForgeTool/build/<debug, release or asan>` |
 | UnitTests | `test/build/<debug, release or asan>` |
 
 Set `FD_BUILD_ROOT` to use a separate tree, for example
 `FD_BUILD_ROOT="$PWD/.fd/build" python3 tools/fd.py UnitTests test debug`.
 This puts each project under the chosen directory using its existing build directory key
-(`fdmc`, `fdtool`, `test`). Keep the same setting for subsequent operations.
+(`fdmc`, `fdtool`, `test`, `dvp`). Keep the same setting for subsequent operations.
 Use a fresh root after moving a checkout or switching compilers.
 
 Firmware configure and build run [generation](ForgeDriveMC/CodeGeneration.md) first.

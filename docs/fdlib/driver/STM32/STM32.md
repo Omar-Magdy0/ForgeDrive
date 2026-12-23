@@ -10,7 +10,11 @@ The STM32 backend specializes [portable operations](../index.md) using device me
 
 ## Drv
 
-[Drv.c](../../../../fdlib/driver/stm32/Drv.c) configures system clocks, priority grouping, peripheral clocks, NVIC and GPIO. With a handle it sets `adc2Vlt` to 3.3/4095 V per count and leaves `adcRefVlt` untouched. This differs from [Host](../Host/Host.md#drv). Delay delegates to HAL_Delay and requires a running HAL tick.
+[Drv.c](../../../../fdlib/driver/stm32/Drv.c) configures system clocks, priority grouping, peripheral clocks, NVIC and GPIO. With a handle it sets `adc2Vlt` to 3.3/4095 V per count and leaves `adcRefVlt` untouched. This differs from [Host](../Host/Host.md#drv). The PWR clock is enabled before system clock configuration accesses voltage scaling. The weak FdDrv_Delay waits for elapsed [driver milliseconds](../Drv.md#millisecond-clock). Keep the producer runnable during waits. An application may override this delay to suspend a task.
+
+The F4 configuration option `drv.standalone` selects the standalone driver source set and links with nosys and an executable-specific map. System clock setup leaves SysTick available. Only `drv.periodic_ms` binds SysTick_Handler. PeriodicStart configures the core timer at 1 kHz after clock setup. PeriodicStop disables it and clears the pending interrupt. Leave this option off when an RTOS owns the vector.
+
+The [F4 build](@${fdBase}$@/fdlib/driver/stm32/stm32f4/CMakeLists.txt) redirects the vendor USB sources’ delay and tick references to [USB glue](@${fdBase}$@/fdlib/driver/stm32/usbd/usbd_conf.c). USB waits include an extra tick for the partial first millisecond. Start the time source before initializing USB. Other vendor modules that need HAL timing require their own integration.
 
 [AtomicStart](../Drv.md#critical-sections) saves PRIMASK, disables interrupts and restores the saved mask on exit. Keep sections short and nested in reverse acquisition order. Interrupt masking does not stop DMA. For cycle measurements, check `FDDRV_CCNT_AVAILABLE` before using the DWT counter. The count can return zero even when the frequency function returns the CPU clock.
 

@@ -27,10 +27,10 @@ def setup(ctx):
             "System.h": None,
             "System.cpp": None,
             "SilTick.h": None,
-            "SilServer.h": None,
-            "TCPClient.h": None,
         }
     )
+    if "usbxch" in ctx["config"]:
+        ctx["gen"].update({"SilServer.h": None, "TCPClient.h": None})
 
 
 def env_macros(ctx):

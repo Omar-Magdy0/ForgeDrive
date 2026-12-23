@@ -46,10 +46,5 @@ __attribute__((weak)) void SystemClock_Config()
     }
     LL_SetSystemCoreClock(84000000);
 
-    /* Update the time base */
-    if (HAL_InitTick(TICK_INT_PRIORITY) != HAL_OK)
-    {
-        Error_Handler();
-    }
     LL_RCC_SetTIMPrescaler(LL_RCC_TIM_PRESCALER_TWICE);
 }

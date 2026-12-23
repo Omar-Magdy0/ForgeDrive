@@ -185,5 +185,5 @@ def dma(ctx):
 def drv(ctx):
     gpio(ctx)
     dma(ctx)
-    mc3p(ctx)
-    conf = ctx["config"]["mc3p"]
+    if "mc3p" in ctx["config"]:
+        mc3p(ctx)

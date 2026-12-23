@@ -40,6 +40,7 @@ nav = [
         { "ADRs" = [
             { "Resource binding" = "fdlib/driver/adr/Generation.md" },
             { "Host MC3P ownership" = "fdlib/driver/adr/HostMc3p.md" },
+            { "Millisecond tick ownership" = "fdlib/driver/adr/Tick.md" },
             { "Driver dispatch" = "fdlib/driver/adr/DriverDispatch.md" },
         ] },
     ] },
@@ -56,6 +57,17 @@ nav = [
         ] },
     ] },
     { "Projects" = [
+        { "Dvp" = [
+            { "Overview" = "Dvp/index.md" },
+            { "Protocol" = "Dvp/Protocol.md" },
+            { "Timer" = "Dvp/Timer.md" },
+            { "USB" = "Dvp/Usb.md" },
+            { "MC3P" = "Dvp/Mc3p.md" },
+            { "ADRs" = [
+                { "Target isolation" = "Dvp/adr/Isolation.md" },
+                { "Session lifecycle" = "Dvp/adr/Lifecycle.md" },
+            ] },
+        ] },
         { "ForgeDriveMC" = [
             { "Overview" = "ForgeDriveMC/index.md" },
             { "Code generation" = "ForgeDriveMC/CodeGeneration.md" },

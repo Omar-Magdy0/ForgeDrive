@@ -23,6 +23,8 @@ class ToolTests(unittest.TestCase):
     self.tools.mkdir(parents=True)
     for script in Path(__file__).parent.glob("*.py"):
       shutil.copy(script, self.tools)
+    (self.root / "Dvp").mkdir()
+    shutil.copy(Path(__file__).parents[1] / "Dvp/verify.py", self.root / "Dvp")
     self.env = dict(os.environ, FD_BUILD_ROOT="", GITHUB_OUTPUT=str(self.root / "outputs"))
 
   def cli(self, script, *args, code=0):
@@ -35,6 +37,8 @@ class ToolTests(unittest.TestCase):
       ("ForgeDriveMC.py build --device STM32F401XC --release", "fd.py build mc stm32f401xc-release"),
       ("ForgeDriveMC.py generate --device host", "fd.py generate fdmc --device host"),
       ("ForgeDriveMC.py generate --device host", "fd.py ForgeDriveMC generate --device host"),
+      ("Dvp.py build --target dvp_timer2", "fd.py Dvp build --target dvp_timer2"),
+      ("Dvp.py generate --device stm32f401xc --release", "fd.py generate dvp --device stm32f401xc --release"),
       ("UnitTests.py build", "fd.py build UnitTests"),
       ("ForgeTool.py build --asan", "fd.py ForgeTool build --asan"),
       ("ForgeTool.py clean", "fd.py clean fdtool"),
@@ -48,10 +52,17 @@ class ToolTests(unittest.TestCase):
 
   def test_discovery(self):
     projects = json.loads(self.cli("fd.py", "list", "--json"))
-    self.assertEqual(set(projects), {"ForgeDriveMC", "ForgeTool", "UnitTests"})
+    self.assertEqual(set(projects), {"ForgeDriveMC", "ForgeTool", "UnitTests", "Dvp"})
     for name, info in projects.items():
       for operation in info["operations"]:
         self.assertIn(operation, self.cli("fd.py", name, operation, "--help"))
+
+  def test_dvp_run(self):
+    self.assertIn("Dvp", self.cli("fd.py", "list"))
+    self.assertIn("--host", self.cli("fd.py", "Dvp", "run", "--help"))
+    self.assertIn("--usb", self.cli("fd.py", "run", "dvp", "--help"))
+    self.cli("fd.py", "Dvp", "run", "--host", "--usb", code=2)
+    self.cli("fd.py", "Dvp", "run", "--host", "--timeout", "0", code=2)
 
   def test_asan_build_trees(self):
     for name, directory, option in [("ForgeTool", "ForgeTool", "FD_TOOL_ASAN"), ("UnitTests", "test", "FD_TEST_ASAN")]:
@@ -72,7 +83,7 @@ class ToolTests(unittest.TestCase):
     self.assertFalse((self.root / ".fd").exists())
     self.env["FD_BUILD_ROOT"] = str(self.root / "build")
     root = self.root / "build"
-    trees = ["fdmc/host/debug", "fdmc/host/release", "fdmc/part/debug", "fdtool/release", "fdtool/asan", "test/asan"]
+    trees = ["fdmc/host/debug", "fdmc/host/release", "fdmc/part/debug", "fdtool/release", "fdtool/asan", "test/asan", "dvp/host/debug", "dvp/stm32f401xc/release"]
     for tree in trees:
       path = root / tree
       (path / "generated").mkdir(parents=True)
@@ -94,7 +105,7 @@ class ToolTests(unittest.TestCase):
     self.assertTrue(unrelated.is_dir())
     self.assertFalse((root / "test/debug").exists())
     records = json.loads(self.cli("fd.py", "jobs", "--json"))
-    self.assertEqual([len(record["steps"]) for record in records], [4, 2])
+    self.assertEqual([len(record["steps"]) for record in records], [6, 2])
     self.assertFalse(list((self.root / ".fd/locks").iterdir()))
 
   def test_clean_all_refuses_redirected_tree_before_deleting(self):

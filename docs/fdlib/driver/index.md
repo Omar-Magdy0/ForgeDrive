@@ -71,7 +71,7 @@ The public event macro works only for events the backend actually calls. The sep
 ## Driver specialization
 
 1. [generate.py](@${fdBase}$@/fdlib/driver/gen/generate.py) resolves the device through platform metadata, executes the supplied Python configuration and reads its `config` dictionary. Use trusted inputs. Top-level keys select candidate driver filenames.
-2. [drv.py](@${fdBase}$@/fdlib/driver/gen/drv.py) collects GPIO and DMA assignments and derives MC3P mappings. The current path calls MC3P processing unconditionally and expects a `mc3p` entry.
+2. [drv.py](@${fdBase}$@/fdlib/driver/gen/drv.py) collects GPIO and DMA assignments and derives MC3P mappings when the configuration includes `mc3p`.
 3. Platform setup adds files, device capabilities and template helpers. Jinja renders the selected templates into a temporary directory. Some C and C++ files are templates and cannot be compiled directly.
 4. The platform FDGEN hook processes rendered output. Its work varies by [backend](#platforms). The generator replaces the destination contents and writes `.fd_manifest` with device metadata, generated paths and diagnostics.
 

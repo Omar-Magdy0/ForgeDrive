@@ -315,17 +315,13 @@ def setup(ctx):
             "CMakeLists.txt": None,
             "stm32f4xx_hal_conf.h": None,
             "System.h": None,
-            "Adc.c": None,
-            "Adc.h": None,
             "System.c": None,
             "post_build.cmake": None,
             "toolchain.cmake": None,
-            "usbd/usbd_conf.c": "usbd/usbd_conf.c",
-            "usbd/usbd_conf.h": "usbd/usbd_conf.h",
-            "usbd/usbd_desc.c": "usbd/usbd_desc.c",
-            "usbd/usbd_desc.h": "usbd/usbd_desc.h",
         }
     )
+    if "mc3p" in ctx["config"]:
+        ctx["gen"].update({"Adc.c": None, "Adc.h": None})
     if "usb" in ctx["config"]:
         ctx["gen"].update(
             {
