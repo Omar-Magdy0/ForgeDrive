@@ -16,6 +16,8 @@ Choose the generator by the input that changed. Run commands from the repository
 
 Inspect the selected device, emitted files and the `error` and `warning` arrays in `.fd_manifest`. A successful process exit can coexist with configuration errors. See the [driver pipeline](fdlib/driver/index.md#driver-specialization) and [resource binding decision](fdlib/driver/adr/Generation.md).
 
+The generated Host and STM32F4 CMake projects default to a static library named `fd_drv`. To link independent configurations in one build, set `FD_DRIVER_TARGET` to a unique name in the scope that calls `add_subdirectory` for each generated tree. Link that target to inherit its headers, compile definitions and dependencies. See [Host timing](fdlib/driver/Host/Host.md#drv) and [standalone STM32 startup](fdlib/driver/STM32/STM32.md#drv) for optional `drv` configuration keys.
+
 ## Shared middleware bindings
 
 [middleware.py](@${fdBase}$@/tools/middleware.py) invokes `protoc` for [Fdrpc.proto](@${fdBase}$@/fdlib/middleware/Fdrpc/Fdrpc.proto) and [Daq.proto](@${fdBase}$@/fdlib/middleware/Daq/Daq.proto). Check [Daq.options](@${fdBase}$@/fdlib/middleware/Daq/Daq.options) for nanopb storage limits. Each schema produces nanopb C (`.npb.c`, `.npb.h`), C++ protobuf (`.pb.cc`, `.pb.h`) and Python (`_pb2.py`) bindings.

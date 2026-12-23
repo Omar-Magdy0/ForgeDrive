@@ -4,11 +4,11 @@ The [host generator](../../../../fdlib/driver/host/gen/gen.py) adds the build fi
 
 ## Drv
 
-[Drv.cpp](@${fdBase}$@/fdlib/driver/host/Drv.cpp) initializes [SilTick](@${fdBase}$@/fdlib/driver/host/SilTick.h) in INTERNAL mode. It sets `adcRefVlt` to 3.3 V and `adc2Vlt` to 3.3/4096 V per count.
+[Drv.cpp](@${fdBase}$@/fdlib/driver/host/Drv.cpp) initializes [SilTick](@${fdBase}$@/fdlib/driver/host/SilTick.h) in INTERNAL mode by default. Setting `drv.simulated_delay` to true in the generation configuration selects EXTERNAL mode and makes FdDrv_Delay advance the simulation on the calling thread. Use a single owner and select the mode before any other SilTick initialization. It sets `adcRefVlt` to 3.3 V and `adc2Vlt` to 3.3/4096 V per count.
 
 [Critical sections](../Drv.md#critical-sections) share a function-local recursive mutex available before initialization. Entry can block behind another thread. Release on the owning thread. The returned token is constant and conveys no prior interrupt state.
 
-Delay uses an OS sleep. The weak cycle-counter implementations return zero for both count and frequency. An override must establish a consistent counter and clock before using it for measurement.
+By default Delay uses an OS sleep. The [driver clock](../Drv.md#millisecond-clock) advances only on explicit increments. With `drv.periodic_ms`, call PeriodicStart after FdDrv_Init. It queues a SilTick event one simulated millisecond ahead. Each event invokes FdDrv_OnMillisecond under the recursive driver mutex and schedules the next event. PeriodicStop invalidates queued callbacks, including across a restart. SilTick runs the callback on its existing worker in INTERNAL mode or on the caller of AdvanceExt in EXTERNAL mode. In EXTERNAL mode a paused simulation also pauses tick-based deadlines. The weak cycle-counter implementations return zero for both count and frequency. An override must establish a consistent counter and clock before using it for measurement.
 
 ## Timer
 
@@ -18,7 +18,7 @@ Delay uses an OS sleep. The weak cycle-counter implementations return zero for b
 
 ## Usbxch
 
-[Usbxch.cpp](@${fdBase}$@/fdlib/driver/host/Usbxch.cpp) registers the shared [SilServer](@${fdBase}$@/fdlib/driver/host/SilServer.h) TCP port 5001. Registration failure is logged. Write uses synchronous `write_some`, which can block or accept a prefix. WriteAvailable returns UINT32_MAX regardless of socket capacity. Read checks available bytes first. Update does nothing and Flush and Clear return zero without draining or discarding socket data.
+[Usbxch.cpp](@${fdBase}$@/fdlib/driver/host/Usbxch.cpp) registers the shared [SilServer](@${fdBase}$@/fdlib/driver/host/SilServer.h) TCP port 5001. The atomic connection flag publishes the first accepted socket. It does not serialize replacement by a second peer or detect disconnection. Registration failure is logged. Write uses synchronous `write_some`, which can block or accept a prefix. WriteAvailable returns UINT32_MAX regardless of socket capacity. Read checks available bytes first. Update does nothing and Flush and Clear return zero without draining or discarding socket data.
 
 ReadReserve drains available socket data into temporary storage and splits it randomly across two vectors. This allocates and copies. Either span can be empty. Counts narrow to 16 bits, so large reads can be underreported. ReadCommit erases a prefix from the vectors. ReadAvailable sees the socket only and a subsequent successful reserve replaces the vectors. Use [copying reads](../Usbxch.md) when consumption is incremental or the incoming burst size is uncontrolled.
 

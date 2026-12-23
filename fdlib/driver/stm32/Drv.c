@@ -46,16 +46,36 @@ void FdDrv_AtomicEnd(uint32_t primask)
     __set_PRIMASK(primask);
 }
 
-void FdDrv_Delay(uint32_t delay_ms)
+#ifdef FDDRV_PERIODIC_MS
+void SysTick_Handler(void)
 {
-    HAL_Delay(delay_ms);
+    FdDrv_OnMillisecond();
+}
+
+bool FdDrv_PeriodicStart(void)
+{
+    return SysTick_Config(SystemCoreClock / 1000U) == 0U;
+}
+
+void FdDrv_PeriodicStop(void)
+{
+    SysTick->CTRL = 0U;
+    SCB->ICSR = SCB_ICSR_PENDSTCLR_Msk;
+}
+#endif
+
+__attribute__((weak)) void FdDrv_Delay(uint32_t delay_ms)
+{
+    const uint32_t start = FdDrv_TickMs();
+    while ((uint32_t)(FdDrv_TickMs() - start) < delay_ms) {}
 }
 
 void FdDrv_Init(FdDrv *h)
 {
+    // The default system clock setup accesses voltage scaling registers.
+    __HAL_RCC_PWR_CLK_ENABLE();
     SystemClock_Config();
     __HAL_RCC_SYSCFG_CLK_ENABLE();
-    __HAL_RCC_PWR_CLK_ENABLE();
     NVIC_SetPriorityGrouping(NVIC_PRIORITYGROUP_4);
     SystemPeriphClock_Init();
     SystemNVIC_Init();

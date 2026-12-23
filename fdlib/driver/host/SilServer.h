@@ -1,6 +1,7 @@
 #pragma once
 
 #include <asio.hpp>
+#include <atomic>
 #include <unordered_map>
 #include <memory>
 #include <thread>
@@ -27,7 +28,8 @@ private:
         uint16_t port;
         tcp::acceptor acceptor;
         tcp::socket socket;
-        bool connected = false;
+        // Publish the first accepted socket to foreground Connected() callers.
+        std::atomic<bool> connected{false};
         SilPort(asio::io_context &io, uint16_t p, const char *address)
             : port(p),
               acceptor(io, tcp::endpoint(asio::ip::make_address(address), p)),

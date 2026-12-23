@@ -5,13 +5,14 @@ import argparse
 import json
 import sys
 
+import Dvp
 import ForgeDriveMC
 import ForgeTool
 import middleware
 import UnitTests
 from project import clean_all, dispatch, positive, show_jobs, show_log
 
-PROJECTS = [ForgeDriveMC.project, ForgeTool.project, UnitTests.project]
+PROJECTS = [ForgeDriveMC.project, ForgeTool.project, UnitTests.project, Dvp.project]
 
 
 def list_projects(args):
@@ -22,6 +23,7 @@ def list_projects(args):
     print(f"{project.name:14} {', '.join(project.operations)}")
     print(f"  python3 tools/{project.name}.py --help")
   print("Use --debug (default) or --release. ForgeTool and UnitTests also support --asan in Debug.")
+  print("Dvp supports --device host (default) or --device stm32f401xc.")
   print("ForgeDriveMC requires --device PART or --device host except for clean --all.")
   return 0
 

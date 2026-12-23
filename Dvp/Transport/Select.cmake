@@ -1,0 +1,7 @@
+function(select_transport target)
+  if(DVP_TRANSPORT STREQUAL "usbxch")
+    target_compile_definitions(${target} PRIVATE DVP_TRANSPORT_HEADER="Transport/Usb.h")
+  else()
+    message(FATAL_ERROR "Unsupported transport ${DVP_TRANSPORT}")
+  endif()
+endfunction()

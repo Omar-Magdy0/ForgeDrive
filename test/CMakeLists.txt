@@ -30,6 +30,11 @@ function(add_fd_test target)
 endfunction()
 
 find_package(Threads REQUIRED)
+add_fd_test(tick_tests driver/test_tick.cpp "${FDLIB_DIR}/driver/host/Drv.cpp")
+target_include_directories(tick_tests SYSTEM PRIVATE "${FDLIB_DIR}/driver")
+target_link_libraries(tick_tests PRIVATE Threads::Threads)
+target_compile_definitions(tick_tests PRIVATE FDDRV_PERIODIC_MS FDDRV_SIMULATED_DELAY)
+
 add_fd_test(ring_tests fd/test_ring.cpp fd/test_cring.cpp)
 target_include_directories(ring_tests SYSTEM PRIVATE "${FDLIB_DIR}/driver")
 target_include_directories(ring_tests PRIVATE "${FDLIB_DIR}")

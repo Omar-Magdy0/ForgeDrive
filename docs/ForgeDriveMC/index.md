@@ -28,6 +28,8 @@ flowchart LR
 
 The initial configuration uses 20 kHz PWM and 4 kHz XMC. Check the applied configuration for runtime rates. The requested task periods are 1 ms for communication and 5 ms for control. DrainDaq budgets up to 12 processing attempts per pass. A call may return None while waiting for samples. Two consecutive idle results, a pending write or an error end the pass early.
 
+On STM32 the [FreeRTOS configuration](@${fdBase}$@/ForgeDriveMC/FreeRTOSConfig.h) enables a 1 kHz application hook. [Sys.cpp](@${fdBase}$@/ForgeDriveMC/PmsmControl/Sys.cpp) initializes the [driver clock](../fdlib/driver/Drv.md#millisecond-clock) before scheduling. Each hook advances it once. The communication task initializes USB after scheduling starts so the USB mode-selection delay can suspend the task through `vTaskDelay`. Call this delay only from a running task. Revisit the hook and delay conversion if the scheduler rate changes or tickless idle is enabled.
+
 On host, the scheduler runs on a separate thread from the simulation UI. Follow [ownership](#ownership-and-concurrency) when sharing state. On the desktop, check [current receiver integration](../ForgeTool/index.md) before tracing a frame into a plot.
 
 ## Ownership and concurrency

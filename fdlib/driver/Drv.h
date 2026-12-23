@@ -30,6 +30,8 @@ extern "C"{
 typedef struct {
     float adc2Vlt;
     float adcRefVlt;
+    uint32_t tick_ms;
+    bool tickEnabled;
 } FdDrv;
 
 extern FdDrv DRV;
@@ -41,6 +43,44 @@ void FdDrv_Init(FdDrv *h);
 FdDrvAtomicState FdDrv_AtomicStart(void);
 void FdDrv_AtomicEnd(uint32_t FdDrvAtomicState);
 void FdDrv_Delay(uint32_t delay_ms);
+// One application-owned producer calls IncTick once per elapsed millisecond.
+static inline void FdDrv_TickInit(void)
+{
+    FdDrvAtomicState state = FdDrv_AtomicStart();
+    DRV.tick_ms = 0;
+    DRV.tickEnabled = true;
+    FdDrv_AtomicEnd(state);
+}
+
+static inline void FdDrv_TickDeinit(void)
+{
+    FdDrvAtomicState state = FdDrv_AtomicStart();
+    DRV.tickEnabled = false;
+    FdDrv_AtomicEnd(state);
+}
+
+static inline void FdDrv_IncTick(void)
+{
+    FdDrvAtomicState state = FdDrv_AtomicStart();
+    if (DRV.tickEnabled) ++DRV.tick_ms;
+    FdDrv_AtomicEnd(state);
+}
+
+static inline uint32_t FdDrv_TickMs(void)
+{
+    FdDrvAtomicState state = FdDrv_AtomicStart();
+    uint32_t ms = DRV.tick_ms;
+    FdDrv_AtomicEnd(state);
+    return ms;
+}
+
+#ifdef FDDRV_PERIODIC_MS
+// Optional platform source. The consumer supplies OnMillisecond.
+bool FdDrv_PeriodicStart(void);
+void FdDrv_PeriodicStop(void);
+void FdDrv_OnMillisecond(void);
+#endif
+
 void FdDrv_CCntInit(void);
 uint32_t FdDrv_CCnt(void);
 uint32_t FdDrv_CCntFreq(void);

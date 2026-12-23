@@ -8,6 +8,7 @@ This page is the repository index. Start with the owner of the behavior you want
 | [ForgeDriveMC](ForgeDriveMC/index.md) | Motor-control application, device configuration, real-time scheduling, host simulation and service handlers. See [control numerics](ControlNumerics.md). |
 | [ForgeTool](ForgeTool/index.md) | Desktop connections, RPC inspection and reception of device data. |
 | [EcoJM](../EcoJM/CMakeLists.txt) | Separate application with its own startup and platform selection. Inspect its build independently of ForgeDriveMC. |
+| [Dvp](Dvp/index.md) | Isolated generated driver procedures on Host and STM32, PC acceptance and reports. |
 | [Host verification](Verification.md) | Independent test project and checks for shared components and integration boundaries. |
 | [Generation](CodeGeneration.md) | Driver specialization, shared bindings and application RPC registries. |
 | [Third-party code](../thirdparty/) | External dependencies and assets. Consult [licensing](Licensing.md) before changing or redistributing them. |

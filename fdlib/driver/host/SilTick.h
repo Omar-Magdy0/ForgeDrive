@@ -6,6 +6,7 @@
 #include <functional>
 #include <atomic>
 #include <chrono>
+#include <mutex>
 #include <queue>
 #include <assert.h>
 
