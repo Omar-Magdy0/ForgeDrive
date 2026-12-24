@@ -320,7 +320,7 @@ def setup(ctx):
             "toolchain.cmake": None,
         }
     )
-    if "mc3p" in ctx["config"]:
+    if "mc3p" in ctx["config"] and not ctx["config"]["mc3p"].get("external_bridge"):
         ctx["gen"].update({"Adc.c": None, "Adc.h": None})
     if "usb" in ctx["config"]:
         ctx["gen"].update(

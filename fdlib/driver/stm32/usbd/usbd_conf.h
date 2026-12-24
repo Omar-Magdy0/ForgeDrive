@@ -69,7 +69,7 @@ extern "C" {
 #define USBD_memcpy         memcpy
 
 /** Alias for delay. */
-#define USBD_Delay          USBD_LL_Delay
+#define USBD_Delay          HAL_Delay
 
 /* DEBUG macros */
 #if (USBD_DEBUG_LEVEL > 0U)

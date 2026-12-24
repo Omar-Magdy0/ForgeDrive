@@ -38,6 +38,7 @@ nav = [
             { "MC3P" = "fdlib/driver/STM32/Mc3p.md" },
         ] },
         { "ADRs" = [
+            { "Platform ownership" = "fdlib/driver/adr/PlatformOwnership.md" },
             { "Resource binding" = "fdlib/driver/adr/Generation.md" },
             { "Host MC3P ownership" = "fdlib/driver/adr/HostMc3p.md" },
             { "Millisecond tick ownership" = "fdlib/driver/adr/Tick.md" },

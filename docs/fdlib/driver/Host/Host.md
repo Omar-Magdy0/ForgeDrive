@@ -4,17 +4,17 @@ The [host generator](../../../../fdlib/driver/host/gen/gen.py) adds the build fi
 
 ## Drv
 
-[Drv.cpp](@${fdBase}$@/fdlib/driver/host/Drv.cpp) initializes [SilTick](@${fdBase}$@/fdlib/driver/host/SilTick.h) in INTERNAL mode by default. Setting `drv.simulated_delay` to true in the generation configuration selects EXTERNAL mode and makes FdDrv_Delay advance the simulation on the calling thread. Use a single owner and select the mode before any other SilTick initialization. It sets `adcRefVlt` to 3.3 V and `adc2Vlt` to 3.3/4096 V per count.
+[Drv.cpp](@${fdBase}$@/fdlib/driver/host/Drv.cpp) initializes [SilTick](@${fdBase}$@/fdlib/driver/host/SilTick.h) in INTERNAL mode by default. Tests that need manual stepping can initialize SilTick in EXTERNAL mode before driver startup. Advance this clock independently of any blocking delay. It sets `adcRefVlt` to 3.3 V and `adc2Vlt` to 3.3/4096 V per count.
 
 [Critical sections](../Drv.md#critical-sections) share a function-local recursive mutex available before initialization. Entry can block behind another thread. Release on the owning thread. The returned token is constant and conveys no prior interrupt state.
 
-By default Delay uses an OS sleep. The [driver clock](../Drv.md#millisecond-clock) advances only on explicit increments. With `drv.periodic_ms`, call PeriodicStart after FdDrv_Init. It queues a SilTick event one simulated millisecond ahead. Each event invokes FdDrv_OnMillisecond under the recursive driver mutex and schedules the next event. PeriodicStop invalidates queued callbacks, including across a restart. SilTick runs the callback on its existing worker in INTERNAL mode or on the caller of AdvanceExt in EXTERNAL mode. In EXTERNAL mode a paused simulation also pauses tick-based deadlines. The weak cycle-counter implementations return zero for both count and frequency. An override must establish a consistent counter and clock before using it for measurement.
+FdDrv_Delay polls the shared counter. The [driver clock](../Drv.md#millisecond-clock) advances only on explicit increments. The optional [SysTick backend](@${fdBase}$@/fdlib/driver/host/Systick.cpp) schedules each interval using SilTick.RegisterEvent. Stopping invalidates queued events so an immediate restart cannot deliver an old callback. The callback runs under the recursive driver mutex. INTERNAL mode runs them on the existing worker. EXTERNAL mode runs them on the caller of AdvanceExt, so pausing simulation also pauses deadlines based on those events. The weak cycle-counter implementations return zero for both count and frequency. An override must establish a consistent counter and clock before using it for measurement.
 
 ## Timer
 
 [Timer.cpp](@${fdBase}$@/fdlib/driver/host/Timer.cpp) stores the rate per name. Enabling queues an event with a delay of `1000000000 / freq` whole nanoseconds. In internal mode the scheduler thread runs the callback outside its queue lock. While enabled, the callback schedules its successor **before** calling OnPeriod. Updating Frequency leaves an already queued deadline unchanged.
 
-**Pending events survive disable.** The queued callback checks the enable flag only when rescheduling. It still calls OnPeriod. Repeated enables or disable followed by immediate re-enable can create multiple event chains. The rate and enabled flag are ordinary variables. The queue lock does not synchronize all accesses to them. Serialize control operations with callbacks. OnChannel has no dispatch path here. See the [Timer contract](../Timer.md).
+**Pending events survive disable.** The queued callback checks the enable flag only when rescheduling. It still calls OnPeriod. Repeated enables or disable followed by immediate re-enable can create multiple event chains. The rate and enabled flag are atomic. Serialize control operations because updating a flag and scheduling a callback are separate steps. OnChannel has no dispatch path here. See the [Timer contract](../Timer.md).
 
 ## Usbxch
 

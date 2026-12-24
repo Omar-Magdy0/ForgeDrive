@@ -20,7 +20,6 @@
 #include "stm32{{device.family}}xx_ll_gpio.h"
 #include "stm32{{device.family}}xx_hal_rcc.h"
 #include "usbd_xch.h"
-#include "Drv.h"
 
 /* Private macro -------------------------------------------------------------*/
 /* Private variables ---------------------------------------------------------*/
@@ -402,13 +401,7 @@ uint32_t USBD_LL_GetRxDataSize(USBD_HandleTypeDef *pdev, uint8_t ep_addr)
  */
 void USBD_LL_Delay(uint32_t Delay)
 {
-  // Include the partial first millisecond in minimum-duration USB waits.
-  if (Delay) FdDrv_Delay(Delay == UINT32_MAX ? Delay : Delay + 1U);
-}
-
-uint32_t FdUsb_TickMs(void)
-{
-  return FdDrv_TickMs();
+  HAL_Delay(Delay);
 }
 
 /**

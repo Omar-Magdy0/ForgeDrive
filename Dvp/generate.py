@@ -31,8 +31,9 @@ def generate(device, build, transport="usbxch"):
         raise ValueError(f"Invalid or duplicate target {name}")
       names.add(name)
       output = root / name
-      settings.setdefault("drv", {}).update(standalone=True, periodic_ms=True)
-      TRANSPORTS[transport].configure(settings, device)
+      settings.setdefault("drv", {})["standalone"] = True
+      settings.setdefault("systick", {})
+      TRANSPORTS[transport].configure(settings)
       render(device, output, settings)
       content = (output / "toolchain.cmake").read_bytes()
       if toolchain is not None and toolchain != content:

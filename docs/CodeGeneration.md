@@ -10,6 +10,8 @@ Choose the generator by the input that changed. Run commands from the repository
 
 ## Driver specialization
 
+Follow the [platform ownership decision](fdlib/driver/adr/PlatformOwnership.md) when a driver capability is missing or a build needs platform-specific bindings.
+
 [generate.py](@${fdBase}$@/fdlib/driver/gen/generate.py) takes a Python configuration, a device and an output directory. Edit shared templates in `fdlib/driver/` and backend implementations in `fdlib/driver/host/` or `fdlib/driver/stm32/`. Some C and C++ files contain Jinja directives. The backend’s `gen/device.py` describes device resources and `gen/gen.py` selects files to render.
 
 **Use a dedicated disposable output directory.** After rendering succeeds the generator replaces the destination contents. Keep source files and unrelated artifacts outside that directory.

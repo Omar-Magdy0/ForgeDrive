@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Atomic.h"
+#include "DrvAtomic.h"
 #include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
@@ -27,59 +29,64 @@ extern "C"{
 #define FDDRV_ERR_INVALID_ARG 1
 #define FDDRV_ERR_RANGE 2
 
+#define FDDRV_MAX_DELAY UINT32_MAX
+
 typedef struct {
     float adc2Vlt;
     float adcRefVlt;
-    uint32_t tick_ms;
-    bool tickEnabled;
+    FdAtomicU32 tick_ms;
+    FdAtomicBool tickEnabled;
 } FdDrv;
 
 extern FdDrv DRV;
 
-typedef uint32_t FdDrvAtomicState;
 typedef uint32_t CCnt;
 
 void FdDrv_Init(FdDrv *h);
-FdDrvAtomicState FdDrv_AtomicStart(void);
-void FdDrv_AtomicEnd(uint32_t FdDrvAtomicState);
-void FdDrv_Delay(uint32_t delay_ms);
-// One application-owned producer calls IncTick once per elapsed millisecond.
+
+// Start the producer after initialization and stop it before deinitialization.
 static inline void FdDrv_TickInit(void)
 {
-    FdDrvAtomicState state = FdDrv_AtomicStart();
-    DRV.tick_ms = 0;
-    DRV.tickEnabled = true;
-    FdDrv_AtomicEnd(state);
+    FdAtomicU32_Store(&DRV.tick_ms, 0);
+    FdAtomicBool_Store(&DRV.tickEnabled, true);
 }
 
 static inline void FdDrv_TickDeinit(void)
 {
-    FdDrvAtomicState state = FdDrv_AtomicStart();
-    DRV.tickEnabled = false;
-    FdDrv_AtomicEnd(state);
+    FdAtomicBool_Store(&DRV.tickEnabled, false);
 }
 
-static inline void FdDrv_IncTick(void)
+static inline void FdDrv_IncTick(uint32_t elapsed_ms)
 {
-    FdDrvAtomicState state = FdDrv_AtomicStart();
-    if (DRV.tickEnabled) ++DRV.tick_ms;
-    FdDrv_AtomicEnd(state);
+    if (FdAtomicBool_Load(&DRV.tickEnabled))
+        FdAtomicU32_FetchAdd(&DRV.tick_ms, elapsed_ms);
 }
 
 static inline uint32_t FdDrv_TickMs(void)
 {
-    FdDrvAtomicState state = FdDrv_AtomicStart();
-    uint32_t ms = DRV.tick_ms;
-    FdDrv_AtomicEnd(state);
-    return ms;
+    return FdAtomicU32_Load(&DRV.tick_ms);
 }
 
-#ifdef FDDRV_PERIODIC_MS
-// Optional platform source. The consumer supplies OnMillisecond.
-bool FdDrv_PeriodicStart(void);
-void FdDrv_PeriodicStop(void);
-void FdDrv_OnMillisecond(void);
-#endif
+// The tick producer must remain runnable throughout this wait.
+static inline void FdDrv_Delay(uint32_t delay_ms)
+{
+    if (!delay_ms) return;
+    // Allow for a partial first millisecond without overflowing the wait.
+    if (delay_ms < FDDRV_MAX_DELAY) ++delay_ms;
+    uint32_t previous = FdDrv_TickMs();
+    for (;;) {
+        const uint32_t now = FdDrv_TickMs();
+        const uint32_t elapsed = now - previous;
+        if (elapsed >= delay_ms) return;
+        delay_ms -= elapsed;
+        previous = now;
+    }
+}
+
+// Select "systick" in FDGEN. The consumer defines the event with C linkage.
+bool FdDrv_SysTickInit(uint32_t period_ms);
+void FdDrv_SysTickDeinit(void);
+void FdDrv_OnSysTick(uint32_t elapsed_ms);
 
 void FdDrv_CCntInit(void);
 uint32_t FdDrv_CCnt(void);

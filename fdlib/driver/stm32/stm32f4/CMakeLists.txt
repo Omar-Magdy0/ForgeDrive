@@ -68,12 +68,12 @@ set(STM32_Drivers_Src
     ${STM32F4xx_HAL_DRIVER_DIR}/Src/stm32f4xx_ll_utils.c
     ${STM32F4xx_HAL_DRIVER_DIR}/Src/stm32f4xx_ll_rcc.c
     ${STM32F4xx_HAL_DRIVER_DIR}/Src/stm32f4xx_ll_gpio.c
-{% if mc3p is defined or adc is defined %}
+{% if (mc3p is defined and not mc3p.get("external_bridge")) or adc is defined %}
     ${STM32F4xx_HAL_DRIVER_DIR}/Src/stm32f4xx_ll_dma.c
     ${STM32F4xx_HAL_DRIVER_DIR}/Src/stm32f4xx_ll_adc.c
 {% endif %}
     
-{% if timer is defined or mc3p is defined %}
+{% if timer is defined or (mc3p is defined and not mc3p.get("external_bridge")) %}
     ${STM32F4xx_HAL_DRIVER_DIR}/Src/stm32f4xx_ll_tim.c
 {% endif %}
 {% if drv is not defined or not drv.get("standalone") %}
@@ -82,13 +82,6 @@ set(STM32_Drivers_Src
 )
 
 {% if usb is defined %}
-# Route vendor USB waits through the application clock without editing ST sources.
-set_source_files_properties(
-    ${STM32F4xx_HAL_DRIVER_DIR}/Src/stm32f4xx_ll_usb.c
-    ${STM32F4xx_HAL_DRIVER_DIR}/Src/stm32f4xx_hal_pcd.c
-    ${STM32F4xx_HAL_DRIVER_DIR}/Src/stm32f4xx_hal_pcd_ex.c
-    PROPERTIES COMPILE_DEFINITIONS "HAL_Delay=USBD_LL_Delay;HAL_GetTick=FdUsb_TickMs"
-)
 set(USBD_Src
     ${USBD_DIR}/Core/Src/usbd_core.c
     ${USBD_DIR}/Core/Src/usbd_ctlreq.c
@@ -130,8 +123,4 @@ target_include_directories(${FD_DRIVER_TARGET} PUBLIC ${STM32_COMMON_INCLUDES} $
 target_compile_definitions(${FD_DRIVER_TARGET} PUBLIC ${DEVICE_DEFINITIONS})
 {% if drv is defined and drv.get("standalone") %}
 target_link_options(${FD_DRIVER_TARGET} INTERFACE --specs=nosys.specs "-Wl,-Map=$<TARGET_PROPERTY:NAME>.map")
-{% endif %}
-
-{% if drv is defined and drv.get("periodic_ms") %}
-target_compile_definitions(${FD_DRIVER_TARGET} PUBLIC FDDRV_PERIODIC_MS)
 {% endif %}

@@ -17,7 +17,7 @@
 //TODO: add break feature, BKIN as a core feature
 
 
-#define ADC_RES          12
+{% include "Mc3pScale.c" %}
 #define LL_ADC_RES_M(n)  LL_ADC_RES_M_(n)
 #define LL_ADC_RES_M_(n) LL_ADC_RESOLUTION_##n##B
 #define LL_ADC_RES       LL_ADC_RES_M(ADC_RES)
@@ -49,31 +49,6 @@ typedef struct {
     uint8_t  scale_idx;
     int8_t sign;
 } inj_rank_t;
-
-void FdMc3pStatic_ScaleCompute(FdMc3pSync syncIdx, float gain, float offset, int16_t scale[2])
-{
-    float puScale = 0;
-    if(syncIdx >= FdMc3pSync_VsBus && syncIdx <= FdMc3pSync_VsW)
-        puScale = FDMC3P_VS_SCALE;
-    else if(syncIdx >= FdMc3pSync_CsBus && syncIdx <= FdMc3pSync_CsW)
-        puScale = FDMC3P_CS_SCALE;
-    else 
-        return;
-    scale[0] = (int16_t)roundf((gain / puScale) * DRV.adc2Vlt * 32768.0f * (1UL << ADC_RES));
-    scale[1] = (int16_t)roundf(offset / DRV.adc2Vlt);
-}
-void FdMc3pHandle_ScaleGet(FdMc3pHandle* h, FdMc3pSync syncIdx, float* gain, float* offset)
-{
-    float scale = 0;
-    if(syncIdx >= FdMc3pSync_VsBus && syncIdx <= FdMc3pSync_VsW)
-        scale = FDMC3P_VS_SCALE;
-    else if(syncIdx >= FdMc3pSync_CsBus && syncIdx <= FdMc3pSync_CsW)
-        scale = FDMC3P_CS_SCALE;
-    else
-        return;
-    *gain   = ((float)h->syncScale[syncIdx][0] * scale) / (DRV.adc2Vlt * 32768.0f * (1UL << ADC_RES));
-    *offset = (float)h->syncScale[syncIdx][1] * DRV.adc2Vlt;
-}
 
 #define COPY_SCALE_SIGNED(dst, src, sign)do { \
     h->rankScale[dst][0] = (sign == -1)? -h->syncScale[src][0] : h->syncScale[src][0]; \

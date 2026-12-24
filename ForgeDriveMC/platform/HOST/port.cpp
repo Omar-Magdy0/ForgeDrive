@@ -58,6 +58,7 @@
 #define _GNU_SOURCE
 #endif
 #endif
+#include "Atomic.h"
 #include "SilTick.h"
 #include "portmacro.h"
 #include <errno.h>
@@ -337,6 +338,8 @@ void prvSetupTimerInterrupt(void) {
 }
 /*-----------------------------------------------------------*/
 static void vPortSystemTickHandler(int sig) {
+  static_assert(FD_ATOMIC_IS_LOCK_FREE(FdAtomicU32) && FD_ATOMIC_IS_LOCK_FREE(FdAtomicBool),
+                "The tick hook must not acquire the driver mutex in a signal handler");
   if (prvIsFreeRTOSThread() == pdTRUE) {
     Thread_t* pxThreadToSuspend;
     Thread_t* pxThreadToResume;

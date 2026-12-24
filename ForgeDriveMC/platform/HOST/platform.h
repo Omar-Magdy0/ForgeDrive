@@ -4,8 +4,8 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-void platform_init();
-void gui_loop();
+void platform_init(void);
+void platform_run(void);
 #ifdef __cplusplus
 }
 #endif

@@ -1,5 +1,6 @@
 #include "Dvp.h"
 #include "Mc3p.h"
+Dvp::Result CheckScaling();
 namespace {
 using namespace Dvp;
 Result Commands(FdMc3pHandle& h) {
@@ -23,5 +24,6 @@ Dvp::Result Dvp::Run() {
   Fd::Bridge::WriteFloat();
   if (result != Result::Next) return result;
   if (!Send("CASE Float") || !Sample("RANGE Mode 0 0 id", h.mode)) return Result::Error;
-  return WaitNext();
+  const Result floated = WaitNext();
+  return floated == Result::Next ? CheckScaling() : floated;
 }

@@ -11,11 +11,11 @@ python3 tools/fd.py Dvp run --host --firmware dvp_timer2
 
 For Timer 3 use `dvp_timer3` in both commands. For a deployed board use `--usb` and the deployed firmware label.
 
-On Host expect counts of 0, 200, 400 and 0. [SilTick](../fdlib/driver/Host/Host.md) runs in external mode on the procedure thread. Timer events and driver milliseconds advance together during explicit intervals. While waiting for a command the simulated clock pauses, so only the PC verifier enforces a wall-clock frame timeout. Both Host targets use the same scheduling model. They verify the executable boundary and generated API, without modeling physical timer routing or clock accuracy.
+On Host the [SilTick](../fdlib/driver/Host/Host.md) worker delivers timer callbacks and SysTick events independently of the procedure thread. Both continue while waiting for a command. The same count ranges apply on both targets. Host scheduling can affect when the foreground takes its samples.
 
 ## Observations
 
-[Timer.cpp](@${fdBase}$@/Dvp/Timer/Timer.cpp) uses the generated [Timer API](../fdlib/driver/Timer.md) for `Pulse`. TIM-2 selects TIM2 and TIM-3 selects TIM3 on STM32. A single callback increments a static 32-bit counter. The foreground samples its unsigned difference over a nominal 100 ms after 5 ms settling. The settling interval allows a pending Host event to drain. STM32 waits on the driver millisecond counter, so the ranges allow tick quantization. Counts measure callback delivery against the local time base. Absolute frequency requires an independent reference.
+[Timer.cpp](@${fdBase}$@/Dvp/Timer/Timer.cpp) uses the generated [Timer API](../fdlib/driver/Timer.md) for `Pulse`. TIM-2 selects TIM2 and TIM-3 selects TIM3 on STM32. A single callback increments a shared atomic 32-bit counter. The foreground requests 5 ms for settling and 100 ms for sampling. At 1 kHz the [shared delay](../fdlib/driver/Drv.md#millisecond-clock) waits for 6 and 101 increments respectively to allow for a partial first tick. The settling interval allows a pending Host event to drain. Each target waits on the driver millisecond counter, so the ranges allow tick quantization. Counts measure callback delivery against the local time base. Absolute frequency requires an independent reference.
 
 | Operation | Accepted callback count |
 |---|---|

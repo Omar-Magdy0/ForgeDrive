@@ -10,11 +10,15 @@ The STM32 backend specializes [portable operations](../index.md) using device me
 
 ## Drv
 
-[Drv.c](../../../../fdlib/driver/stm32/Drv.c) configures system clocks, priority grouping, peripheral clocks, NVIC and GPIO. With a handle it sets `adc2Vlt` to 3.3/4095 V per count and leaves `adcRefVlt` untouched. This differs from [Host](../Host/Host.md#drv). The PWR clock is enabled before system clock configuration accesses voltage scaling. The weak FdDrv_Delay waits for elapsed [driver milliseconds](../Drv.md#millisecond-clock). Keep the producer runnable during waits. An application may override this delay to suspend a task.
+[Drv.c](../../../../fdlib/driver/stm32/Drv.c) configures system clocks, priority grouping, peripheral clocks, NVIC and GPIO. With a handle it sets `adc2Vlt` to 3.3/4095 V per count and leaves `adcRefVlt` untouched. This differs from [Host](../Host/Host.md#drv). The PWR clock is enabled before system clock configuration accesses voltage scaling. The shared FdDrv_Delay waits for elapsed [driver milliseconds](../Drv.md#millisecond-clock). Keep the producer runnable during waits.
 
-The F4 configuration option `drv.standalone` selects the standalone driver source set and links with nosys and an executable-specific map. System clock setup leaves SysTick available. Only `drv.periodic_ms` binds SysTick_Handler. PeriodicStart configures the core timer at 1 kHz after clock setup. PeriodicStop disables it and clears the pending interrupt. Leave this option off when an RTOS owns the vector.
+The [SysTick backend](@${fdBase}$@/fdlib/driver/stm32/Systick.c) is generated only when the application selects [SysTick](../Drv.md#systick). It uses SystemCoreClock and the 24-bit reload register. At 84 MHz, whole-millisecond periods from 1 through 199 fit. Deinitialization disables the timer and clears the pending exception.
 
-The [F4 build](@${fdBase}$@/fdlib/driver/stm32/stm32f4/CMakeLists.txt) redirects the vendor USB sources’ delay and tick references to [USB glue](@${fdBase}$@/fdlib/driver/stm32/usbd/usbd_conf.c). USB waits include an extra tick for the partial first millisecond. Start the time source before initializing USB. Other vendor modules that need HAL timing require their own integration.
+The F4 configuration option `drv.standalone` selects the standalone driver source set and links with nosys and an executable-specific map. System clock setup leaves SysTick available. FdDrv_Init initializes the millisecond counter. The application supplies the elapsed milliseconds from its own time source, such as the [FreeRTOS tick hook](../../../ForgeDriveMC/index.md#timing-and-deployment).
+
+The generated [System.c](@${fdBase}$@/fdlib/driver/stm32/System.c) overrides ST’s weak HAL_GetTick and HAL_Delay functions for every peripheral. HAL_GetTick reads FdDrv_TickMs. HAL_Delay forwards its argument unchanged to [FdDrv_Delay](../Drv.md#millisecond-clock), which handles the partial first tick and maximum delay on every target. The [USB middleware](@${fdBase}$@/fdlib/driver/stm32/usbd/usbd_conf.c) calls HAL_Delay directly.
+
+Start the driver tick producer before USB initialization or any HAL operation that uses a timeout. HAL_IncTick updates ST’s separate counter and cannot advance these waits. Keep the producer runnable during HAL calls.
 
 [AtomicStart](../Drv.md#critical-sections) saves PRIMASK, disables interrupts and restores the saved mask on exit. Keep sections short and nested in reverse acquisition order. Interrupt masking does not stop DMA. For cycle measurements, check `FDDRV_CCNT_AVAILABLE` before using the DWT counter. The count can return zero even when the frequency function returns the CPU clock.
 

@@ -1,12 +1,13 @@
 #include "Timer.h"
+#include <atomic>
 #include "SilTick.h"
 #include "stdint.h"
 
 
 {% for inst in timer.instances %}
 void {{inst.name}}_periodCB();
-bool {{inst.name}}_enabled = false;
-uint64_t {{inst.name}}_freq = 1;
+std::atomic<bool> {{inst.name}}_enabled{false};
+std::atomic<uint32_t> {{inst.name}}_freq{1};
 
 uint32_t FdTimer_{{inst.name}}_Init(FdTimerHandle *h, uint32_t freq)
 {

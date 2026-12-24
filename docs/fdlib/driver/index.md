@@ -2,14 +2,14 @@
 
 The [driver layer](https://github.com/Omar-Magdy0/ForgeDrive/tree/main/fdlib/driver) exposes operations through shared C declarations and generated instance interfaces. A backend implements those operations for a device or simulation environment. A behavioral driver such as [MC3P](Mc3p.md) coordinates several resources behind a single interface.
 
-See [driver ownership and static binding](adr/Generation.md), [runtime and compile-time dispatch](adr/DriverDispatch.md) and [host MC3P ownership](adr/HostMc3p.md) for the design rationale.
+See [platform ownership](adr/PlatformOwnership.md), [driver ownership and static binding](adr/Generation.md), [runtime and compile-time dispatch](adr/DriverDispatch.md) and [host MC3P ownership](adr/HostMc3p.md) for the design rationale.
 
 ## API navigation
 
 | Operation | Declaration template | Integration contract |
 |---|---|---|
 | [Initialize and identify the platform](Drv.md) | [Drv.h](@${fdBase}$@/fdlib/driver/Drv.h) — `FdDrv_Init`, `DRV`, `FDDRV_PLATFORM_*` | Initialize the driver state before using services that depend on it. Inspect generated device macros. |
-| Protect a short update | [Drv.h](@${fdBase}$@/fdlib/driver/Drv.h) — `FdDrv_AtomicStart`, `FdDrv_AtomicEnd` | Pass each saved state back in reverse nesting order. [Fd::AtomicGuard](@${fdBase}$@/fdlib/fd/Atomic.h) scopes the pair in C++. |
+| Protect a short update | [DrvAtomic.h](@${fdBase}$@/fdlib/driver/DrvAtomic.h) — `FdDrv_AtomicStart`, `FdDrv_AtomicEnd` | Pass each saved state back in reverse nesting order. [Fd::AtomicGuard](@${fdBase}$@/fdlib/fd/Atomic.h) scopes the pair in C++. |
 | Delay or measure elapsed cycles | [Drv.h](@${fdBase}$@/fdlib/driver/Drv.h) — `FdDrv_Delay`, `FdDrv_CCntInit`, `FdDrv_CCnt`, `FdDrv_CCntFreq` | Delay takes milliseconds. Check availability and a nonzero frequency before converting a counter difference to time. |
 | [Schedule periodic work](Timer.md) | [Timer.h](@${fdBase}$@/fdlib/driver/Timer.h) — `Init`, `Frequency`, `PeriodNs`, `Enable`, `OnPeriod`, `OnChannel` | Configure the instance and supply required callbacks before enabling it. Verify the achievable period and callback context. |
 | Sample an analog input | [Adc.h](@${fdBase}$@/fdlib/driver/Adc.h) — `FdAdc_Calibrate`, `FdAdc_SampleSingle` | Check backend availability and ownership of the converter before sharing it with a scan. |
@@ -71,7 +71,7 @@ The public event macro works only for events the backend actually calls. The sep
 ## Driver specialization
 
 1. [generate.py](@${fdBase}$@/fdlib/driver/gen/generate.py) resolves the device through platform metadata, executes the supplied Python configuration and reads its `config` dictionary. Use trusted inputs. Top-level keys select candidate driver filenames.
-2. [drv.py](@${fdBase}$@/fdlib/driver/gen/drv.py) collects GPIO and DMA assignments and derives MC3P mappings when the configuration includes `mc3p`.
+2. [drv.py](@${fdBase}$@/fdlib/driver/gen/drv.py) collects GPIO and DMA assignments and derives MC3P mappings when the configuration includes a hardware-backed `mc3p` instance. See [external bridges](Mc3p.md#external-bridge).
 3. Platform setup adds files, device capabilities and template helpers. Jinja renders the selected templates into a temporary directory. Some C and C++ files are templates and cannot be compiled directly.
 4. The platform FDGEN hook processes rendered output. Its work varies by [backend](#platforms). The generator replaces the destination contents and writes `.fd_manifest` with device metadata, generated paths and diagnostics.
 

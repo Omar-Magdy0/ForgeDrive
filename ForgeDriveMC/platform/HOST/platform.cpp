@@ -1,6 +1,8 @@
 #include "platform.h"
+#include "FreeRTOS.h"
 #include "IconsFontAwesome7.h"
 #include "silgui.h"
+#include "task.h"
 #include <GLFW/glfw3.h>
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
@@ -9,6 +11,7 @@
 #include <iostream>
 #include <math.h>
 #include <stdlib.h>
+#include <thread>
 #define GL_SILENCE_DEPRECATION
 #if defined(IMGUI_IMPL_OPENGL_ES2)
 #include <GLES2/gl2.h>
@@ -94,7 +97,7 @@ void gui_deinit() {
   glfwDestroyWindow(window);
   glfwTerminate();
 }
-void gui_loop() {
+static void gui_loop() {
   while (!glfwWindowShouldClose(window)) {
     // Main loop
     glfwPollEvents();
@@ -112,5 +115,10 @@ void gui_loop() {
   }
   gui_deinit();
 }
-pthread_t t;
-void      platform_init() { gui_init(); }
+void platform_init() { gui_init(); }
+void platform_run() {
+  std::thread scheduler_thread([] { vTaskStartScheduler(); });
+  gui_loop();
+  vTaskEndScheduler();
+  scheduler_thread.join();
+}

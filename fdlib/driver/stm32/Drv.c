@@ -34,40 +34,16 @@ uint32_t FdDrv_CCntFreq(void)
     return FD_CPU_CLK;
 }
 
-uint32_t FdDrv_AtomicStart(void)
+FdDrvAtomicState FdDrv_AtomicStart(void)
 {
     uint32_t primask = __get_PRIMASK();
     __disable_irq();
     return primask;
 }
 
-void FdDrv_AtomicEnd(uint32_t primask)
+void FdDrv_AtomicEnd(FdDrvAtomicState primask)
 {
     __set_PRIMASK(primask);
-}
-
-#ifdef FDDRV_PERIODIC_MS
-void SysTick_Handler(void)
-{
-    FdDrv_OnMillisecond();
-}
-
-bool FdDrv_PeriodicStart(void)
-{
-    return SysTick_Config(SystemCoreClock / 1000U) == 0U;
-}
-
-void FdDrv_PeriodicStop(void)
-{
-    SysTick->CTRL = 0U;
-    SCB->ICSR = SCB_ICSR_PENDSTCLR_Msk;
-}
-#endif
-
-__attribute__((weak)) void FdDrv_Delay(uint32_t delay_ms)
-{
-    const uint32_t start = FdDrv_TickMs();
-    while ((uint32_t)(FdDrv_TickMs() - start) < delay_ms) {}
 }
 
 void FdDrv_Init(FdDrv *h)
@@ -84,4 +60,5 @@ void FdDrv_Init(FdDrv *h)
     {
         h->adc2Vlt = (3.3/4095.0);
     }
+    FdDrv_TickInit();
 }

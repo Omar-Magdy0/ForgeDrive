@@ -15,6 +15,7 @@
 extern "C" {
 #endif
 void platform_init(void);
+void platform_run(void);
 void Error_Handler(void);
 #ifdef __cplusplus
 }

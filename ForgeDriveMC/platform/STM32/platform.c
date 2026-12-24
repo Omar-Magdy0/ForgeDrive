@@ -18,6 +18,8 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "platform.h"
+#include "FreeRTOS.h"
+#include "task.h"
 #include <stdint.h>
 #include <stdio.h>
 /**
@@ -34,3 +36,7 @@ void Error_Handler(void) {
 void assert_failed(uint8_t* file, uint32_t line) {}
 #endif
 void platform_init(void) {}
+void platform_run(void) {
+  vTaskStartScheduler();
+  Error_Handler();
+}

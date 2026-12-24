@@ -1,7 +1,9 @@
+#include "Drv.h"
 #include "fd/Atomic.h"
 #include <catch2/catch_test_macros.hpp>
 
 extern "C" int test_c_atomics(void);
+extern "C" void test_c_tick(uint32_t elapsed_ms);
 
 extern "C" uint32_t test_c_increment(FdAtomicU32* counter);
 
@@ -40,13 +42,25 @@ TEST_CASE("C and C++ share atomic storage and use the selected backend") {
   entries = 0;
   REQUIRE(test_c_increment(&counter) == 7);
   REQUIRE(FdAtomicU32_Load(&counter) == 8);
-#if FD_USE_NATIVE_ATOMICS
-  if (__atomic_always_lock_free(sizeof(uint32_t), 0) && alignof(FdAtomicU32) >= 4) {
+  REQUIRE(entries == (FD_ATOMIC_IS_LOCK_FREE(FdAtomicU32) ? 0 : 2));
+}
+
+TEST_CASE("C tick updates share the C++ clock with native or guarded atomics") {
+  restored = true;
+  entries = 0;
+  FdDrv_TickInit();
+  test_c_tick(UINT32_MAX);
+  FdDrv_IncTick(3);
+  FdDrv_TickDeinit();
+  test_c_tick(10);
+  REQUIRE(FdDrv_TickMs() == 2);
+  REQUIRE(restored);
+  REQUIRE(depth == 0);
+  if (FD_ATOMIC_IS_LOCK_FREE(FdAtomicU32) && FD_ATOMIC_IS_LOCK_FREE(FdAtomicBool)) {
     REQUIRE(entries == 0);
-    return;
+  } else {
+    REQUIRE(entries > 0);
   }
-#endif
-  REQUIRE(entries == 2);
 }
 
 TEST_CASE("Fallback read-modify-write operations each use one guard") {

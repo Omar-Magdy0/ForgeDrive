@@ -1,6 +1,6 @@
 # ForgeDriveMC runtime
 
-Start with [Sys.cpp](@${fdBase}$@/ForgeDriveMC/PmsmControl/Sys.cpp) for initialization, callback registration, task creation and rates. Use the [repository map](../Architecture.md) for project boundaries.
+Start with [main.cpp](@${fdBase}$@/ForgeDriveMC/main.cpp) for startup and [Sys.cpp](@${fdBase}$@/ForgeDriveMC/PmsmControl/Sys.cpp) for control initialization, callbacks, task creation and rates. Use the [repository map](../Architecture.md) for project boundaries.
 
 ```mermaid
 flowchart LR
@@ -28,9 +28,13 @@ flowchart LR
 
 The initial configuration uses 20 kHz PWM and 4 kHz XMC. Check the applied configuration for runtime rates. The requested task periods are 1 ms for communication and 5 ms for control. DrainDaq budgets up to 12 processing attempts per pass. A call may return None while waiting for samples. Two consecutive idle results, a pending write or an error end the pass early.
 
-On STM32 the [FreeRTOS configuration](@${fdBase}$@/ForgeDriveMC/FreeRTOSConfig.h) enables a 1 kHz application hook. [Sys.cpp](@${fdBase}$@/ForgeDriveMC/PmsmControl/Sys.cpp) initializes the [driver clock](../fdlib/driver/Drv.md#millisecond-clock) before scheduling. Each hook advances it once. The communication task initializes USB after scheduling starts so the USB mode-selection delay can suspend the task through `vTaskDelay`. Call this delay only from a running task. Revisit the hook and delay conversion if the scheduler rate changes or tickless idle is enabled.
+Both targets call FdDrv_Init and FdDrv_CCntInit before application setup. The generated drivers resolve device behavior. The application calls platform_init before Sys::init and platform_run afterward. The [Host launcher](@${fdBase}$@/ForgeDriveMC/platform/HOST/platform.cpp) keeps the simulation UI on the main thread and runs FreeRTOS on a worker. The [STM32 launcher](@${fdBase}$@/ForgeDriveMC/platform/STM32/platform.c) starts FreeRTOS directly.
 
-On host, the scheduler runs on a separate thread from the simulation UI. Follow [ownership](#ownership-and-concurrency) when sharing state. On the desktop, check [current receiver integration](../ForgeTool/index.md) before tracing a frame into a plot.
+On both targets the communication task initializes USB once after scheduling starts. The shared FdDrv_Delay polls the [driver clock](../fdlib/driver/Drv.md#millisecond-clock). STM32 USB mode selection can therefore defer the lower-priority control task during startup. Keep scheduler interrupts enabled.
+
+The [FreeRTOS configuration](@${fdBase}$@/ForgeDriveMC/FreeRTOSConfig.h) enables the tick hook on both targets. Each hook passes 1 ms through `portTICK_PERIOD_MS` to FdDrv_IncTick. The [Host port](@${fdBase}$@/ForgeDriveMC/platform/HOST/port.cpp) processes scheduler ticks in a signal handler, so tick updates must remain lock-free. Revisit elapsed time accounting if the scheduler rate changes or tickless idle is enabled.
+
+Follow [ownership](#ownership-and-concurrency) when sharing state. On the desktop, check [current receiver integration](../ForgeTool/index.md) before tracing a frame into a plot.
 
 ## Ownership and concurrency
 
@@ -65,6 +69,7 @@ See [control numerics](../ControlNumerics.md) for conversions and axis signs. De
 
 ## Related decisions
 
+- [Driver platform ownership](../fdlib/driver/adr/PlatformOwnership.md)
 - [Consumer-owned host MC3P](../fdlib/driver/adr/HostMc3p.md)
 - [Typed channel storage](../fdlib/middleware/adr/Storage.md)
 - [Independent packing and framing](../fdlib/middleware/adr/Framing.md)

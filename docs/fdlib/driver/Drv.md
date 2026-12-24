@@ -4,7 +4,7 @@
 
 ## Types and macros
 
-[Drv.h](@${fdBase}$@/fdlib/driver/Drv.h) defines `FdDrv` for platform state, `FdDrvAtomicState` for an entry token and `CCnt` for a 32-bit count. `FDDRV_CCNT_AVAILABLE` is a compile-time capability flag. The constants `FDDRV_ERR_INVALID_ARG` and `FDDRV_ERR_RANGE` do not imply that every driver checks arguments. The `__FDGEN__CLK_EN`, `__FDGEN__IRQ_EN` and `__FDGEN__IRQ_BIND` markers are [generation directives](STM32/STM32.md).
+[Drv.h](@${fdBase}$@/fdlib/driver/Drv.h) defines `FdDrv` for platform state and `CCnt` for a 32-bit count. It includes [DrvAtomic.h](@${fdBase}$@/fdlib/driver/DrvAtomic.h) for the critical-section token `FdDrvAtomicState` and entry and exit functions. `FDDRV_CCNT_AVAILABLE` is a compile-time capability flag. The constants `FDDRV_ERR_INVALID_ARG` and `FDDRV_ERR_RANGE` do not imply that every driver checks arguments. The `__FDGEN__CLK_EN`, `__FDGEN__IRQ_EN` and `__FDGEN__IRQ_BIND` markers are [generation directives](STM32/STM32.md).
 
 ## Methods
 
@@ -15,31 +15,44 @@ Use the same C functions from C or C++. Drv has no generated instance enum, toke
 |---|---|---|
 | Initialize | [FdDrv_Init](@${fdBase}$@/fdlib/driver/Drv.h) | Pass `&DRV` during startup before dependent drivers and callbacks. The backend performs platform-wide work. Repeated initialization has no portable reset contract. |
 | Identify the target | [Generated macros](@${fdBase}$@/fdlib/driver/Drv.h) | `FDDRV_DEVICE_*`, `FDDRV_PLATFORM_*`, `FDDRV_FAMILY_*` and `FDDRV_DEVICE_CPUCORE_*` identify the build. Check the emitted spelling. |
-| Enter and leave | [FdDrv_AtomicStart, FdDrv_AtomicEnd](@${fdBase}$@/fdlib/driver/Drv.h) | Save the opaque `FdDrvAtomicState` for each entry. Pass it back exactly once in reverse nesting order on the same execution path. |
+| Enter and leave | [FdDrv_AtomicStart, FdDrv_AtomicEnd](@${fdBase}$@/fdlib/driver/DrvAtomic.h) | Save the opaque `FdDrvAtomicState` for each entry. Pass it back exactly once in reverse nesting order on the same execution path. |
+| Schedule ticks | [FdDrv_SysTickInit, FdDrv_SysTickDeinit, FdDrv_OnSysTick](#systick) | Start or stop one whole-millisecond event source with a statically bound handler. |
 | Manage time | [FdDrv_TickInit, FdDrv_TickDeinit](@${fdBase}$@/fdlib/driver/Drv.h) | Reset to zero and enable counting, or freeze the last count. |
-| Advance and read | [FdDrv_IncTick, FdDrv_TickMs](@${fdBase}$@/fdlib/driver/Drv.h) | Each call to IncTick adds one millisecond while enabled. TickMs reads the unsigned 32-bit count. |
-| Wait | [FdDrv_Delay](@${fdBase}$@/fdlib/driver/Drv.h) | Blocking delay in milliseconds. Use a context where the time source can advance. No deadline or precise wake-up guarantee. |
+| Advance and read | [FdDrv_IncTick, FdDrv_TickMs](@${fdBase}$@/fdlib/driver/Drv.h) | IncTick adds the supplied elapsed milliseconds while enabled. Zero leaves the count unchanged. TickMs reads the unsigned 32-bit count. |
+| Wait | [FdDrv_Delay](@${fdBase}$@/fdlib/driver/Drv.h) | Busy-wait for elapsed driver milliseconds. Zero returns immediately. The tick producer must run independently. |
 | Measure | [FdDrv_CCntInit, FdDrv_CCnt, FdDrv_CCntFreq](@${fdBase}$@/fdlib/driver/Drv.h) | Initialize before measuring. Read a 32-bit count and frequency in Hz. Check [availability](#cycle-measurements) first. |
 
 The handle exposes `adc2Vlt` in volts per count and `adcRefVlt` in volts. Backends initialize these differently. Verify the selected backend before using either field as a reference. An additional handle does not create an independent platform.
 
 ## Millisecond clock
 
-Call `FdDrv_TickInit()` after driver startup. Arrange for a single producer to call `FdDrv_IncTick()` once per elapsed millisecond. A timer interrupt, a 1 kHz RTOS hook or a periodic task can supply it. A delayed task must account for missed intervals. A call before initialization or after deinitialization has no effect. The shared operations use [critical sections](#critical-sections). See the [ownership decision](adr/Tick.md).
+Initialize the counter before starting its producer. Host and STM32 both call `FdDrv_TickInit()` during `FdDrv_Init()`. Use a single producer to call `FdDrv_IncTick(uint32_t elapsed_ms)`. Pass the whole milliseconds elapsed since the previous update. For example, a 1 kHz interrupt passes `1` and a 100 Hz interrupt passes `10`. A delayed task should report actual elapsed time, including missed intervals. Keep fractional milliseconds in the producer until they accumulate to a whole millisecond.
+
+Batched updates preserve elapsed time but reduce timing resolution. A deadline can be crossed in one update. An increment before initialization or after deinitialization has no effect. Start the producer after initialization and stop it before deinitialization. The counter and enable flag use the [core C atomic API](@${fdBase}$@/fdlib/fd/Atomic.h) in both C and C++. Use the tick functions to access these fields. Core atomics fall back to driver critical sections when native operations are unavailable. A signal handler requires both `FD_ATOMIC_IS_LOCK_FREE(FdAtomicU32)` and `FD_ATOMIC_IS_LOCK_FREE(FdAtomicBool)` to be true. See the [ownership decision](adr/Tick.md).
+
+FdDrv_Delay polls FdDrv_TickMs on every target. It accumulates unsigned differences between successive reads, including across wrap and when the last update overshoots the requested interval. It consumes CPU and can block lower-priority work. Never wait in the producer, with its interrupt masked or while holding a lock it needs.
+
+Zero returns immediately. For a positive request below `FDDRV_MAX_DELAY`, the driver adds one millisecond to account for the first tick arriving partway through a millisecond. With a regular 1 kHz producer, a 10 ms request waits for 11 increments. Batched or irregular updates cannot guarantee the same minimum physical duration. `FDDRV_MAX_DELAY` equals `UINT32_MAX` milliseconds and is the longest finite wait. It receives no extra millisecond.
 
 Read elapsed time with `uint32_t elapsed = FdDrv_TickMs() - start;` over intervals shorter than 2³² ms. Avoid resets during measurement. Finish dependent waits and stop the producer before calling `FdDrv_TickDeinit()`. A stalled producer can leave a blocking delay or timeout pending indefinitely.
 
-## Events
+## SysTick
 
-Applications can supply their own source without any generator option. Setting `drv.periodic_ms` enables an optional platform service. Implement the C callback below and call `FdDrv_PeriodicStart()` after tick initialization. Check its boolean result. Call `FdDrv_PeriodicStop()` from the owning foreground context before teardown. Serialize these operations and start once per stop.
+Add `"systick": {}` to the FDGEN configuration when the application owns SysTick. This selects [SilTick scheduling](Host/Host.md#drv) on Host or the [core timer and interrupt vector](STM32/STM32.md#drv) on STM32. Omit the entry when an RTOS owns the vector. Its own hook can advance the counter directly, as in [ForgeDriveMC](../../ForgeDriveMC/index.md#timing-and-deployment).
+
+Define the event once in the application. The driver calls the C symbol directly. A missing handler fails at link time. The handler receives the configured period in milliseconds and decides whether to advance driver time. Keep it short and nonblocking.
 
 ```cpp
 #include "Drv.h"
 
-void FdDrv_OnMillisecond() { FdDrv_IncTick(); }
+void FdDrv_OnSysTick(uint32_t elapsed_ms) {
+  FdDrv_IncTick(elapsed_ms);
+}
 ```
 
-[Host](Host/Host.md#drv) schedules the callback on SilTick after FdDrv_Init. [STM32](STM32/STM32.md#drv) uses SysTick only when requested. Keep the callback short and nonblocking.
+Call `FdDrv_SysTickInit(period_ms)` after driver initialization. It starts delivery and returns true on success. A zero period, duplicate start or unsupported hardware interval returns false. The first callback is due one period later. The argument represents one scheduled interval. Interrupts lost during masking cannot be reconstructed from it.
+
+Call `FdDrv_SysTickDeinit()` from foreground code before teardown or changing the period. Repeated stops are harmless. Starting and stopping delivery preserve the millisecond counter. See [Dvp startup](../../Dvp/index.md#startup-and-transport-ownership).
 
 ## Critical sections
 
@@ -63,4 +76,4 @@ Check `FDDRV_CCNT_AVAILABLE` and a nonzero frequency. A zero reading by itself c
 
 ## Verification
 
-The [tick tests](@${fdBase}$@/test/driver/test_tick.cpp) cover initialization, freeze, restart, wrap, concurrent reads and the optional Host producer. Exercise nested entry, restoration of the original state and conflicting accesses. Compare timing against an independent reference. The [atomic cases](@${fdBase}$@/test/fd/test_atomic.cpp) exercise primitives. They cannot demonstrate board-level interrupt masking or counter operation.
+The [tick tests](@${fdBase}$@/test/driver/test_tick.cpp) cover initialization, batched and zero increments, freeze, restart, wrap, zero, maximum and batched delays, concurrent reads and SysTick event delivery and cancellation across a restart. Exercise nested entry, restoration of the original state and conflicting accesses. Compare timing against an independent reference. The [atomic cases](@${fdBase}$@/test/fd/test_atomic.cpp) exercise primitives and shared C and C++ tick access with native operations and forced fallback. They cannot demonstrate board-level interrupt masking or counter operation.

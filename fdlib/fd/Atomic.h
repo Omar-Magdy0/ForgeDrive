@@ -1,5 +1,5 @@
 #pragma once
-#include "Drv.h"
+#include "DrvAtomic.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -31,12 +31,10 @@ static inline void FdAtomicGuard_End(FdAtomicGuard guard) {
 #endif
 
 #if FD_USE_NATIVE_ATOMICS
-#define FD_ATOMIC_NATIVE(Name, action)                                              \
-  if (__alignof__(Name) >= sizeof(Name) &&                                          \
-      __atomic_always_lock_free(sizeof(Name), 0)) {                                 \
-    action;                                                                         \
-  }
+#define FD_ATOMIC_IS_LOCK_FREE(Name) (__alignof__(Name) >= sizeof(Name) && __atomic_always_lock_free(sizeof(Name), 0))
+#define FD_ATOMIC_NATIVE(Name, action) if (FD_ATOMIC_IS_LOCK_FREE(Name)) { action; }
 #else
+#define FD_ATOMIC_IS_LOCK_FREE(Name) 0
 #define FD_ATOMIC_NATIVE(Name, action)
 #endif
 

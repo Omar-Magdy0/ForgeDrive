@@ -40,10 +40,3 @@ target_include_directories(${FD_DRIVER_TARGET} PUBLIC
 )
 
 target_compile_features(${FD_DRIVER_TARGET} PUBLIC cxx_std_20)
-{% if drv is defined and drv.get("simulated_delay") %}
-target_compile_definitions(${FD_DRIVER_TARGET} PRIVATE FDDRV_SIMULATED_DELAY)
-{% endif %}
-
-{% if drv is defined and drv.get("periodic_ms") %}
-target_compile_definitions(${FD_DRIVER_TARGET} PUBLIC FDDRV_PERIODIC_MS)
-{% endif %}

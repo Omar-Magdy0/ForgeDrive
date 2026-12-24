@@ -6,9 +6,9 @@ Dvp runs a generated [driver](../fdlib/driver/index.md) instance or an explicit 
 |---|---|---|---|
 | [Timer](Timer.md) | `dvp_timer2`, `dvp_timer3` | Simulated callback cadence | Callback counts against the local tick |
 | [USB](Usb.md) | `dvp_usb` | Control stream over simulated Usbxch | Control stream over USB FS |
-| [MC3P](Mc3p.md) | `dvp_mc3p` | Generated modulation commands with a logging stub | Scaling coefficients and readback, bridge disabled |
+| [MC3P](Mc3p.md) | `dvp_mc3p` | Commands and scaling with a stub bridge | Same checks with a stub bridge |
 
-See the [wire protocol and API](Protocol.md), [target isolation](adr/Isolation.md) and [transport and lifecycle decision](adr/Lifecycle.md).
+Follow [driver platform ownership](../fdlib/driver/adr/PlatformOwnership.md) when adding a procedure or resolving a backend gap. See the [wire protocol and API](Protocol.md), [target isolation](adr/Isolation.md) and [transport and lifecycle decision](adr/Lifecycle.md).
 
 ## Host
 
@@ -45,7 +45,7 @@ cmake --build Dvp/build/manual
 
 ## Startup and transport ownership
 
-[Every executable](@${fdBase}$@/Dvp/Dvp.cpp) calls [FdDrv_Init(&DRV) and FdDrv_CCntInit()](../fdlib/driver/Drv.md) once. Dvp initializes the [millisecond clock](../fdlib/driver/Drv.md#millisecond-clock), starts the optional periodic callback and then initializes the transport before accepting START. Its callback calls `FdDrv_IncTick()`. On exit Dvp stops the producer and deinitializes the clock. The generated driver owns system setup. Procedures initialize only their additional resources and supply required callbacks or mocks.
+[Every executable](@${fdBase}$@/Dvp/Dvp.cpp) calls [FdDrv_Init(&DRV) and FdDrv_CCntInit()](../fdlib/driver/Drv.md) once. The [generation step](@${fdBase}$@/Dvp/generate.py) selects [SysTick](../fdlib/driver/Drv.md#systick) for every procedure. Dvp calls `FdDrv_SysTickInit(1)` before transport initialization. Its `FdDrv_OnSysTick` handler passes the elapsed milliseconds to `FdDrv_IncTick`. After the session Dvp stops SysTick and deinitializes the counter. The generated driver owns system setup. Procedures initialize only their additional resources and supply required callbacks or mocks.
 
 **All platforms use Usbxch.** The [binding](@${fdBase}$@/Dvp/Transport/Usb.h) wraps `Fd::Link` with [driver tick timing](Protocol.md#generated-driver-adapter). [Generation inputs](@${fdBase}$@/Dvp/Transport/usbxch.py) reserve one Link instance. The USB procedure reuses that instance. A conflicting second configuration is rejected.
 
@@ -58,7 +58,7 @@ python3 tools/fd.py Dvp build --device stm32f401xc --release
 python3 tools/fd.py Dvp build --device stm32f401xc --debug --transport usbxch
 ```
 
-The GNU Arm build emits one ELF per procedure in `Dvp/build/stm32f401xc/<mode>/bin/` and separate link maps one directory above. Dvp requests [SysTick](../fdlib/driver/STM32/STM32.md#drv) through `drv.periodic_ms` and the [generated clock setup](@${fdBase}$@/fdlib/driver/stm32/System.c) assumes a 25 MHz HSE. A missing oscillator can stall initialization.
+The GNU Arm build emits one ELF per procedure in `Dvp/build/stm32f401xc/<mode>/bin/` and separate link maps one directory above. The generated driver binds the [SysTick vector](../fdlib/driver/STM32/STM32.md#drv) and the [generated clock setup](@${fdBase}$@/fdlib/driver/stm32/System.c) assumes a 25 MHz HSE. A missing oscillator can stall initialization.
 
 Reserve USB FS, PA11 (DM) and PA12 (DP). Connect a USB FS data cable to an isolated board with power stages disconnected or independently disabled. Deployment requires separate authorization. The PC needs PyUSB, a libusb backend and access to the device. After deployment and reset, run the verifier. Use the [USB procedure helper](Usb.md) for automatic payload checking.
 

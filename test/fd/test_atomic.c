@@ -1,4 +1,11 @@
 #include "fd/Atomic.h"
+#include "Drv.h"
+
+FdDrv DRV;
+
+void test_c_tick(uint32_t elapsed_ms) {
+  FdDrv_IncTick(elapsed_ms);
+}
 
 #define CHECK_C(expr) do { if (!(expr)) return __LINE__; } while (0)
 

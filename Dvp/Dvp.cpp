@@ -63,7 +63,6 @@ Result WaitNext() {
   return Command(true);
 }
 } // namespace Dvp
-void       FdDrv_OnMillisecond() { FdDrv_IncTick(); }
 static int Session() {
   using namespace Dvp;
   Transport::Init();
@@ -77,13 +76,16 @@ static int Session() {
   else if (Send("END")) return 0;
   return 1;
 }
-int main() {
+void FdDrv_OnSysTick(uint32_t elapsed_ms) { FdDrv_IncTick(elapsed_ms); }
+int  main() {
   FdDrv_Init(&DRV);
   FdDrv_CCntInit();
-  FdDrv_TickInit();
-  const bool started = FdDrv_PeriodicStart();
-  const int  result  = started ? Session() : 1;
-  if (started) FdDrv_PeriodicStop();
+  if (!FdDrv_SysTickInit(1)) {
+    FdDrv_TickDeinit();
+    return 1;
+  }
+  const int result = Session();
+  FdDrv_SysTickDeinit();
   FdDrv_TickDeinit();
   return result;
 }

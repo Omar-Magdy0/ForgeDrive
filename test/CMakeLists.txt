@@ -30,10 +30,13 @@ function(add_fd_test target)
 endfunction()
 
 find_package(Threads REQUIRED)
-add_fd_test(tick_tests driver/test_tick.cpp "${FDLIB_DIR}/driver/host/Drv.cpp")
+add_fd_test(tick_tests driver/test_tick.cpp
+    "${FDLIB_DIR}/driver/host/Drv.cpp"
+    "${FDLIB_DIR}/driver/host/Systick.cpp"
+)
+target_include_directories(tick_tests PRIVATE "${FDLIB_DIR}/fd")
 target_include_directories(tick_tests SYSTEM PRIVATE "${FDLIB_DIR}/driver")
 target_link_libraries(tick_tests PRIVATE Threads::Threads)
-target_compile_definitions(tick_tests PRIVATE FDDRV_PERIODIC_MS FDDRV_SIMULATED_DELAY)
 
 add_fd_test(ring_tests fd/test_ring.cpp fd/test_cring.cpp)
 target_include_directories(ring_tests SYSTEM PRIVATE "${FDLIB_DIR}/driver")
@@ -83,7 +86,7 @@ target_link_libraries(daq_tests PRIVATE etl::etl Threads::Threads)
 foreach(target atomic_tests atomic_fallback_tests)
     add_fd_test(${target} fd/test_atomic.cpp fd/test_atomic.c)
     target_compile_features(${target} PRIVATE c_std_99)
-    target_include_directories(${target} PRIVATE "${FDLIB_DIR}")
+    target_include_directories(${target} PRIVATE "${FDLIB_DIR}" "${FDLIB_DIR}/fd")
     # The driver header contains device macros expanded by the firmware generator.
     target_include_directories(${target} SYSTEM PRIVATE "${FDLIB_DIR}/driver")
 endforeach()

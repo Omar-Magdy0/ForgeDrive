@@ -15,6 +15,13 @@ def mc3p(ctx):
         for i, phases in enumerate(conf["trap_sectors"])
     )
 
+    # An external bridge supplies the handle and phase hooks. Keep the same
+    # 12-bit scaling implementation without generating any peripheral setup.
+    if conf.get("external_bridge"):
+        ctx["gen"].pop("Mc3p.c", None)
+        ctx["gen"]["Mc3pScale.c"] = None
+        return
+
     phase_names = ["u", "v", "w"]
 
     ## validation , adding errors/warnings
@@ -183,6 +190,7 @@ def dma(ctx):
 
 
 def drv(ctx):
+    ctx["gen"]["DrvAtomic.h"] = None
     gpio(ctx)
     dma(ctx)
     if "mc3p" in ctx["config"]:

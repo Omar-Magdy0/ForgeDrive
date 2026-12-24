@@ -4,6 +4,10 @@ MC3P combines phase-state and duty commands with measurements synchronized to mo
 
 Start with the [driver model](index.md) and [declaration template](@${fdBase}$@/fdlib/driver/Mc3p.h). The following names use a generated instance called `Bridge`. Substitute the configured name consistently. Check [host provider requirements](Host/Host.md) or [STM32 resource and implementation limits](STM32/Mc3p.md) before relying on a feature.
 
+## External bridge
+
+Setting `mc3p.external_bridge` to true selects an application-supplied bridge on either platform. Specify named instances and the two full scales. Omit peripheral bindings. FDGEN emits the shared command API and [12-bit scaling implementation](@${fdBase}$@/fdlib/driver/Mc3pScale.c). The application supplies the handle and referenced backend operations. See the [Dvp stub](../../Dvp/Mc3p.md). The default STM32 configuration retains hardware bindings.
+
 ## Types and macros
 
 | [Mc3p.h](@${fdBase}$@/fdlib/driver/Mc3p.h) types | Purpose |

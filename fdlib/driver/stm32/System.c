@@ -1,13 +1,21 @@
 #include "System.h"
 #include "Drv.h"
+#include "stm32{{device.family}}xx_hal.h"
 #include "stm32{{device.family}}xx_ll_rcc.h"
 #include "stm32{{device.family}}xx_ll_system.h"
 #include "stm32{{device.family}}xx_ll_pwr.h"
 #include "stm32{{device.family}}xx_ll_utils.h"
 #include "stm32{{device.family}}xx_ll_gpio.h"
 
+uint32_t HAL_GetTick(void)
+{
+    return FdDrv_TickMs();
+}
 
-
+void HAL_Delay(uint32_t delay_ms)
+{
+    FdDrv_Delay(delay_ms);
+}
 
 __attribute__((weak)) void Error_Handler(void){while(1);}
 __attribute__((weak)) void SystemClock_Config()

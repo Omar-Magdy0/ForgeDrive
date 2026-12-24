@@ -15,6 +15,7 @@
  */
 
 #pragma once
+#include "Drv.h"
 #include <stdint.h>
 #ifdef __cplusplus
 extern "C"
@@ -40,7 +41,6 @@ static inline int16_t FdMc3p_SaturateQ15(int32_t value)
 
 
 #include <stdbool.h>
-#include "Drv.h"
 #include <math.h>
 
     typedef enum

@@ -6,12 +6,8 @@
 #include "Mc3p.h"
 #include "Rpc.h"
 #include "Timer.h"
-#include "platform.h"
 #include <stdalign.h>
 #include <stddef.h>
-#ifdef FDDRV_PLATFORM_HOST
-#include <thread>
-#endif
 static_assert(Daq::MaxPayload == ABF_MAX_PAYLOAD);
 static AbfTx    tx;
 static uint32_t pendingPwmRate = 0;
@@ -25,6 +21,10 @@ PmsmErr Sys::SetConfigPwm(ConfigPwm cfg) {
   return err;
 }
 extern "C" {
+#if configUSE_TICK_HOOK
+static_assert(1000U % configTICK_RATE_HZ == 0, "Driver tick updates require whole milliseconds");
+void vApplicationTickHook(void) { FdDrv_IncTick(portTICK_PERIOD_MS); }
+#endif
 void vApplicationStackOverflowHook(TaskHandle_t task, char* name) {
   (void)task;
   (void)name;
@@ -97,6 +97,7 @@ static void DrainDaq(uint32_t now, Daq::Payload& out, bool& pwmTurn) {
   }
 }
 void lcom(void* _ctx) {
+  Usb::Init();
   TickType_t             last_wake   = xTaskGetTickCount();
   constexpr unsigned int LCOM_PERIOD = 1; // 1ms
   constexpr TickType_t   period      = pdMS_TO_TICKS(LCOM_PERIOD);
@@ -157,10 +158,6 @@ ConfigGen Sys::configGen = {.maxPwm_hz      = 40000,
                             .xtick_hz       = 4000,
                             .posRate        = 10};
 void      Sys::init() {
-  FdDrv_Init(&DRV); // Driver initialization
-  FdDrv_CCntInit();
-  platform_init();
-  Usb::Init();
   xmcCodec.SetSampleRate(configGen.xtick_hz);
   TimMc::Init(configGen.xtick_hz);
   TimMc::Enable(true);
@@ -204,14 +201,4 @@ void      Sys::init() {
   pmsm1.Init();
   pmsm1.SetControlMode({McMode_Foc, MechMode_Torque});
   pmsm1.SetSetpoint({5});
-// FreeRtos initialization
-#ifndef FDDRV_PLATFORM_HOST
-  vTaskStartScheduler();
-  while (true); // never reach here
-#else
-  std::thread scheduler_thread([] { vTaskStartScheduler(); });
-  gui_loop();
-  vTaskEndScheduler();
-  scheduler_thread.join();
-#endif
 }
