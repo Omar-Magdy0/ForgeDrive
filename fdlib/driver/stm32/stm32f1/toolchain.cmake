@@ -5,7 +5,7 @@ set(CMAKE_SYSTEM_PROCESSOR          arm)
 # arm-none-eabi- must be part of path environment
 set(TOOLCHAIN_PREFIX                arm-none-eabi-)
 set(CMSIS_CORE_DIR ${THIRDPARTY_DIR}/CMSIS)
-set(LINKER_FILE "${CMSIS_CORE_DIR}/Device/ST/STM32F1xx/Source/Templates/gcc/linker/STM32F{{ device.product | upper }}X{{ device.density_code | upper }}_FLASH.ld")
+set(LINKER_FILE "${CMSIS_CORE_DIR}/Device/ST/STM32F1xx/Source/Templates/gcc/linker/STM32F/*@ device.product | upper @*/X/*@ device.densityCode | upper @*/_FLASH.ld")
 
 set(CMAKE_C_COMPILER                ${TOOLCHAIN_PREFIX}gcc)
 set(CMAKE_C_STANDARD 17)

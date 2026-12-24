@@ -12,17 +12,21 @@ Choose the generator by the input that changed. Run commands from the repository
 
 Follow the [platform ownership decision](fdlib/driver/adr/PlatformOwnership.md) when a driver capability is missing or a build needs platform-specific bindings.
 
-[generate.py](@${fdBase}$@/fdlib/driver/gen/generate.py) takes a Python configuration, a device and an output directory. Edit shared templates in `fdlib/driver/` and backend implementations in `fdlib/driver/host/` or `fdlib/driver/stm32/`. Some C and C++ files contain Jinja directives. The backend’s `gen/device.py` describes device resources and `gen/gen.py` selects files to render.
+[Gen.py](@${fdBase}$@/fdlib/driver/Gen/Gen.py) takes a Python configuration, a device and an output directory. Edit shared templates in `fdlib/driver/` and backend implementations in `fdlib/driver/host/` or `fdlib/driver/stm32/`. Use the [FDGEN template convention](fdlib/driver/index.md#writing-fdgen-templates) for Jinja directives. The backend’s `Gen/Dev.py` describes device resources and `Gen/Gen.py` selects files to render.
+
+Keep driver instances in `drvCfg`. Use [`buildCfg.exclude`](fdlib/driver/index.md#implementation-selection) to supply replacement implementations while retaining generated interfaces.
+
+When migrating a configuration, rename the exported `config` dictionary to `drvCfg` and match the module spellings in the [driver pipeline](fdlib/driver/index.md#driver-specialization). Rename nested fields in the same change. For example, `current_sensing.calibration_samples_log2` becomes `currentSensing.calSplLog2`. USB descriptor fields use `langIdString` and `manufacturerString`. Keep instance names and hardware values unchanged. Regenerate the entire output tree with the matching templates.
 
 **Use a dedicated disposable output directory.** After rendering succeeds the generator replaces the destination contents. Keep source files and unrelated artifacts outside that directory.
 
-Inspect the selected device, emitted files and the `error` and `warning` arrays in `.fd_manifest`. A successful process exit can coexist with configuration errors. See the [driver pipeline](fdlib/driver/index.md#driver-specialization) and [resource binding decision](fdlib/driver/adr/Generation.md).
+Inspect the selected device, `generatedFiles` and the `error` and `warning` arrays in `.fd_manifest`. The manifest now uses `generatedFiles` in place of `generated_files` and lists the published paths. Device fields use camelCase, such as `cpuCore` and `irqBind`. CMake receives uppercase names such as `DEVICE_CPU_CORE`. A successful process exit can coexist with configuration errors. See the [driver pipeline](fdlib/driver/index.md#driver-specialization) and [resource binding decision](fdlib/driver/adr/Generation.md).
 
-The generated Host and STM32F4 CMake projects default to a static library named `fd_drv`. To link independent configurations in one build, set `FD_DRIVER_TARGET` to a unique name in the scope that calls `add_subdirectory` for each generated tree. Link that target to inherit its headers, compile definitions and dependencies. See [Host timing](fdlib/driver/Host/Host.md#drv) and [standalone STM32 startup](fdlib/driver/STM32/STM32.md#drv) for optional `drv` configuration keys.
+The generated Host and STM32F4 CMake projects build a static library named `fd_drv`. Link that target to inherit its headers, compile definitions and dependencies. Use separate CMake builds for independent driver configurations.
 
 ## Shared middleware bindings
 
-[middleware.py](@${fdBase}$@/tools/middleware.py) invokes `protoc` for [Fdrpc.proto](@${fdBase}$@/fdlib/middleware/Fdrpc/Fdrpc.proto) and [Daq.proto](@${fdBase}$@/fdlib/middleware/Daq/Daq.proto). Check [Daq.options](@${fdBase}$@/fdlib/middleware/Daq/Daq.options) for nanopb storage limits. Each schema produces nanopb C (`.npb.c`, `.npb.h`), C++ protobuf (`.pb.cc`, `.pb.h`) and Python (`_pb2.py`) bindings.
+[Middleware.py](@${fdBase}$@/tools/Middleware.py) invokes `protoc` for [Fdrpc.proto](@${fdBase}$@/fdlib/middleware/Fdrpc/Fdrpc.proto) and [Daq.proto](@${fdBase}$@/fdlib/middleware/Daq/Daq.proto). Check [Daq.options](@${fdBase}$@/fdlib/middleware/Daq/Daq.options) for nanopb storage limits. Each schema produces nanopb C (`.npb.c`, `.npb.h`), C++ protobuf (`.pb.cc`, `.pb.h`) and Python (`_pb2.py`) bindings.
 
 Check the tracked files by regenerating them in a temporary directory and comparing bytes.
 

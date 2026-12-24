@@ -28,7 +28,7 @@ python3 tools/fd.py middleware
 
 - [Ring and atomic cases](../test/fd/) build as ring_tests, atomic_tests and atomic_fallback_tests. The last forces the fallback macros.
 - [Middleware cases](../test/middleware/) build as abf_tests, rpc_tests and daq_tests. The [RPC suite](fdlib/middleware/Rpc.md#verification) exercises nanopb dispatch with test handlers and generated method traits. DAQ includes the host driver, production decoder, nanopb and desktop receiver. This exercises integration in process without a live device connection.
-- [Binding comparison](../tools/middleware.py) regenerates ten shared files in a temporary directory and compares bytes. Check generator versions on mismatch. It excludes configured drivers and application registries.
+- [Binding comparison](../tools/Middleware.py) regenerates ten shared files in a temporary directory and compares bytes. Check generator versions on mismatch. It excludes configured drivers and application registries.
 
 For AddressSanitizer on a compatible host compiler, use the existing test option in a separate build tree.
 

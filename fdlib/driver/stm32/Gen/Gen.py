@@ -1,0 +1,229 @@
+import re
+from pathlib import Path
+from CParse import ParseHdr
+
+
+PLATFORM_DIR = Path(__file__).resolve().parent.parent
+BUS_ROOTS = {"APB1PERIPH_BASE": "APB1", "APB2PERIPH_BASE": "APB2", "AHB1PERIPH_BASE": "AHB1", "AHB2PERIPH_BASE": "AHB2", "AHB3PERIPH_BASE": "AHB3"}
+BUS_CLK_GETTER = {"APB1": "HAL_RCC_GetPCLK1Freq", "APB2": "HAL_RCC_GetPCLK2Freq", "AHB1": "HAL_RCC_GetHCLKFreq", "AHB2": "HAL_RCC_GetHCLKFreq", "AHB3": "HAL_RCC_GetHCLKFreq"}
+BUS_PSC_GETTER = {"APB1": ("LL_RCC_GetAPB1Prescaler", "LL_RCC_APB1_DIV_1"), "APB2": ("LL_RCC_GetAPB2Prescaler", "LL_RCC_APB2_DIV_1")}
+GPIO_SPEED = {"low": "LOW", "medium": "MEDIUM", "high": "HIGH", "veryHigh": "VERY_HIGH"}
+GPIO_MODE = {"AF": "LL_GPIO_MODE_ALTERNATE", "IN": "LL_GPIO_MODE_INPUT", "OUT": "LL_GPIO_MODE_OUTPUT", "AN": "LL_GPIO_MODE_ANALOG"}
+OUTPUT_TYPE = {None: "LL_GPIO_OUTPUT_PUSHPULL", "PP": "LL_GPIO_OUTPUT_PUSHPULL", "OD": "LL_GPIO_OUTPUT_OPENDRAIN"}
+PULL_TYPE = {None: "LL_GPIO_PULL_NO", "PU": "LL_GPIO_PULL_UP", "PD": "LL_GPIO_PULL_DOWN"}
+DMA_RE = {"stream": re.compile(r"DMA(?P<dma>\d+)_STREAM(?P<stream>\d+)_CH(?P<channel>\d+)"), "channel": re.compile(r"DMA(?P<dma>\d+)_CH(?P<channel>\d+)")}
+
+
+def ParseDma(cfg, arch):
+  name, priority = cfg
+  match = DMA_RE[arch].fullmatch(name)
+
+  if match is None:
+    raise ValueError(f"Invalid {arch} DMA identifier: {name}")
+
+  fields = match.groupdict()
+  if arch == "stream":
+    irqName = f"DMA{fields['dma']}_Stream{fields['stream']}"
+  else:
+    irqName = f"DMA{fields['dma']}_Channel{fields['channel']}"
+
+  return {
+    "irqName": irqName,
+    "dma": f"DMA{fields['dma']}",
+    "irqFlagNum": (fields.get("stream") if fields.get("stream") is not None else fields["channel"]),
+    "stream": (f"LL_DMA_STREAM_{fields['stream']}" if fields.get("stream") is not None else None),
+    "channel": f"LL_DMA_CHANNEL_{fields['channel']}",
+    "prio": f"LL_DMA_PRIORITY_{priority.upper()}",
+  }
+
+
+def InitGpio(pinCfg):
+  port, pin, modeExpr, pull, speed = pinCfg
+  # Resolve portable values into STM32 LL expressions.
+  parts = modeExpr.split("_", modeExpr.count("_"))
+  mode = parts[0]
+  af = None
+  if mode.startswith("AF"):
+    af = int(mode[2:])
+    mode = mode[:2]
+  spec = parts[1:]
+  outType = None
+  if len(spec) > 1:
+    outType = spec[0]
+
+  portExpr = f"GPIO{port}"
+  pinExpr = f"LL_GPIO_PIN_{pin}"
+  speedExpr = f"LL_GPIO_SPEED_FREQ_{GPIO_SPEED[speed or 'low']}"
+  modeExpr = GPIO_MODE[mode]
+  outExpr = OUTPUT_TYPE[outType]
+  pullExpr = PULL_TYPE[pull]
+  afExpr = f"LL_GPIO_AF_{af}"
+
+  return f"""
+    {{
+        __FDGEN__CLK_EN({portExpr})
+        LL_GPIO_InitTypeDef gpioInit = {{0}};
+        gpioInit.Pin = {pinExpr};
+        gpioInit.Mode = {modeExpr};
+        gpioInit.Speed = {speedExpr};
+        gpioInit.OutputType = {outExpr};
+        gpioInit.Pull = {pullExpr};
+        {f"gpioInit.Alternate = {afExpr};" if af is not None else ""}
+        LL_GPIO_Init({portExpr}, &gpioInit);
+    }}
+    """
+
+
+PERIPH_EXCLUDE = {"FLASH", "FLASH_R"}
+
+
+def ResolvePeriphClk(name, macros, seen=None):
+  seen = set() if seen is None else seen
+  if name in seen or name not in macros:
+    return None
+  if name in BUS_ROOTS:
+    return BUS_ROOTS[name]
+
+  seen.add(name)
+  for ref in re.findall(r"\b[A-Za-z_]\w*\b", macros[name]):
+    bus = ResolvePeriphClk(ref, macros, seen.copy())
+    if bus is not None:
+      return bus
+  return None
+
+
+def MatchIrq(ctx, irq, loc="<unknown>"):
+  irqs = ctx["device"]["irq"]
+
+  # Prefer an exact match.
+  if irq in irqs:
+    return irq
+  # Fall back to substring matching.
+  matches = [name for name in irqs if irq in name]
+
+  if not matches:
+    ctx.setdefault("error", []).append(f"{loc}: unknown IRQ '{irq}'")
+    return None
+
+  if len(matches) > 1:
+    ctx.setdefault("error", []).append(f"{loc}: ambiguous IRQ '{irq}', matches: {', '.join(matches)}")
+    return None
+
+  return matches[0]
+
+
+def EnClk(ctx, loc, periph):
+  clocks = ctx["device"].setdefault("clkEn", [])
+  if periph not in clocks:
+    clocks.append(periph)
+
+
+def BindIrq(ctx, loc, irqName, handler):
+  irq = MatchIrq(ctx, irqName, loc)
+  bindings = ctx["device"].setdefault("irqBind", {})
+  bindings.setdefault(irq, []).append(handler)
+
+
+def EnIrq(ctx, loc, irqName, prio):
+  try:
+    prio = int(prio)
+    irq = MatchIrq(ctx, irqName, loc)
+  except ValueError:
+    ctx.setdefault("error", []).append(f"{loc}: IRQ '{irqName}': invalid priority '{prio}', expected an integer")
+    return
+  priorities = ctx["device"].setdefault("irqEn", {})
+  priorities[irq] = min(priorities.get(irq, prio), prio)
+
+
+def EmitSystem(ctx):
+  generated = [Path(p) for p in ctx["generated"]]
+  systemC = next((p for p in generated if p.name == "System.c"), None)
+  systemH = next((p for p in generated if p.name == "System.h"), None)
+  if systemC is None or systemH is None:
+    ctx.setdefault("error", []).append("FDGEN: System.c or System.h not found in generated files")
+    return
+
+  device = ctx["device"]
+  code = []
+
+  # CLOCK CODE GENERATED
+  code.append("\nvoid SystemPeriphClock_Init(void)\n{\n")
+  for periph in device.get("clkEn", []):
+    code.append(f"    __HAL_RCC_{periph}_CLK_ENABLE();\n")
+  code.append("}\n\n")
+
+  code.append("void SystemNVIC_Init(void)\n{\n")
+  for irq, prio in device.get("irqEn", {}).items():
+    code.append(f"    NVIC_SetPriority({irq}_IRQn, {prio});\n")
+    code.append(f"    NVIC_EnableIRQ({irq}_IRQn);\n")
+  code.append("}\n")
+
+  ##Now lets spit out IRQ handlers
+  # IRQ HANDLERS
+  bindings = device.get("irqBind", {})
+  methods = {method for handlers in bindings.values() for method in handlers}
+
+  for method in sorted(methods):
+    code.append(f"\nextern void {method}(void);")
+
+  # Emit one handler per resolved IRQ vector
+  for irq, handlers in bindings.items():
+    code.append(f"\n\nvoid {irq}_IRQHandler(void)\n{{\n")
+    for method in handlers:
+      code.append(f"    {method}();\n")
+    code.append("}\n")
+
+  with open(systemC, "a", encoding="utf-8") as f:
+    f.write("".join(code))
+
+
+def EmitGpio(ctx):
+  generated = [Path(p) for p in ctx["generated"]]
+  systemC = next((p for p in generated if p.name == "System.c"), None)
+  systemH = next((p for p in generated if p.name == "System.h"), None)
+  if systemC is None or systemH is None:
+    ctx.setdefault("error", []).append("FDGEN: System.c or System.h not found in generated files")
+    return
+  code = []
+  device = ctx["device"]
+  code.append("\nvoid SystemGPIO_Init(void)\n{\n")
+  for name, data in device["gpio"].items():
+    code.append(f"// GPIO {name}  Owner: {data['owner']}\n")
+    code.append("   " + InitGpio(data["cfg"]).strip() + "\n")
+  code.append("}\n")
+  with open(systemC, "a", encoding="utf-8") as f:
+    f.write("".join(code))
+
+
+def Setup(ctx):
+  ctx["directives"] = {"CLK_EN": EnClk, "IRQ_BIND": BindIrq, "IRQ_EN": EnIrq}
+  if "System" not in ctx["exclude"]:
+    ctx["postRender"] = EmitGpio
+    ctx["postDirectives"] = EmitSystem
+  device = ctx["device"]
+  # parse CMSIS headers for device information
+  family = device["family"].upper()
+  header = (f"stm32{device['family'][0]}{device['product']}x{device['densityCode']}.h").lower()
+  ctx["devDef"] = ParseHdr(ctx["cmsisDir"] / f"Device/ST/STM32{family}xx/Include" / header)
+  ctx["device"]["irq"] = [name.removesuffix("_IRQn") for name in ctx["devDef"]["enums"].get("IRQn_Type", [])]
+  ctx["device"]["periph"] = [
+    {"name": name, "bus": bus}
+    for macro in ctx["devDef"]["macros"]
+    if macro.endswith("_BASE")
+    if (name := macro.removesuffix("_BASE")) not in {b.removesuffix("_BASE") for b in BUS_ROOTS}
+    if name not in PERIPH_EXCLUDE
+    if not re.fullmatch(r"DMA\d+_Stream\d+", name)
+    if (bus := ResolvePeriphClk(macro, ctx["devDef"]["macros"])) is not None
+  ]
+  ctx["device"]["busClkGetter"] = BUS_CLK_GETTER
+  ctx["device"]["busPscGetter"] = BUS_PSC_GETTER
+  # path and search additions
+  ctx["genSearchDir"].append(f"{PLATFORM_DIR}/stm32{(ctx['device']['family']).lower()}")
+  ctx["gen"]["stm32f4xx_hal_conf.h"] = None
+  if "Usb" in ctx["drvCfg"] and "Usb" not in ctx["exclude"]:
+    ctx["gen"].update({"usbd/usbd_conf.c": "usbd/usbd_conf.c", "usbd/usbd_conf.h": "usbd/usbd_conf.h", "usbd/usbd_desc.c": "usbd/usbd_desc.c", "usbd/usbd_desc.h": "usbd/usbd_desc.h"})
+
+
+def RegisterMacros(ctx):
+  env = ctx["env"]
+  env.globals["ParseDma"] = ParseDma

@@ -38,7 +38,7 @@ Read elapsed time with `uint32_t elapsed = FdDrv_TickMs() - start;` over interva
 
 ## SysTick
 
-Add `"systick": {}` to the FDGEN configuration when the application owns SysTick. This selects [SilTick scheduling](Host/Host.md#drv) on Host or the [core timer and interrupt vector](STM32/STM32.md#drv) on STM32. Omit the entry when an RTOS owns the vector. Its own hook can advance the counter directly, as in [ForgeDriveMC](../../ForgeDriveMC/index.md#timing-and-deployment).
+Add `"Systick": {}` to the FDGEN configuration when the application owns SysTick. This selects [SilTick scheduling](Host/Host.md#drv) on Host or the [core timer and interrupt vector](STM32/STM32.md#drv) on STM32. Omit the entry when an RTOS owns the vector. Its own hook can advance the counter directly, as in [ForgeDriveMC](../../ForgeDriveMC/index.md#timing-and-deployment).
 
 Define the event once in the application. The driver calls the C symbol directly. A missing handler fails at link time. The handler receives the configured period in milliseconds and decides whether to advance driver time. Keep it short and nonblocking.
 

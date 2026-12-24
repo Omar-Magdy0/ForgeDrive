@@ -1,0 +1,122 @@
+/*@# Extract argument names without emitting line breaks into C macros. #@*/
+//@% macro GetArgs(params)
+//@% for param in params.split(',') if params
+/*@ param.strip().split()[-1].split('[')[0].lstrip('*&') ~ (', ' if not loop.last else '') -@*/
+//@% endfor
+//@% endmacro
+
+//@% macro EmitStaticDispatch(prefix, method, params='', shared=false)
+//@% set args = GetArgs(params)
+//@# Keep the parameter list and expansion on one preprocessor line.
+//@% set callee = prefix ~ ("Handle_" if shared else "_##inst##_") ~ method
+//@% set signature = prefix ~ "Inst_" ~ method ~ "(inst" ~ (", " ~ args if args else "") ~ ")"
+#define /*@ signature @*/ /*@ callee @*/(&(inst)/*@% for arg in args.split(',') if args %@*/, (/*@ arg.strip() @*/)/*@% endfor %@*/)
+/*@%- endmacro %@*/
+
+//@% macro EmitDispatch(prefix, instances, method, params='', ret='void', fallback='0')
+//@% set args = GetArgs(params)
+//@% set instType = prefix ~ "Inst"
+//@% set call = ("return " if ret != "void" else "") ~ instType ~ "_" ~ method
+//@% set tail = ", " ~ args if args else ""
+static inline /*@ ret @*/ /*@ prefix ~ "_" ~ method @*/(/*@ instType @*/ inst/*@ ', ' ~ params if params else '' @*/)
+{
+switch (inst) {
+//@% for inst in instances
+case /*@ instType ~ "_" ~ inst.name @*/: /*@ call @*/(/*@ inst.name ~ tail @*/);/*@ 'break;' if ret == 'void' else '' @*/
+//@% endfor
+default:/*@ 'break' if ret == 'void' else 'return ' ~ fallback @*/;
+}
+}
+/*@%- endmacro %@*/
+
+//@% macro EmitCppTemplateMethod(prefix, inst, method, params='', ret='void')
+//@% set args = GetArgs(params)
+static /*@ ret @*/ /*@ method @*/(/*@ params @*/){return /*@ prefix ~ "Inst_" ~ method @*/(/*@ inst ~ (', ' ~ args if args else '') @*/);}
+/*@%- endmacro %@*/
+
+//@% macro EmitCppStaticMethod(prefix, method, params='', ret='void')
+static /*@ ret @*/ /*@ method @*/(/*@ params @*/){return ::/*@ prefix ~ "Static_" ~ method @*/(/*@ GetArgs(params) @*/);}
+/*@%- endmacro %@*/
+
+//@% macro EmitMethod(mode, inst, prefix, method, params='', ret='void', fallback='0', kind='instance')
+//@% if kind == 'static'
+//@% if mode == 'cppBase'
+/*@ EmitCppStaticMethod(prefix, method, params, ret) -@*/
+//@% endif
+//@% elif mode == 'cStatic'
+/*@ EmitStaticDispatch(prefix, method, params, kind == 'shared') -@*/
+//@% elif mode == 'cRuntime'
+/*@ EmitDispatch(prefix, inst, method, params, ret, fallback) -@*/
+//@% elif mode == 'cppInstance'
+/*@ EmitCppTemplateMethod(prefix, inst, method, params, ret) -@*/
+//@% endif
+//@% endmacro
+
+//@% macro EmitApi(prefix, name, instances)
+//@% set instType = prefix ~ "Inst"
+//@% set instPrefix = instType ~ "_"
+//@% set bindPrefix = (prefix | upper) ~ "_"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef enum {
+//@% for inst in instances
+    /*@ instPrefix ~ inst.name @*/ = /*@ loop.index0 @*/,
+//@% endfor
+    /*@ instPrefix -@*/ Count = /*@ instances | length @*/,
+} /*@ instType @*/;
+
+/* Static C API */
+#define /*@ bindPrefix -@*/ BIND_IMPL(inst, function) /*@ prefix ~ "_" @*/##inst##_##function
+
+#define /*@ instPrefix -@*/ Event(inst, function) /*@ bindPrefix -@*/ BIND_IMPL(inst, function)
+#define /*@ instPrefix -@*/ Handle(inst) (&(inst))
+/*@ caller('cStatic', none) @*/
+/* Runtime C API */
+static inline /*@ prefix -@*/ Handle* /*@ prefix ~ "_" -@*/ Handle(/*@ instType @*/ inst)
+{
+    switch (inst) {
+//@% for inst in instances
+    case /*@ instPrefix ~ inst.name @*/: return &/*@ inst.name @*/;
+//@% endfor
+    default: return NULL;
+    }
+}
+/*@ caller('cRuntime', instances) @*/
+
+#ifdef __cplusplus
+} /* extern "C" */
+
+/* Static C++ API */
+namespace Fd {
+
+struct /*@ name -@*/ Base
+{
+    static constexpr unsigned Count(){return /*@ instPrefix -@*/ Count;}
+/*@ caller('cppBase', none) | trim | indent(4, true) @*/
+};
+
+template</*@ instType @*/ Inst>
+struct /*@ name @*/;
+
+//@% for inst in instances
+//@% set instId = instPrefix ~ inst.name
+template<>
+struct /*@ name @*/</*@ instId @*/> : /*@ name -@*/ Base
+{
+    static constexpr /*@ instType @*/ Instance(){return /*@ instId @*/;}
+    static constexpr /*@ prefix -@*/ Handle& Handle(){return ::/*@ inst.name @*/;}
+/*@ caller('cppInstance', inst.name) | trim | indent(4, true) @*/
+};
+//@% endfor
+
+//@% for inst in instances
+using /*@ inst.name @*/ = /*@ name @*/</*@ instPrefix ~ inst.name @*/>;
+//@% endfor
+
+} /* namespace Fd */
+
+#endif /* __cplusplus */
+/*@%- endmacro %@*/

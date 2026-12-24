@@ -23,7 +23,7 @@ python3 tools/ForgeTool.py build --asan
 python3 tools/ForgeTool.py clean
 python3 tools/UnitTests.py test --filter DAQ --test-jobs 2
 python3 tools/UnitTests.py test --asan
-python3 tools/middleware.py
+python3 tools/Middleware.py
 ```
 
 ForgeTool and UnitTests support `--asan` with a Debug build and a compiler

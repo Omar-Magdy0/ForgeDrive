@@ -50,7 +50,7 @@ This repository is open to contributions, ideas, bug reports, and platform ports
 
 The driver layer in `fdlib/driver` is designed to separate reusable driver interfaces from target-specific hardware implementation. It builds on vendor HALs and CMSIS where appropriate, and uses Python with Jinja2 templates to generate device-specific driver code from a configuration.
 
-For the motor-control firmware, [`ForgeDriveMC/fd_driver_conf.py`](ForgeDriveMC/fd_driver_conf.py) describes configured peripherals and resources. Before CMake configuration, the driver generator uses this configuration and the selected device to produce the driver files consumed by the build. This keeps hardware mappings explicit while allowing the same higher-level code to work with different targets and host simulation.
+For the motor-control firmware, [`ForgeDriveMC/FdDrvCfg.py`](ForgeDriveMC/FdDrvCfg.py) describes configured peripherals and resources. Before CMake configuration, the driver generator uses this configuration and the selected device to produce the driver files consumed by the build. This keeps hardware mappings explicit while allowing the same higher-level code to work with different targets and host simulation.
 
 Select a target explicitly with `--device`. Supported device names and platform details are determined by the generator and platform files under `fdlib/driver`.
 

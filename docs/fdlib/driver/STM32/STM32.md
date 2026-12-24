@@ -1,12 +1,14 @@
 # STM32 driver backend
 
-The STM32 backend specializes [portable operations](../index.md) using device metadata, vendor headers and platform templates. A family listed in [device.py](../../../../fdlib/driver/stm32/gen/device.py) establishes metadata only. Check the specific device, available templates and generated output together.
+The STM32 backend specializes [portable operations](../index.md) using device metadata, vendor headers and platform templates. A family listed in [Dev.py](../../../../fdlib/driver/stm32/Gen/Dev.py) establishes metadata only. Check the specific device, available templates and generated output together.
 
 ## How the backend specializes drivers
 
-1. [Platform setup](../../../../fdlib/driver/stm32/gen/gen.py) uses the [header parser](../../../../fdlib/driver/gen/c_parse.py) to extract CMSIS definitions, including IRQ names and peripheral instances. Family metadata supplies properties such as DMA architecture. Check the selected header path on case-sensitive filesystems.
+1. [Platform setup](../../../../fdlib/driver/stm32/Gen/Gen.py) uses the [header parser](../../../../fdlib/driver/Gen/CParse.py) to extract CMSIS definitions, including IRQ names and peripheral instances. Family metadata supplies properties such as DMA architecture. Check the selected header path on case-sensitive filesystems.
 2. Platform helpers expose resource information to Jinja. Templates such as [Mc3p.c](../../../../fdlib/driver/stm32/Mc3p.c) request clocks, interrupt priorities and handler bindings through FDGEN directives.
-3. After rendering, the STM32 hook runs `pre_macro`, `fdgen_macro` and `emit_system`. The directive scanner visits rendered files in sorted path order and reads each file from top to bottom. Shared IRQ callbacks run in that discovery order. Inspect the generated [system layer](../../../../fdlib/driver/stm32/System.c) alongside each peripheral implementation. Check interrupt vectors, shared IRQ dispatch, GPIO alternate functions and DMA request routing against the selected device.
+3. STM32 registers `CLK_EN`, `IRQ_EN` and `IRQ_BIND` with the [common scanner](../index.md#post-render-directives). After rendering, `EmitGpio` appends GPIO setup to `System.c` so the scan includes its clock requests. STM32 keeps the lowest numeric priority for each IRQ. `EmitSystem` writes clock enables, NVIC setup and one vector per IRQ with callbacks in discovery order. Inspect the generated [system layer](../../../../fdlib/driver/stm32/System.c) alongside each peripheral implementation. Check interrupt vectors, shared IRQ dispatch, GPIO alternate functions and DMA request routing against the selected device.
+
+GPIO speed and DMA priority use `low`, `medium`, `high` or `veryHigh`. The STM32F4 backend emits `LL_GPIO_SPEED_FREQ_VERY_HIGH` for GPIO and `LL_DMA_PRIORITY_VERYHIGH` for DMA. Keep hardware identifiers such as `AF10_PP` and `DMA1_STREAM0_CH1` unchanged.
 
 ## Drv
 
@@ -14,7 +16,7 @@ The STM32 backend specializes [portable operations](../index.md) using device me
 
 The [SysTick backend](@${fdBase}$@/fdlib/driver/stm32/Systick.c) is generated only when the application selects [SysTick](../Drv.md#systick). It uses SystemCoreClock and the 24-bit reload register. At 84 MHz, whole-millisecond periods from 1 through 199 fit. Deinitialization disables the timer and clears the pending exception.
 
-The F4 configuration option `drv.standalone` selects the standalone driver source set and links with nosys and an executable-specific map. System clock setup leaves SysTick available. FdDrv_Init initializes the millisecond counter. The application supplies the elapsed milliseconds from its own time source, such as the [FreeRTOS tick hook](../../../ForgeDriveMC/index.md#timing-and-deployment).
+System clock setup leaves SysTick available. FdDrv_Init initializes the millisecond counter. The application supplies the elapsed milliseconds from its own time source, such as the [FreeRTOS tick hook](../../../ForgeDriveMC/index.md#timing-and-deployment).
 
 The generated [System.c](@${fdBase}$@/fdlib/driver/stm32/System.c) overrides ST’s weak HAL_GetTick and HAL_Delay functions for every peripheral. HAL_GetTick reads FdDrv_TickMs. HAL_Delay forwards its argument unchanged to [FdDrv_Delay](../Drv.md#millisecond-clock), which handles the partial first tick and maximum delay on every target. The [USB middleware](@${fdBase}$@/fdlib/driver/stm32/usbd/usbd_conf.c) calls HAL_Delay directly.
 
@@ -26,7 +28,7 @@ The availability macro is evaluated when Drv.h is first included. The current Dr
 
 ## Timer
 
-[Timer.c](../../../../fdlib/driver/stm32/Timer.c) takes the peripheral number from `timer.instances[].tim` and the requested vector priority from `irq.tim`. Initialization selects up-counting with prescaler zero and auto-reload preload. Frequency writes the reload value, generates an update and clears its flag. Enable controls the selected counter. Check the actual input clock, divider and reload width against the [requested period](../Timer.md).
+[Timer.c](../../../../fdlib/driver/stm32/Timer.c) takes the peripheral number from `Timer.instances[].tim` and the requested vector priority from `irq.tim`. Initialization selects up-counting with prescaler zero and auto-reload preload. Frequency writes the reload value, generates an update and clears its flag. Enable controls the selected counter. Check the actual input clock, divider and reload width against the [requested period](../Timer.md).
 
 **Interrupt routing gap.** The template calls `LL_TIM_EnableIT_UPDATE(TIM1)` even when the selected timer differs. A generated TIM10 instance configures TIM10 and binds its shared vector but still enables the TIM1 update source. A valid vector binding alone therefore cannot establish periodic callbacks.
 
@@ -34,7 +36,7 @@ The handler clears the update flag before OnPeriod. It checks CC1 through CC4 an
 
 ## Usbxch
 
-[Usbxch.c](../../../../fdlib/driver/stm32/Usbxch.c) initializes fixed TX and RX arrays sized by `tx_bufsize` and `rx_bufsize` per instance. Each [C ring](@${fdBase}$@/fdlib/fd/CRing.h) uses a 16-bit capacity and leaves one slot empty. Use sizes from 2 through 65535 bytes and budget for the required contiguous endpoint transfer. The USB device and class context are shared. Initialization failures call Error_Handler.
+[Usbxch.c](../../../../fdlib/driver/stm32/Usbxch.c) initializes fixed TX and RX arrays sized by `txBufSz` and `rxBufSz` per instance. Each [C ring](@${fdBase}$@/fdlib/fd/CRing.h) uses a 16-bit capacity and leaves one slot empty. Use sizes from 2 through 65535 bytes and budget for the required contiguous endpoint transfer. The USB device and class context are shared. Initialization failures call Error_Handler.
 
 - **TX** has one foreground producer and a USB completion consumer. Write enqueues the whole request or returns zero for insufficient room, provided the length fits 16 bits. Larger lengths narrow before reservation. Update or Flush attempts to start the first contiguous span. Flush returns 1 if already busy and otherwise 0, even if no transfer starts. Completion releases that span and attempts the next. A failed start leaves bytes queued.
 - **RX** publishes the contiguous OUT transfer on completion. A foreground [reservation](../Usbxch.md#borrowed-input) can expose two spans across wrap. A partial commit retains the suffix. The length check uses current occupancy, so the caller must still enforce the original reservation bound.

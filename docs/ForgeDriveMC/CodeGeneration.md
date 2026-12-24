@@ -12,8 +12,8 @@ The default build directory is `ForgeDriveMC/build/<device>/<mode>/`. The comman
 
 | Directory within the build tree | Inputs and contents |
 |---|---|
-| `fd_driver_gen/` | [fd_driver_conf.py](@${fdBase}$@/ForgeDriveMC/fd_driver_conf.py) and the selected device determine the driver sources, device configuration and toolchain. |
-| `fdmc_generated/` | [Fdmc.proto](@${fdBase}$@/ForgeDriveMC/Fdmc/Fdmc.proto) and its imports produce `Fdmc.npb.c`, `Fdmc.npb.h` and `Fdmc.rpc.h`. |
+| `FdDrv/` | [FdDrvCfg.py](@${fdBase}$@/ForgeDriveMC/FdDrvCfg.py) and the selected device determine the driver sources, device configuration and toolchain. |
+| `Fdmc/` | [Fdmc.proto](@${fdBase}$@/ForgeDriveMC/Fdmc/Fdmc.proto) and its imports produce `Fdmc.npb.c`, `Fdmc.npb.h` and `Fdmc.rpc.h`. |
 
 The CLI stages both generators in a temporary directory. It rejects driver manifest errors even when the generator exits successfully and preserves timestamps on identical outputs. Check the device and diagnostics in the run log. Use separate trees for different devices, compilers and build modes. Run one operation at a time per tree.
 
@@ -21,7 +21,7 @@ To inspect only the host drivers in isolation, use a disposable destination as d
 
 ```sh
 out="$(mktemp -d)"
-.venv/bin/python fdlib/driver/gen/generate.py ForgeDriveMC/fd_driver_conf.py -d host -o "$out"
+.venv/bin/python fdlib/driver/Gen/Gen.py ForgeDriveMC/FdDrvCfg.py -d host -o "$out"
 ls -a "$out"
 ```
 
@@ -34,7 +34,7 @@ The CLI configures the plugin’s Python interpreter, copies `Fdrpc_pb2.py` besi
 [Firmware CMake](@${fdBase}$@/ForgeDriveMC/CMakeLists.txt) consumes the build-tree outputs. The [host RPC suite](@${fdBase}$@/test/middleware/test_rpc.cpp) includes the tracked registry header from `ForgeDriveMC/Fdmc/`. Generating firmware leaves those tracked copies unchanged. Compare all three files after generation, adjusting the path for a different build tree.
 
 ```sh
-generated=ForgeDriveMC/build/host/debug/fdmc_generated
+generated=ForgeDriveMC/build/host/debug/Fdmc
 for file in Fdmc.npb.c Fdmc.npb.h Fdmc.rpc.h; do
   diff -u "ForgeDriveMC/Fdmc/$file" "$generated/$file"
 done

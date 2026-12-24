@@ -28,4 +28,4 @@ Runtime dispatch can add a branch. Specializations can duplicate code. The desig
 
 ## Evidence and related decisions
 
-See [api.j2](@${fdBase}$@/fdlib/driver/gen/api.j2), [method kinds](../index.md#method-kinds), [event binding](../index.md#binding-events) and the [Timer declarations](@${fdBase}$@/fdlib/driver/Timer.h).
+See [Api.j2](@${fdBase}$@/fdlib/driver/Gen/Api.j2), [method kinds](../index.md#method-kinds), [event binding](../index.md#binding-events) and the [Timer declarations](@${fdBase}$@/fdlib/driver/Timer.h).

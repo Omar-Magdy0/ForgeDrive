@@ -1,8 +1,8 @@
 """Desktop build entry point."""
 
-from project import Project
+from Project import Project
 
-project = Project("ForgeTool", "ForgeTool", "fdtool", asan_option="FD_TOOL_ASAN")
+project = Project("ForgeTool", "ForgeTool", "fdtool", asanOption="FD_TOOL_ASAN")
 
 if __name__ == "__main__":
-  raise SystemExit(project.main())
+  raise SystemExit(project.Main())

@@ -1,6 +1,6 @@
 # Host driver backend
 
-The [host generator](../../../../fdlib/driver/host/gen/gen.py) adds the build files, system layer and simulation headers to the [shared pipeline](../index.md#driver-specialization). Its FDGEN hook writes device metadata to device.cmake. See [device.py](../../../../fdlib/driver/host/gen/device.py) for host capabilities.
+The [host generator](../../../../fdlib/driver/host/Gen/Gen.py) adds simulation headers to the [shared pipeline](../index.md#driver-specialization). Host registers no FDGEN directives. The shared generator writes device metadata to `device.cmake`. See [Dev.py](../../../../fdlib/driver/host/Gen/Dev.py) for host capabilities.
 
 ## Drv
 

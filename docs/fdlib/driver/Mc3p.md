@@ -42,9 +42,9 @@ Use the [event binding macro](index.md#binding-events) or the corresponding C sy
 
 | Input | Meaning |
 |---|---|
-| `mc3p.vs_scale`, `mc3p.cs_scale` | Shared full-scale voltage and current. Use positive, nonzero values. |
-| `mc3p.current_sensing.topology` | Drives generated phase mappings. Check backend support for the selected topology. |
-| `mc3p.instances` | Each entry names an instance and supplies resource assignments. [drv.py](../../../fdlib/driver/gen/drv.py) derives sector tables and sensing maps before rendering. |
+| `Mc3p.vsScl`, `Mc3p.csScl` | Shared full-scale voltage and current. Use positive, nonzero values. |
+| `Mc3p.currentSensing.topology` | Selects phase mappings. Configuration names are `twoInline`, `twoShunt`, `threeShunt`, `singleShunt` and `inline`. Check [STM32 limitations](STM32/Mc3p.md) before selecting a topology. |
+| `Mc3p.instances` | Each entry names an instance and supplies resource assignments. [Mc3p.py](../../../fdlib/driver/Gen/Mc3p.py) derives sector tables and sensing maps before rendering. |
 | `FdMc3pConfig` in the handle | Runtime `pwm_hz`, `deadtime_ns`, fractional `minDuty` and `maxDuty`, current threshold `dtcThresh`, compensation flag `dtcActive` and startup flag `offsetCalib`. |
 
 1. Initialize the platform and arrange callback definitions. Set the handle configuration and channel coefficients before consuming scans. Use a positive achievable PWM rate and ordered duty fractions within [0, 1]. Validate limits before calling the void interface.

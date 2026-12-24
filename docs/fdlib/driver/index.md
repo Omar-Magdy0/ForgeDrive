@@ -20,7 +20,7 @@ See [platform ownership](adr/PlatformOwnership.md), [driver ownership and static
 
 The configuration selects instances and binds resources. An instance name becomes part of generated symbols. Renaming it affects callers and callbacks. Keep handle lifetime and initialization consistent with the emitted definitions. Serialize changes to configuration against active callbacks. No shared synchronization or interrupt-safety guarantee applies to every driver.
 
-[Timer](Timer.md), [MC3P](Mc3p.md) and [Usbxch](Usbxch.md) use [api.j2](@${fdBase}$@/fdlib/driver/gen/api.j2). Choose the binding that fits the caller. All bindings for one instance use the same generated handle. [Drv](Drv.md) exposes plain C functions directly to C and C++.
+[Timer](Timer.md), [MC3P](Mc3p.md) and [Usbxch](Usbxch.md) use [Api.j2](@${fdBase}$@/fdlib/driver/Gen/Api.j2). Choose the binding that fits the caller. All bindings for one instance use the same generated handle. [Drv](Drv.md) exposes plain C functions directly to C and C++.
 
 ## Calling a method
 
@@ -40,7 +40,7 @@ For an instance named `Bridge`, these alternatives select the same MC3P operatio
 
 ## Method kinds
 
-The Jinja `api(prefix, name, instances)` macro generates the enum, helpers, dispatchers, base class, specializations and aliases. Each `api_method` declaration supplies a method name, optional parameters, return type, fallback and kind. Its rendering passes are `c_static`, `c_runtime`, `cpp_base` and `cpp_instance`. **Method kind describes the implementation's dependence on an instance.** All generated C++ methods use the C++ static keyword.
+The Jinja `EmitApi(prefix, name, instances)` macro generates the enum, helpers, dispatchers, base class, specializations and aliases. Each `EmitMethod` declaration supplies a method name, optional parameters, return type, fallback and kind. Its rendering passes are `cStatic`, `cRuntime`, `cppBase` and `cppInstance`. **Method kind describes the implementation's dependence on an instance.** All generated C++ methods use the C++ static keyword.
 
 | Generator kind | C implementation | Caller semantics |
 |---|---|---|
@@ -66,24 +66,72 @@ void FdTimerInst_Event(Pulse, OnChannel)(unsigned int channelNum) {
 
 The first definition expands to `void FdTimer_Pulse_OnPeriod(void)`. Defining that symbol directly is equivalent. Include the generated header first so the compiler checks the signature and C++ uses the declared C linkage. Provide exactly one definition per referenced symbol, regardless of how methods are called. There is no runtime registration, implicit handle parameter or automatic forwarding to a C++ object.
 
-The public event macro works only for events the backend actually calls. The separate `__FDGEN__IRQ_BIND(irq_name, handler)` directive records a platform interrupt handler during [STM32 generation](STM32/STM32.md). That handler may invoke one or more public events. Consumer callbacks do not need to bind an interrupt vector themselves.
+The public event macro works only for events the backend actually calls. The separate `__FDGEN__IRQ_BIND(irqName, handler)` directive records a platform interrupt handler during [STM32 generation](STM32/STM32.md). That handler may invoke one or more public events. Consumer callbacks do not need to bind an interrupt vector themselves.
 
 ## Driver specialization
 
-1. [generate.py](@${fdBase}$@/fdlib/driver/gen/generate.py) resolves the device through platform metadata, executes the supplied Python configuration and reads its `config` dictionary. Use trusted inputs. Top-level keys select candidate driver filenames.
-2. [drv.py](@${fdBase}$@/fdlib/driver/gen/drv.py) collects GPIO and DMA assignments and derives MC3P mappings when the configuration includes a hardware-backed `mc3p` instance.
-3. Platform setup adds files, device capabilities and template helpers. Jinja renders the selected templates into a temporary directory. Some C and C++ files are templates and cannot be compiled directly.
-4. The platform FDGEN hook processes rendered output. Its work varies by [backend](#platforms). The generator replaces the destination contents and writes `.fd_manifest` with device metadata, generated paths and diagnostics.
+1. [Gen.py](@${fdBase}$@/fdlib/driver/Gen/Gen.py) resolves the device and executes a trusted Python configuration. The required `drvCfg` dictionary describes drivers and instances. Optional [build settings](#implementation-selection) select which implementations to generate.
+2. [Drv.py](@${fdBase}$@/fdlib/driver/Gen/Drv.py) collects GPIO and DMA assignments for selected implementations. [Mc3p.py](@${fdBase}$@/fdlib/driver/Gen/Mc3p.py) prepares the shared sector table before considering hardware mappings and the ADC dependency.
+3. Platform setup registers additional files, template helpers and optional directive handlers. Jinja renders the selected templates in a temporary directory.
+4. The common generator processes [FDGEN directives](#post-render-directives), emits device metadata, publishes the files and writes `.fd_manifest`.
 
-Use a **dedicated disposable output directory**. From the repository root, with `configFile` and `device` set to a configuration path and target name, run
+Use a **dedicated disposable output directory**. From the repository root, with `cfgFile` and `device` set to a configuration path and target name, run
 
 ```sh
 out="$(mktemp -d)"
-venv/bin/python fdlib/driver/gen/generate.py "$configFile" -d "$device" -o "$out"
+.venv/bin/python fdlib/driver/Gen/Gen.py "$cfgFile" -d "$device" -o "$out"
 cat "$out/.fd_manifest"
 ```
 
 Inspect both `error` and `warning` arrays. Collected errors can coexist with a successful exit code. Missing candidate templates can be skipped. Check the actual files, compile the generated headers and link the selected backend and callbacks before relying on the interface. Change configuration, templates or generator inputs and regenerate. See the [generation decision](adr/Generation.md).
+
+### Implementation selection
+
+Top-level `drvCfg` keys must match the module spelling, including case. Use camelCase fields such as `Usbxch.instances[].txBufSz` and `Mc3p.adcRes`. To provide a replacement for every instance of a configured driver, add a separate dictionary in the same Python file.
+
+```python
+buildCfg = {"exclude": ["Mc3p", "Timer"]}
+```
+
+Omitting `buildCfg`, using `{}` or supplying an empty list keeps the default selection. Each exclusion must name a configured, default or required driver. Use `Timer`, for example, rather than an instance name or a filename. Unknown names fail generation.
+
+FDGEN keeps public headers and shared inline behavior. In this example, `Mc3p.h` still contains sector data, and `Timer.h` still provides `PeriodNs`. The excluded implementations supply no platform sources, resource claims or directives. Only supply the fields needed by the public interfaces. A separately configured `Adc` remains selected when `Mc3p` is excluded. Likewise, `Usb` owns STM32 USB resources independently of `Usbxch`.
+
+Link the replacement sources from the consumer build, outside the disposable output tree. Provide the referenced functions and instance handles with the generated linkage. FDGEN supplies no fallback. Check dependencies of retained drivers, including any required backend headers. Replacing STM32 `System` also transfers responsibility for startup, GPIO, clock and interrupt emission to the consumer.
+
+### Post-render directives
+
+A platform can set `ctx["directives"]` in `Setup` to a dictionary mapping names to functions. Each handler receives `(ctx, location, *args)`. Platforms without a dictionary skip discovery.
+
+After Jinja finishes, FDGEN runs the optional `beforeDirectives` callback, scans rendered files in sorted path order and each file in source order, then runs the optional `afterDirectives` callback. A directive occupies its own line, for example `__FDGEN__IRQ_BIND(TIM2, PulseHandler);`. The semicolon is optional. Arguments are comma-separated strings with surrounding whitespace removed. Nested expressions and quoted commas are unsupported. Unknown directives produce a diagnostic with the staged file path and one-based line number.
+
+On [STM32](STM32/STM32.md#how-the-backend-specializes-drivers), GPIO initialization contributes clock requests before the scan. The platform handlers resolve resources and accumulate bindings before system emission. See the [integration checks](@${fdBase}$@/tools/test_fdgen.py) for shared interrupt order, exclusion and a linked replacement.
+
+### Writing FDGEN templates
+
+[Gen.py](@${fdBase}$@/fdlib/driver/Gen/Gen.py) configures one Jinja environment for driver sources, [API macros](@${fdBase}$@/fdlib/driver/Gen/Api.j2) and generated build files. In C and C++, the delimiters use comment syntax so editors can parse the surrounding declarations.
+
+| Purpose | Syntax |
+|---|---|
+| Substitute a value | `/*@ expression @*/` |
+| Run a statement on its own line | `//@% statement` |
+| Run an inline statement | `/*@% statement %@*/` |
+| Omit a line comment from output | `//@# comment` |
+| Omit a block comment from output | `/*@# comment #@*/` |
+
+Prefer line statements for loops, conditions, imports and assignments. Use inline blocks when a line break would split a C macro. Keep the full generated prefix, including its final underscore, inside the expression.
+
+```cpp
+//@% for inst in Timer.instances
+//@% set prefix = "FdTimer_" ~ inst.name ~ "_"
+void /*@ prefix -@*/ OnPeriod(void);
+void /*@ prefix -@*/ OnChannel(unsigned int channelNum);
+//@% endfor
+```
+
+For an instance named `Pulse`, clangd sees `OnPeriod` and Jinja emits `FdTimer_Pulse_OnPeriod`. The minus in `-@*/` consumes all following whitespace, including newlines inserted by clang-format. Use plain `@*/` where a space or line break separates tokens. For a fully computed name, put the entire token inside one expression.
+
+The [driver formatter settings](@${fdBase}$@/fdlib/driver/.clang-format) protect directive comments and retain include order. Neither clangd nor clang-format evaluates Jinja. Generated includes, missing operands and mutually exclusive branches can still confuse them. After formatting, regenerate, inspect the expanded symbols and interrupt bindings, and compile the generated sources.
 
 ## Platforms
 

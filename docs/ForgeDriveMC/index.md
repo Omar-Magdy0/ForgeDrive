@@ -61,7 +61,7 @@ Stall transmission mid-frame, wrap the ring while a reservation is live, then re
 
 ## Service integration
 
-See [control numerics](../ControlNumerics.md) for conversions and axis signs. Device configuration lives in [fd_driver_conf.py](@${fdBase}$@/ForgeDriveMC/fd_driver_conf.py). For a peripheral change, [regenerate the drivers](CodeGeneration.md) and follow the selected template to the generated instance and its callback.
+See [control numerics](../ControlNumerics.md) for conversions and axis signs. Device configuration lives in [FdDrvCfg.py](@${fdBase}$@/ForgeDriveMC/FdDrvCfg.py). For a peripheral change, [regenerate the drivers](CodeGeneration.md) and follow the selected template to the generated instance and its callback.
 
 [Sys.h](@${fdBase}$@/ForgeDriveMC/PmsmControl/Sys.h) owns stream order and channel descriptors. Check the tuple order at each Push when extending discovery. The five PWM fields take ten bytes per slot before state and alignment. See the [DAQ contract](../fdlib/middleware/Daq.md) for ring capacity, compression and loss.
 

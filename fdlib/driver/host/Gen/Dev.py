@@ -1,4 +1,4 @@
-def device_meta(ctx):
+def LoadDevMeta(ctx):
     import platform
     import struct
     import sys
@@ -9,7 +9,7 @@ def device_meta(ctx):
     system = platform.system().upper()
 
     # Normalize common host architecture names.
-    cpu_core_map = {
+    cpuCoreMap = {
         "x86_64": "X86_64",
         "amd64": "X86_64",
         "i386": "X86",
@@ -22,7 +22,7 @@ def device_meta(ctx):
         "ppc64le": "PPC64LE",
     }
 
-    os_map = {
+    osMap = {
         "LINUX": "LINUX",
         "WINDOWS": "WINDOWS",
         "DARWIN": "MACOS",
@@ -38,46 +38,46 @@ def device_meta(ctx):
         "part": platform.node(),
 
         # CPU / architecture
-        "cpu_core": cpu_core_map.get(machine, machine.upper()),
-        "cpu_arch": machine.upper(),
-        "cpu_word_bits": struct.calcsize("P") * 8,
-        "pointer_bits": struct.calcsize("P") * 8,
+        "cpuCore": cpuCoreMap.get(machine, machine.upper()),
+        "cpuArch": machine.upper(),
+        "cpuWordBits": struct.calcsize("P") * 8,
+        "ptrBits": struct.calcsize("P") * 8,
         "endianness": sys.byteorder.upper(),
 
         # CPU capabilities: don't guess hardware features.
         "fpu": None,
-        "has_fpu": None,
-        "has_dsp": None,
-        "has_mpu": None,
+        "hasFpu": None,
+        "hasDsp": None,
+        "hasMpu": None,
 
         # Host OS
-        "os": os_map.get(system, system),
-        "os_name": platform.system(),
-        "os_release": platform.release(),
-        "os_version": platform.version(),
-        "os_machine": platform.machine(),
+        "os": osMap.get(system, system),
+        "osName": platform.system(),
+        "osRelease": platform.release(),
+        "osVersion": platform.version(),
+        "osMachine": platform.machine(),
         "hostname": platform.node(),
 
         # Runtime environment
-        "python_version": platform.python_version(),
-        "python_implementation": platform.python_implementation(),
-        "python_compiler": platform.python_compiler(),
-        "python_bits": struct.calcsize("P") * 8,
+        "pythonVersion": platform.python_version(),
+        "pythonImplementation": platform.python_implementation(),
+        "pythonCompiler": platform.python_compiler(),
+        "pythonBits": struct.calcsize("P") * 8,
         "libc": platform.libc_ver(),
         "executable": sys.executable,
 
         # Useful build-environment information
         "cwd": os.getcwd(),
-        "cpu_count": os.cpu_count(),
+        "cpuCnt": os.cpu_count(),
     })
     # Additional Linux-specific information.
     if system == "LINUX":
         try:
             info = platform.freedesktop_os_release()
             device["distro"] = info.get("ID")
-            device["distro_version"] = info.get("VERSION_ID")
-            device["distro_name"] = info.get("PRETTY_NAME")
+            device["distroVersion"] = info.get("VERSION_ID")
+            device["distroName"] = info.get("PRETTY_NAME")
         except (AttributeError, OSError):
             device["distro"] = None
-            device["distro_version"] = None
-            device["distro_name"] = None
+            device["distroVersion"] = None
+            device["distroName"] = None

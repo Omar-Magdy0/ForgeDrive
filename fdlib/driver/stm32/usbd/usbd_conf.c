@@ -17,8 +17,8 @@
  */
 
 /* Includes ------------------------------------------------------------------*/
-#include "stm32{{device.family}}xx_ll_gpio.h"
-#include "stm32{{device.family}}xx_hal_rcc.h"
+#include "stm32/*@ device.family @*/xx_ll_gpio.h"
+#include "stm32/*@ device.family @*/xx_hal_rcc.h"
 #include "usbd_xch.h"
 
 /* Private macro -------------------------------------------------------------*/
@@ -38,17 +38,17 @@ PCD_HandleTypeDef hpcd;
  */
 
 #include "Drv.h"
-{% if device.family in ["f4"]%}
+//@% if device.family in ["f4"]
 void usbxch_handle()
 {
     HAL_PCD_IRQHandler(&hpcd);
 }
 __FDGEN__CLK_EN(SYSCFG)
 __FDGEN__CLK_EN(USB_OTG_FS)
-__FDGEN__IRQ_EN( OTG_FS, {{usb.irq["usb"]}})
+__FDGEN__IRQ_EN( OTG_FS, /*@ Usb.irq["usb"] @*/)
 __FDGEN__IRQ_BIND( OTG_FS , usbxch_handle);
 
-{% endif %}
+//@% endif
 
 void HAL_PCD_MspInit(PCD_HandleTypeDef *hpcd)
 {

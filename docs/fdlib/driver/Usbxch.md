@@ -2,7 +2,7 @@
 
 Usbxch provides a bidirectional byte stream. The caller owns message framing, retries and reconnect policy. A successful write reports local progress. It cannot establish that the peer received or processed a message.
 
-Configure `usbxch.instances` with a named instance. The examples use `Link`. Check [host socket behavior](Host/Host.md#usbxch) and [STM32 ring sizing](STM32/STM32.md#usbxch) before selecting transfer sizes. The generated instances share backend resources, so distinct names alone do not establish independent connections.
+Configure `Usbxch.instances` with a named instance. The examples use `Link`. Check [host socket behavior](Host/Host.md#usbxch) and [STM32 ring sizing](STM32/STM32.md#usbxch) before selecting transfer sizes. The generated instances share backend resources, so distinct names alone do not establish independent connections.
 
 ## Types and macros
 

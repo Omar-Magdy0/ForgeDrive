@@ -25,20 +25,20 @@
 
 /* Private typedef -----------------------------------------------------------*/
 /* Private define ------------------------------------------------------------*/
-#define USBD_VID                      0x{{ "%04X"|format(usb.vid) }}
-#define USBD_PID                      0x{{ "%04X"|format(usb.pid) }}
-#define USBD_LANGID_STRING            0x{{ "%04X"|format(usb.langid_string) }}
+#define USBD_VID                      /*@ "0x%04X"|format(Usb.vid) @*/
+#define USBD_PID                      /*@ "0x%04X"|format(Usb.pid) @*/
+#define USBD_LANGID_STRING            /*@ "0x%04X"|format(Usb.langIdString) @*/
 
-#define USBD_MANUFACTURER_STRING      "{{ usb.manufacturer_string }}"
+#define USBD_MANUFACTURER_STRING      "/*@ Usb.manufacturerString @*/"
 
-#define USBD_PRODUCT_HS_STRING        "{{ usb.product }}"
-#define USBD_PRODUCT_FS_STRING        "{{ usb.product }}"
+#define USBD_PRODUCT_HS_STRING        "/*@ Usb.product @*/"
+#define USBD_PRODUCT_FS_STRING        "/*@ Usb.product @*/"
 
-#define USBD_CONFIGURATION_HS_STRING  "{{ usb.configuration }}"
-#define USBD_CONFIGURATION_FS_STRING  "{{ usb.configuration }}"
+#define USBD_CONFIGURATION_HS_STRING  "/*@ Usb.configuration @*/"
+#define USBD_CONFIGURATION_FS_STRING  "/*@ Usb.configuration @*/"
 
-#define USBD_INTERFACE_HS_STRING      "{{ usb.interface }}"
-#define USBD_INTERFACE_FS_STRING      "{{ usb.interface }}"
+#define USBD_INTERFACE_HS_STRING      "/*@ Usb.interface @*/"
+#define USBD_INTERFACE_FS_STRING      "/*@ Usb.interface @*/"
 
 /* Private macro -------------------------------------------------------------*/
 /* Private function prototypes -----------------------------------------------*/

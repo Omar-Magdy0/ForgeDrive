@@ -1,28 +1,24 @@
-# GPIO (port, pin, mode, pull, speed)
-# PWM (active, channel) (with negative denoting complementary)
-# Analog channels (channel, sample_cycles)
-
-config = {
-  "usb": {
+drvCfg = {
+  "Usb": {
     "vid": 0xFFFF,
     "pid": 0x0001,
-    "langid_string": 0x0409,
+    "langIdString": 0x0409,
     "class": "usbxch",
-    "manufacturer_string": "ForgeDrive",
+    "manufacturerString": "ForgeDrive",
     "product": "ForgeDriveMC",
     "configuration": "Default Configuration",
     "interface": "PMSM Drive",
-    "gpio": {"dp": ("A", 11, "AF10_PP", None, "very_high"), "dm": ("A", 12, "AF10_PP", None, "very_high")},
+    "gpio": {"dp": ("A", 11, "AF10_PP", None, "veryHigh"), "dm": ("A", 12, "AF10_PP", None, "veryHigh")},
     "irq": {"usb": 6},
   },
-  "remap": {},
-  "usbxch": {"instances": [{"name": "USB1", "tx_bufsize": 2048, "rx_bufsize": 512}]},
-  "timer": {"instances": [{"name": "TIMERxMC", "tim": 10, "irq": {"tim": 2}}]},
-  "mc3p": {
-    "vs_scale": 60,
-    "cs_scale": 50,
-    "adcres": 12,
-    "current_sensing": {"topology": "two_inline", "calibration_samples_log2": 10},
+  "Remap": {},
+  "Usbxch": {"instances": [{"name": "USB1", "txBufSz": 2048, "rxBufSz": 512}]},
+  "Timer": {"instances": [{"name": "TIMERxMC", "tim": 10, "irq": {"tim": 2}}]},
+  "Mc3p": {
+    "vsScl": 60,
+    "csScl": 50,
+    "adcRes": 12,
+    "currentSensing": {"topology": "twoInline", "calSplLog2": 10},
     "instances": [
       {
         "name": "MC3P1",
@@ -50,3 +46,4 @@ config = {
     ],
   },
 }
+hooks = {"preSetup": None, "postSetup": None, "postRender": None, "postDirectives": None}

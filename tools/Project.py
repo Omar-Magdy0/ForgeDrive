@@ -15,137 +15,137 @@ from datetime import datetime, timezone
 from pathlib import Path
 from xml.etree import ElementTree
 
-ROOT = Path(__file__).resolve().parents[1]
-STATE = ROOT / ".fd"
-VENV_PYTHON = ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-PYTHON = str(VENV_PYTHON) if VENV_PYTHON.is_file() else sys.executable
+Root = Path(__file__).resolve().parents[1]
+StateDir = Root / ".fd"
+VenvPython = Root / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+PythonExe = str(VenvPython) if VenvPython.is_file() else sys.executable
 
 
 class Project:
-  build_types = ("debug", "release")
+  buildTypes = ("debug", "release")
   operations = {"configure": "Configure a Ninja build tree", "build": "Configure and compile", "clean": "Clean compiled artifacts or delete build directories with --all"}
 
-  def __init__(self, name, directory, build_key, *, asan_option=None):
+  def __init__(self, name, directory, buildKey, *, asanOption=None):
     self.name = name
-    self.source = ROOT / directory
-    self.build_key = build_key
-    self.asan_option = asan_option
-    if asan_option:
-      self.build_types = (*self.build_types, "asan")
-    self.build_root = Path(os.environ["FD_BUILD_ROOT"]).resolve() / build_key if os.getenv("FD_BUILD_ROOT") else self.source / "build"
+    self.source = Root / directory
+    self.buildKey = buildKey
+    self.asanOption = asanOption
+    if asanOption:
+      self.buildTypes = (*self.buildTypes, "asan")
+    self.buildRoot = Path(os.environ["FD_BUILD_ROOT"]).resolve() / buildKey if os.getenv("FD_BUILD_ROOT") else self.source / "build"
 
-  def add_options(self, parser, operation):
+  def AddOptions(self, parser, operation):
     pass
 
-  def register(self, sub, operation):
+  def Register(self, sub, operation):
     parser = sub.add_parser(operation, help=self.operations[operation])
-    parser.set_defaults(handler=self.run, operation=operation)
+    parser.set_defaults(handler=self.Run, operation=operation)
     mode = parser.add_mutually_exclusive_group()
-    for value in ("debug", "release"):
-      mode.add_argument("--" + value, dest="mode", action="store_const", const=value)
-    if self.asan_option:
+    for val in ("debug", "release"):
+      mode.add_argument("--" + val, dest="mode", action="store_const", const=val)
+    if self.asanOption:
       parser.add_argument("--asan", action="store_true", help="Enable AddressSanitizer (Debug only)")
     if operation == "clean":
       mode.add_argument("-a", "--all", action="store_true", help="Delete all build type directories, including caches and generated files")
     if operation in ("build", "clean", "test"):
-      parser.add_argument("-j", "--jobs", type=positive, help="Maximum parallel compilation jobs")
-    parser.add_argument("--dry-run", action="store_true", help="Print commands without running them")
-    self.add_options(parser, operation)
+      parser.add_argument("-j", "--jobs", type=ParsePositiveInt, help="Maximum parallel compilation jobs")
+    parser.add_argument("--dry-run", dest="dryRun", action="store_true", help="Print commands without running them")
+    self.AddOptions(parser, operation)
     return parser
 
-  def add_commands(self, parser):
+  def AddCmds(self, parser):
     parser.set_defaults(handler=lambda args: parser.print_help())
     sub = parser.add_subparsers()
     for operation in self.operations:
-      self.register(sub, operation)
+      self.Register(sub, operation)
 
-  def main(self):
+  def Main(self):
     parser = argparse.ArgumentParser(description=f"Manage {self.name} builds (Debug by default).")
-    self.add_commands(parser)
-    return dispatch(parser)
+    self.AddCmds(parser)
+    return Dispatch(parser)
 
-  def clean_candidates(self, args):
-    for mode in self.build_types:
-      yield self.build_root / mode
+  def GetCleanCandidates(self, args):
+    for mode in self.buildTypes:
+      yield self.buildRoot / mode
 
-  def configuration(self, args):
-    if self.asan_option:
+  def GetCfg(self, args):
+    if self.asanOption:
       if args.asan and args.mode != "debug":
         raise ValueError("--asan requires Debug mode")
-      value = "ON" if args.asan else "OFF"
-      return self.build_root / ("asan" if args.asan else args.mode), [f"-D{self.asan_option}={value}"]
-    return self.build_root / args.mode, []
+      val = "ON" if args.asan else "OFF"
+      return self.buildRoot / ("asan" if args.asan else args.mode), [f"-D{self.asanOption}={val}"]
+    return self.buildRoot / args.mode, []
 
-  def generate(self, args, build):
+  def GetGenCmds(self, args, build):
     return []
 
-  def commands(self, args, build, defines):
-    compile_cmd = ["cmake", "--build", str(build)]
+  def GetCmds(self, args, build, defines):
+    compileCmd = ["cmake", "--build", str(build)]
     if getattr(args, "jobs", None):
-      compile_cmd.extend(["--parallel", str(args.jobs)])
+      compileCmd.extend(["--parallel", str(args.jobs)])
     if args.operation == "clean":
-      if not args.dry_run and not (build / "CMakeCache.txt").is_file():
+      if not args.dryRun and not (build / "CMakeCache.txt").is_file():
         raise ValueError("No configured build tree to clean")
-      return [compile_cmd + ["--target", "clean"]]
-    commands = self.generate(args, build)
+      return [compileCmd + ["--target", "clean"]]
+    cmds = self.GetGenCmds(args, build)
     if args.operation != "generate":
-      commands.append(["cmake", "-S", str(self.source), "-B", str(build), "-G", "Ninja", f"-DCMAKE_BUILD_TYPE={args.mode.capitalize()}", "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON", *defines])
+      cmds.append(["cmake", "-S", str(self.source), "-B", str(build), "-G", "Ninja", f"-DCMAKE_BUILD_TYPE={args.mode.capitalize()}", "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON", *defines])
       if args.operation != "configure":
-        commands.append(compile_cmd)
-    return commands
+        cmds.append(compileCmd)
+    return cmds
 
-  def run(self, args):
+  def Run(self, args):
     if args.operation == "clean" and args.all:
       if getattr(args, "asan", False):
         raise ValueError("--all cannot be combined with --asan")
-      return clean_all([self], args)
+      return CleanAll([self], args)
     args.mode = args.mode or "debug"
-    build, defines = self.configuration(args)
+    build, defines = self.GetCfg(args)
     if build.resolve() != build:
       raise ValueError("Refusing a redirected build directory")
     metadata = {
       "project": self.name,
       "source_dir": str(self.source),
       "build_dir": str(build),
-      "device": getattr(args, "device", None),
+      "device": getattr(args, "dev", None),
       "build_type": args.mode.capitalize(),
       "asan": getattr(args, "asan", False),
     }
-    return execute(args.operation, self.commands(args, build, defines), metadata, build_lock_key(build), args.dry_run)
+    return Execute(args.operation, self.GetCmds(args, build, defines), metadata, GetBuildLockKey(build), args.dryRun)
 
 
-def clean_all(projects, args):
+def CleanAll(projects, args):
   """Remove entire build trees, including incomplete configurations."""
-  commands = []
+  cmds = []
   builds = []
   for project in projects:
-    for build in project.clean_candidates(args):
+    for build in project.GetCleanCandidates(args):
       if not build.is_dir():
         continue
       if build.resolve() != build:
         raise ValueError(f"Refusing redirected build directory {build}")
       builds.append(str(build))
-      commands.append(["cmake", "-E", "rm", "-rf", str(build)])
+      cmds.append(["cmake", "-E", "rm", "-rf", str(build)])
   if not builds:
     print("No build directories to delete.")
     return 0
-  metadata = {"project": projects[0].name if len(projects) == 1 else "all", "build_dirs": builds, "build_type": "all", "device": getattr(args, "device", None)}
-  return execute("clean", commands, metadata, [build_lock_key(build) for build in builds], args.dry_run)
+  metadata = {"project": projects[0].name if len(projects) == 1 else "all", "build_dirs": builds, "build_type": "all", "device": getattr(args, "dev", None)}
+  return Execute("clean", cmds, metadata, [GetBuildLockKey(build) for build in builds], args.dryRun)
 
 
-class BusyError(RuntimeError):
+class BusyErr(RuntimeError):
   """Another CLI operation owns a required resource."""
 
 
-def utc_now():
+def GetUtcNow():
   return datetime.now(timezone.utc).isoformat()
 
 
-def command_text(command):
-  return subprocess.list2cmdline(command) if os.name == "nt" else shlex.join(command)
+def FormatCmd(cmd):
+  return subprocess.list2cmdline(cmd) if os.name == "nt" else shlex.join(cmd)
 
 
-def save_json(path, data):
+def SaveJson(path, data):
   """Publish complete records so readers never see a partial JSON write."""
   tmp = path.with_suffix(".tmp")
   tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
@@ -160,9 +160,9 @@ def save_json(path, data):
       time.sleep(0.05)
 
 
-def positive(value):
+def ParsePositiveInt(val):
   try:
-    n = int(value)
+    n = int(val)
     if n < 1:
       raise ValueError()
     return n
@@ -170,16 +170,16 @@ def positive(value):
     raise argparse.ArgumentTypeError("must be a positive integer")
 
 
-def build_lock_key(build_dir):
+def GetBuildLockKey(buildDir):
   # Full canonical binary path, not just the project/device spelling.
-  key = os.path.normcase(str(Path(build_dir).resolve()))
+  key = os.path.normcase(str(Path(buildDir).resolve()))
   return "build-" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:24]
 
 
 @contextmanager
-def lock_gate():
+def LockGate():
   """Serialize only admission to the lock set, never the builds themselves."""
-  locks = STATE / "locks"
+  locks = StateDir / "locks"
   locks.mkdir(parents=True, exist_ok=True)
   gate = locks / ".gate"
   deadline = time.monotonic() + 5
@@ -189,7 +189,7 @@ def lock_gate():
       break
     except FileExistsError:
       if time.monotonic() >= deadline:
-        raise BusyError(f"Lock admission busy or stale: {gate}")
+        raise BusyErr(f"Lock admission busy or stale: {gate}")
       time.sleep(0.05)
   try:
     yield locks
@@ -198,21 +198,21 @@ def lock_gate():
 
 
 @contextmanager
-def acquire(key, run_id, metadata):
+def Acquire(key, runId, metadata):
   """Distinct build trees run concurrently; shared binding writes do not."""
-  with lock_gate() as locks:
+  with LockGate() as locks:
     lock = locks / key
     if lock.exists():
-      raise BusyError(f"Operation already active or stale lock: {lock}")
+      raise BusyErr(f"Operation already active or stale lock: {lock}")
     if key == "bindings-write":
       if (locks / "bindings-check").exists() or any(locks.glob("build-*")):
-        raise BusyError("Shared binding writes require all CLI builds/checks to finish")
+        raise BusyErr("Shared binding writes require all CLI builds/checks to finish")
     elif key.startswith("build-") or key == "bindings-check":
       if (locks / "bindings-write").exists():
-        raise BusyError("Shared middleware bindings are being regenerated")
+        raise BusyErr("Shared middleware bindings are being regenerated")
     lock.mkdir()
     try:
-      save_json(lock / "owner.json", {"run_id": run_id, "pid": os.getpid(), "started_at": utc_now(), **metadata})
+      SaveJson(lock / "owner.json", {"run_id": runId, "pid": os.getpid(), "started_at": GetUtcNow(), **metadata})
     except BaseException:
       (lock / "owner.tmp").unlink(missing_ok=True)
       lock.rmdir()
@@ -226,7 +226,7 @@ def acquire(key, run_id, metadata):
     lock.rmdir()
 
 
-def stop_child(proc):
+def StopChild(proc):
   """Best-effort cancellation of the command and its process group."""
   if os.name == "posix":
     try:
@@ -251,17 +251,17 @@ def stop_child(proc):
     proc.wait()
 
 
-def invoke(command, log):
-  header = f"\n[{ROOT}] {command_text(command)}\n"
-  print(header, end="", flush=True)
-  log.write(header)
+def Invoke(cmd, log):
+  hdr = f"\n[{Root}] {FormatCmd(cmd)}\n"
+  print(hdr, end="", flush=True)
+  log.write(hdr)
   log.flush()
   options = {}
   if os.name == "posix":
     options["start_new_session"] = True
   elif os.name == "nt":
     options["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
-  with subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", **options) as proc:
+  with subprocess.Popen(cmd, cwd=Root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", **options) as proc:
     try:
       for line in proc.stdout:
         log.write(line)
@@ -269,15 +269,15 @@ def invoke(command, log):
         print(line, end="", flush=True)
       return proc.wait()
     except BaseException:
-      stop_child(proc)
+      StopChild(proc)
       raise
 
 
-def exit_status(code):
+def GetExitSts(code):
   return code if code >= 0 else 128 - code
 
 
-def test_summary(path):
+def ReadTestSummary(path):
   """Collect CTest totals while preserving the original command status."""
   try:
     suite = ElementTree.parse(path).getroot()
@@ -286,55 +286,55 @@ def test_summary(path):
     return {"error": str(exc)}
 
 
-def run_job(operation, commands, metadata, key):
-  run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:12]
+def RunJob(operation, cmds, metadata, key):
+  runId = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:12]
   with ExitStack() as locks:
     for resource in [key] if isinstance(key, str) else key:
-      locks.enter_context(acquire(resource, run_id, metadata))
-    run_dir = STATE / "runs" / run_id
-    run_dir.mkdir(parents=True)
-    log_path = run_dir / "output.log"
-    record_path = run_dir / "result.json"
-    junit = run_dir / "tests.xml"
+      locks.enter_context(Acquire(resource, runId, metadata))
+    runDir = StateDir / "runs" / runId
+    runDir.mkdir(parents=True)
+    logPath = runDir / "output.log"
+    recPath = runDir / "result.json"
+    junitPath = runDir / "tests.xml"
     if operation == "test":
-      for command in commands:
-        if command[0] == "ctest":
-          command.extend(["--output-junit", str(junit)])
-    result = {
-      "id": run_id,
+      for cmd in cmds:
+        if cmd[0] == "ctest":
+          cmd.extend(["--output-junit", str(junitPath)])
+    res = {
+      "id": runId,
       "operation": operation,
       **metadata,
-      "cwd": str(ROOT),
+      "cwd": str(Root),
       "status": "running",
       "pid": os.getpid(),
-      "started_at": utc_now(),
+      "started_at": GetUtcNow(),
       "finished_at": None,
       "duration_s": None,
       "exit_code": None,
-      "commands": commands,
+      "commands": cmds,
       "steps": [],
-      "log": str(log_path),
+      "log": str(logPath),
     }
     start = time.monotonic()
-    log_path.touch()
-    save_json(record_path, result)
-    print(f"Run: {run_id}\nLive log: {log_path}", flush=True)
+    logPath.touch()
+    SaveJson(recPath, res)
+    print(f"Run: {runId}\nLive log: {logPath}", flush=True)
 
     code = 1
     try:
       if os.environ.get("GITHUB_OUTPUT"):
-        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-          print(f"run_id={run_id}", file=output)
-          print(f"run_dir={run_dir.relative_to(ROOT).as_posix()}", file=output)
-      with log_path.open("a", encoding="utf-8", buffering=1) as log:
-        for command in commands:
-          step = {"command": command, "started_at": utc_now(), "exit_code": None, "duration_s": None}
-          result["steps"].append(step)
-          save_json(record_path, result)
-          step_start = time.monotonic()
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+          print(f"run_id={runId}", file=out)
+          print(f"run_dir={runDir.relative_to(Root).as_posix()}", file=out)
+      with logPath.open("a", encoding="utf-8", buffering=1) as log:
+        for cmd in cmds:
+          step = {"command": cmd, "started_at": GetUtcNow(), "exit_code": None, "duration_s": None}
+          res["steps"].append(step)
+          SaveJson(recPath, res)
+          stepStart = time.monotonic()
           code = 1
           try:
-            code = exit_status(invoke(command, log))
+            code = GetExitSts(Invoke(cmd, log))
           except KeyboardInterrupt:
             code = 130
             raise
@@ -346,52 +346,52 @@ def run_job(operation, commands, metadata, key):
             step["error"] = msg
           finally:
             step["exit_code"] = code
-            step["duration_s"] = round(time.monotonic() - step_start, 3)
-            save_json(record_path, result)
+            step["duration_s"] = round(time.monotonic() - stepStart, 3)
+            SaveJson(recPath, res)
           if code:
             break
     except KeyboardInterrupt:
       code = 130
       print("\nInterrupted.", file=sys.stderr)
     finally:
-      if junit.is_file():
-        result["junit"] = str(junit)
-        result["test_summary"] = test_summary(junit)
-      result["exit_code"] = code
-      result["status"] = "success" if code == 0 else "interrupted" if code == 130 else "failed"
-      result["finished_at"] = utc_now()
-      result["duration_s"] = round(time.monotonic() - start, 3)
-      save_json(record_path, result)
-      print(f"Result: {record_path}\nExit code: {code}", flush=True)
+      if junitPath.is_file():
+        res["junit"] = str(junitPath)
+        res["test_summary"] = ReadTestSummary(junitPath)
+      res["exit_code"] = code
+      res["status"] = "success" if code == 0 else "interrupted" if code == 130 else "failed"
+      res["finished_at"] = GetUtcNow()
+      res["duration_s"] = round(time.monotonic() - start, 3)
+      SaveJson(recPath, res)
+      print(f"Result: {recPath}\nExit code: {code}", flush=True)
     return code
 
 
-def print_plan(commands, metadata):
+def PrintPlan(cmds, metadata):
   if metadata.get("build_dir"):
     print(f"Build directory: {metadata['build_dir']}")
-  print(f"Working directory: {ROOT}")
-  for cmd in commands:
-    print(command_text(cmd))
+  print(f"Working directory: {Root}")
+  for cmd in cmds:
+    print(FormatCmd(cmd))
   print("Dry run: no command executed.")
   return 0
 
 
-def records():
-  directory = STATE / "runs"
+def ReadRecords():
+  directory = StateDir / "runs"
   if not directory.is_dir():
     return []
-  result = []
+  res = []
   for path in directory.glob("*/result.json"):
     try:
-      result.append((path.parent, json.loads(path.read_text(encoding="utf-8"))))
+      res.append((path.parent, json.loads(path.read_text(encoding="utf-8"))))
     except (OSError, ValueError):
       continue
-  return sorted(result, key=lambda row: row[1].get("started_at", ""), reverse=True)
+  return sorted(res, key=lambda row: row[1].get("started_at", ""), reverse=True)
 
 
-def show_jobs(limit, as_json=False):
-  rows = records()[:limit]
-  if as_json:
+def ShowJobs(lim, asJson=False):
+  rows = ReadRecords()[:lim]
+  if asJson:
     print(json.dumps([info for _, info in rows], indent=2))
     return 0
   if not rows:
@@ -405,16 +405,16 @@ def show_jobs(limit, as_json=False):
   return 0
 
 
-def show_log(run_id, follow):
-  rows = records()
-  chosen = next(((p, r) for p, r in rows if run_id is None or r["id"] == run_id), None)
+def ShowLog(runId, follow):
+  rows = ReadRecords()
+  chosen = next(((p, r) for p, r in rows if runId is None or r["id"] == runId), None)
   if chosen is None:
     raise ValueError("run not found; use fd.py jobs")
   directory, _ = chosen
-  log_path = directory / "output.log"
-  record_path = directory / "result.json"
-  print(f"Log: {log_path}", file=sys.stderr)
-  with log_path.open("r", encoding="utf-8", errors="replace") as log:
+  logPath = directory / "output.log"
+  recPath = directory / "result.json"
+  print(f"Log: {logPath}", file=sys.stderr)
+  with logPath.open("r", encoding="utf-8", errors="replace") as log:
     while True:
       chunk = log.read(65536)
       if chunk:
@@ -422,27 +422,27 @@ def show_log(run_id, follow):
         continue
       if not follow:
         return 0
-      info = json.loads(record_path.read_text(encoding="utf-8"))
+      info = json.loads(recPath.read_text(encoding="utf-8"))
       if info["status"] != "running":
         print(log.read(), end="", flush=True)
         return 0
       time.sleep(0.2)
 
 
-def execute(operation, commands, metadata, key, dry_run):
-  if dry_run:
-    return print_plan(commands, metadata)
-  return run_job(operation, commands, metadata, key)
+def Execute(operation, cmds, metadata, key, dryRun):
+  if dryRun:
+    return PrintPlan(cmds, metadata)
+  return RunJob(operation, cmds, metadata, key)
 
 
-def dispatch(parser, argv=None):
+def Dispatch(parser, argv=None):
   args = parser.parse_args(argv)
   if not hasattr(args, "handler"):
     parser.print_help()
     return 0
   try:
     return args.handler(args)
-  except (ValueError, BusyError, OSError) as exc:
+  except (ValueError, BusyErr, OSError) as exc:
     print(f"{parser.prog}: {exc}", file=sys.stderr)
     return 2
   except KeyboardInterrupt:

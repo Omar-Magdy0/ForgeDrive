@@ -1,2 +1,7 @@
 BasedOnStyle: InheritParentConfig
-DisableFormat: true
+# Keep FDGEN comments intact and preserve conditional include order.
+SortIncludes: Never
+CommentPragmas: "^[[:space:]]*@"
+ReflowComments: false
+AllowShortBlocksOnASingleLine: Always
+ColumnLimit: 0

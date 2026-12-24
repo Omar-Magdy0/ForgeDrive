@@ -4,7 +4,7 @@ Timer schedules periodic callbacks for a named instance. The portable API contro
 
 ## Types and macros
 
-Each `timer.instances` entry supplies a unique `name`. The examples assume `Pulse`. [Generation](index.md#instances-and-ownership) creates a handle, instance ID and C++ alias. The current `FdTimerHandle` has no public configuration fields. Configure the instance through its operations.
+Each `Timer.instances` entry supplies a unique `name`. The examples assume `Pulse`. [Generation](index.md#instances-and-ownership) creates a handle, instance ID and C++ alias. The current `FdTimerHandle` has no public configuration fields. Configure the instance through its operations.
 
 `FdTimerInst` identifies a runtime instance. `FdTimerInst_Count` and `Fd::TimerBase::Count()` give the configured count. Use `FdTimerInst_Handle(Pulse)`, `FdTimer_Handle(FdTimerInst_Pulse)` or `Fd::Pulse::Handle()` for the same handle.
 
