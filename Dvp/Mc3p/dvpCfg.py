@@ -1,6 +1,6 @@
-def procedures(device, transport):
-  # Exercise commands and scaling without binding bridge pins, ADC or DMA.
-  bridge = {
+# Exercise commands and scaling without binding bridge pins, ADC or DMA.
+dvpCfg = {
+  "mc3p": {
     "vs_scale": 60,
     "cs_scale": 50,
     "adcres": 12,
@@ -31,4 +31,4 @@ def procedures(device, transport):
       }
     ],
   }
-  yield "mc3p", "MC3P-MOCK", {"mc3p": bridge}
+}

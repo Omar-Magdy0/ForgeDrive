@@ -2,9 +2,7 @@
 # PWM (active, channel) (with negative denoting complementary)
 # Analog channels (channel, sample_cycles)
 
-
 config = {
-  "exclude_impl": ["mc3p", "timer"],
   "usb": {
     "vid": 0xFFFF,
     "pid": 0x0001,

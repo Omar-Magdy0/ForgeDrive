@@ -4,10 +4,6 @@ MC3P combines phase-state and duty commands with measurements synchronized to mo
 
 Start with the [driver model](index.md) and [declaration template](@${fdBase}$@/fdlib/driver/Mc3p.h). The following names use a generated instance called `Bridge`. Substitute the configured name consistently. Check [host provider requirements](Host/Host.md) or [STM32 resource and implementation limits](STM32/Mc3p.md) before relying on a feature.
 
-## External bridge
-
-Setting `mc3p.external_bridge` to true selects an application-supplied bridge on either platform. Specify named instances and the two full scales. Omit peripheral bindings. FDGEN emits the shared command API and [12-bit scaling implementation](@${fdBase}$@/fdlib/driver/Mc3pScale.c). The application supplies the handle and referenced backend operations. See the [Dvp stub](../../Dvp/Mc3p.md). The default STM32 configuration retains hardware bindings.
-
 ## Types and macros
 
 | [Mc3p.h](@${fdBase}$@/fdlib/driver/Mc3p.h) types | Purpose |
@@ -94,7 +90,7 @@ The current interface uses **Q15**. The earlier guide's Q31 names and independen
 
 - `FDMC3P_VS2F` and `FDMC3P_CS2F` multiply the signed raw value by its physical scale and divide by 32768. A raw current of 16384 at a 50 A scale represents 25 A.
 - `FDMC3P_F2VS` and `FDMC3P_F2CS` perform the inverse scaling and cast to `int16_t` without saturation. Keep the scaled value representable. Positive full scale would produce 32768.
-- ScaleCompute writes a pair of `int16_t` coefficients. ScaleSet copies both into `syncScale`. ScaleGet returns the backend's decoded gain and offset through writable pointers. `FdMc3pSync_CsBus` aliases `FdMc3pSync_CsU` among seven logical slots. Check when active scan coefficients are refreshed.
+- ScaleCompute writes a pair of `int16_t` coefficients. ScaleSet copies both into `syncScale`. ScaleGet decodes the stored gain and offset through writable pointers. `FdMc3pSync_CsBus` aliases `FdMc3pSync_CsU` among seven logical slots. Check when active scan coefficients are refreshed.
 
 ## Verification
 

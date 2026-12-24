@@ -2,7 +2,7 @@
 
 **Status** Accepted
 
-**Scope** Drv timing, standalone procedures and RTOS integration.
+**Scope** Drv timing and RTOS integration.
 
 ## Context and constraints
 
@@ -14,7 +14,7 @@ An unconditional SysTick handler conflicts with scheduler ownership. Using ST’
 
 ## Decision and rationale
 
-Keep the counter, lifecycle, increment and read operations in [Drv.h](@${fdBase}$@/fdlib/driver/Drv.h). Each application selects one producer and passes elapsed whole milliseconds to the increment function. This keeps the time unit consistent across different callback rates. Applications choose the producer. The optional [SysTick API](../Drv.md#systick) binds a single consumer event at build time. Standalone Dvp uses this interface on both platforms. The driver owns SilTick scheduling and the STM32 interrupt implementation. ForgeDriveMC uses the FreeRTOS tick hook on both targets.
+Keep the counter, lifecycle, increment and read operations in [Drv.h](@${fdBase}$@/fdlib/driver/Drv.h). Each application selects one producer and passes elapsed whole milliseconds to the increment function. This keeps the time unit consistent across different callback rates. The optional [SysTick API](../Drv.md#systick) binds a single consumer event at build time. The driver owns SilTick scheduling and the STM32 interrupt implementation. ForgeDriveMC uses the FreeRTOS tick hook on both targets.
 
 Define FdDrv_Delay inline alongside the counter. Keep the partial first millisecond allowance and saturation at `FDDRV_MAX_DELAY` in the shared delay so vendor adapters can forward the requested duration unchanged. The producer runs independently throughout the wait. Use the [core C atomic operations](@${fdBase}$@/fdlib/fd/Atomic.h) for the counter and enable flag across C and C++. Both headers share the [critical-section declarations](@${fdBase}$@/fdlib/driver/DrvAtomic.h) to avoid a circular include. Only a context that permits driver critical sections can use the guarded fallback. The Host scheduler port checks at compile time that its signal handler can update both fields without locking.
 
@@ -26,4 +26,4 @@ Consumers must start the source before timed operations, including USB initializ
 
 ## Evidence and related records
 
-See the [API](../Drv.md#millisecond-clock), [Host tests](@${fdBase}$@/test/driver/test_tick.cpp), [Dvp lifecycle](../../../Dvp/adr/Lifecycle.md) and [ForgeDriveMC runtime](../../../ForgeDriveMC/index.md#timing-and-deployment).
+See the [API](../Drv.md#millisecond-clock), [Host tests](@${fdBase}$@/test/driver/test_tick.cpp) and [ForgeDriveMC runtime](../../../ForgeDriveMC/index.md#timing-and-deployment).

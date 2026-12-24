@@ -11,7 +11,7 @@ Choose evidence for the claim being made. A successful build establishes compila
 | Protocol, RPC or generation | Regenerate affected outputs using the [workflow](CodeGeneration.md), inspect the diff and build consumers | Exercise valid and invalid dispatch, old/new peers, recovery and side effects. A binding comparison cannot test handlers. |
 | DAQ or framing | Run DAQ and ABF cases, compare encoded bytes and decoded samples | Test truncated input, malformed padding, wrap, lost frames, raw fallback, sync, stalls and resumed partial writes. See [DAQ](fdlib/middleware/Daq.md). |
 | Numerical algorithm | Compare against independent reference values with documented units and tolerance | Exercise boundary values, negative rounding, wrap, saturation, intermediate overflow and state reset. Check target differences. |
-| Application or driver | Compile affected host and target configurations. Use [Dvp](Dvp/index.md) for isolated driver procedures. | Trace runtime behavior in SIL where modeled. Validate hardware-specific effects on the actual target. |
+| Application or driver | Compile affected host and target configurations | Trace runtime behavior in SIL where modeled. Validate hardware-specific effects on the actual target. |
 | Performance or memory | Establish a baseline on the same configuration | Compare worst observed latency, linked sizes, stack use, throughput and losses under comparable load. |
 
 ## Existing host infrastructure

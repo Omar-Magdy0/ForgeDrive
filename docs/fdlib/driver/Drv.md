@@ -52,7 +52,7 @@ void FdDrv_OnSysTick(uint32_t elapsed_ms) {
 
 Call `FdDrv_SysTickInit(period_ms)` after driver initialization. It starts delivery and returns true on success. A zero period, duplicate start or unsupported hardware interval returns false. The first callback is due one period later. The argument represents one scheduled interval. Interrupts lost during masking cannot be reconstructed from it.
 
-Call `FdDrv_SysTickDeinit()` from foreground code before teardown or changing the period. Repeated stops are harmless. Starting and stopping delivery preserve the millisecond counter. See [Dvp startup](../../Dvp/index.md#startup-and-transport-ownership).
+Call `FdDrv_SysTickDeinit()` from foreground code before teardown or changing the period. Repeated stops are harmless. Starting and stopping delivery preserve the millisecond counter.
 
 ## Critical sections
 

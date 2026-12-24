@@ -58,17 +58,6 @@ nav = [
         ] },
     ] },
     { "Projects" = [
-        { "Dvp" = [
-            { "Overview" = "Dvp/index.md" },
-            { "Protocol" = "Dvp/Protocol.md" },
-            { "Timer" = "Dvp/Timer.md" },
-            { "USB" = "Dvp/Usb.md" },
-            { "MC3P" = "Dvp/Mc3p.md" },
-            { "ADRs" = [
-                { "Target isolation" = "Dvp/adr/Isolation.md" },
-                { "Session lifecycle" = "Dvp/adr/Lifecycle.md" },
-            ] },
-        ] },
         { "ForgeDriveMC" = [
             { "Overview" = "ForgeDriveMC/index.md" },
             { "Code generation" = "ForgeDriveMC/CodeGeneration.md" },
