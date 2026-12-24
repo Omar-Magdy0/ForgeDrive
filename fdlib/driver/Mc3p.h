@@ -1,19 +1,3 @@
-/**
- * @file fd_mc3p.h
- * @author Omar Magdy
- * @brief STM32F4 MC3P 3phase motor-control driver API.
- *
- * @details
- * This module configures TIM1, ADC1, and DMA2 to provide:
- * - PWM generation for 3-phase bridge control (trap or SVM)
- * - Injected ADC sampling synchronized to PWM for phase/current sensing
- * - Background ADC scanning via DMA for slow-monitoring channels
- *
- * Timing is driven by TIM1 center-aligned PWM. ADC injected conversions are
- * triggered from TIM1 TRGO (CH4 reference), while regular conversions use
- * DMA in circular double-buffer mode.
- */
-
 #pragma once
 #include "Drv.h"
 #include <stdint.h>
@@ -28,6 +12,7 @@ extern "C"
 #define FDMC3P_BG_CHANNELS_MAX 8
 #define FDMC3P_VS_SCALE {{mc3p.vs_scale}}
 #define FDMC3P_CS_SCALE {{mc3p.cs_scale}}
+#define FDMC3P_ADCRES {{mc3p.adcres}}
 #define FDMC3P_SCALE 15
 #define MC3P_SATURATE(v, min, max) (((v) > (max)) ? (max) : (((v) < (min)) ? (min) : (v)))
 static inline int16_t FdMc3p_SaturateQ15(int32_t value)
@@ -304,14 +289,33 @@ void FdMc3p_{{inst.name}}_OnBgScan(void);
 extern FdMc3pHandle {{inst.name}};
 {% endfor %}
 
-// ==========================================
-// UNIFIED COMPILE-TIME DISPATCH MACROS
-// ==========================================
 // API 
 
-void FdMc3pStatic_ScaleCompute(FdMc3pSync syncIdx, float gain, float offset, int16_t scale[2]);
-void FdMc3pHandle_ScaleGet(FdMc3pHandle* h, FdMc3pSync syncIdx, float* gain, float* offset);
-__attribute__((always_inline)) static inline void FdMc3pHandle_ScaleSet(FdMc3pHandle* h, FdMc3pSync syncIdx, const int16_t scale[2])
+static inline void FdMc3pStatic_ScaleCompute(FdMc3pSync syncIdx, float gain, float offset, int16_t scale[2])
+{
+    float puScale = 0;
+    if(syncIdx >= FdMc3pSync_VsBus && syncIdx <= FdMc3pSync_VsW)
+        puScale = FDMC3P_VS_SCALE;
+    else if(syncIdx >= FdMc3pSync_CsBus && syncIdx <= FdMc3pSync_CsW)
+        puScale = FDMC3P_CS_SCALE;
+    else
+        return;
+    scale[0] = (int16_t)roundf((gain / puScale) * DRV.adc2Vlt * 32768.0f * (1UL << FDMC3P_ADCRES));
+    scale[1] = (int16_t)roundf(offset / DRV.adc2Vlt);
+}
+static inline void FdMc3pHandle_ScaleGet(FdMc3pHandle* h, FdMc3pSync syncIdx, float* gain, float* offset)
+{
+    float scale = 0;
+    if(syncIdx >= FdMc3pSync_VsBus && syncIdx <= FdMc3pSync_VsW)
+        scale = FDMC3P_VS_SCALE;
+    else if(syncIdx >= FdMc3pSync_CsBus && syncIdx <= FdMc3pSync_CsW)
+        scale = FDMC3P_CS_SCALE;
+    else
+        return;
+    *gain   = ((float)h->syncScale[syncIdx][0] * scale) / (DRV.adc2Vlt * 32768.0f * (1UL << FDMC3P_ADCRES));
+    *offset = (float)h->syncScale[syncIdx][1] * DRV.adc2Vlt;
+}
+static inline void FdMc3pHandle_ScaleSet(FdMc3pHandle* h, FdMc3pSync syncIdx, const int16_t scale[2])
 {
     h->syncScale[syncIdx][0] = scale[0];
     h->syncScale[syncIdx][1] = scale[1];

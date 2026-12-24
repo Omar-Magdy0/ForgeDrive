@@ -17,10 +17,9 @@
 //TODO: add break feature, BKIN as a core feature
 
 
-{% include "Mc3pScale.c" %}
 #define LL_ADC_RES_M(n)  LL_ADC_RES_M_(n)
 #define LL_ADC_RES_M_(n) LL_ADC_RESOLUTION_##n##B
-#define LL_ADC_RES       LL_ADC_RES_M(ADC_RES)
+#define LL_ADC_RES       LL_ADC_RES_M(FDMC3P_ADCRES)
 
 #define CC1E_MASK       (TIM_CCER_CC1E)
 #define CC2E_MASK       (TIM_CCER_CC2E)
@@ -495,14 +494,14 @@ void FdMc3p_{{inst.name}}_ReadSync(FdMc3pHandle *h, void *data)
     FdMc3pTrapData *trap = (FdMc3pTrapData *)data;
     uint8_t is_svm = IS_SVM_SECTOR(h->sectorLast);
     uint8_t is_trap = IS_TRAP_SECTOR(h->sectorLast);
-    trap->vBus_Q15 = ((int32_t)h->rankScale[0][0] * ((int32_t)LL_ADC_INJ_ReadConversionData12(adc, LL_ADC_INJ_RANK_1) - h->rankScale[0][1])) >> ADC_RES;
+    trap->vBus_Q15 = ((int32_t)h->rankScale[0][0] * ((int32_t)LL_ADC_INJ_ReadConversionData12(adc, LL_ADC_INJ_RANK_1) - h->rankScale[0][1])) >> FDMC3P_ADCRES;
     if (is_svm)
     {
         FdMc3pSvmData *svm = (FdMc3pSvmData *)data;
         //Read Current Sensors in the same order we put the rank
         {% if mc3p.current_sensing.topology in ["three_shunt","two_shunt","two_inline"] %}
         {% for phase, adc in inst.analog.inj.items() if phase.startswith("cs")%} 
-        svm->c{{ phase[2:] | upper }}_Q15 = ((int32_t)h->rankScale[{{loop.index}}][0] * ((int32_t)LL_ADC_INJ_ReadConversionData12(adc, LL_ADC_INJ_RANK_{{ loop.index + 1 }}) - h->rankScale[{{ loop.index }}][1])) >> ADC_RES;
+        svm->c{{ phase[2:] | upper }}_Q15 = ((int32_t)h->rankScale[{{loop.index}}][0] * ((int32_t)LL_ADC_INJ_ReadConversionData12(adc, LL_ADC_INJ_RANK_{{ loop.index + 1 }}) - h->rankScale[{{ loop.index }}][1])) >> FDMC3P_ADCRES;
         {% endfor %}
         //Infer the third phase current from the 2x measured current for double measurements
         {% if mc3p.current_sensing.topology in ["two_shunt","two_inline"] %}
@@ -519,8 +518,8 @@ void FdMc3p_{{inst.name}}_ReadSync(FdMc3pHandle *h, void *data)
     else if (is_trap)
     {
         FdMc3pTrapData *trap = (FdMc3pTrapData *)data;
-        trap->vBemf_Q15 = ((int32_t)h->rankScale[1][0] * ((int32_t)LL_ADC_INJ_ReadConversionData12(adc, LL_ADC_INJ_RANK_2) - h->rankScale[1][1])) >> ADC_RES;
-        trap->cBus_Q15 =  ((int32_t)h->rankScale[2][0] * ((int32_t)LL_ADC_INJ_ReadConversionData12(adc, LL_ADC_INJ_RANK_3) - h->rankScale[2][1])) >> ADC_RES;
+        trap->vBemf_Q15 = ((int32_t)h->rankScale[1][0] * ((int32_t)LL_ADC_INJ_ReadConversionData12(adc, LL_ADC_INJ_RANK_2) - h->rankScale[1][1])) >> FDMC3P_ADCRES;
+        trap->cBus_Q15 =  ((int32_t)h->rankScale[2][0] * ((int32_t)LL_ADC_INJ_ReadConversionData12(adc, LL_ADC_INJ_RANK_3) - h->rankScale[2][1])) >> FDMC3P_ADCRES;
         PrvMc3p_DtcUpdatePolarity(h, trap->cBus_Q15, 3);
     }
 }
