@@ -32,6 +32,7 @@ target_compile_definitions(fd_freertos PRIVATE _GNU_SOURCE)
 target_include_directories(fd_freertos PUBLIC ${FREERTOS_DIR}/include)
 add_compile_definitions($<$<CONFIG:Debug>:FD_DEBUG>)
 add_subdirectory("${FDDRV_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/fd_driver_build")
+string(TOLOWER "${DEVICE_PLATFORM}" DEVICE_PLATFORM)
 include("platform/${DEVICE_PLATFORM}/platform.cmake")
 
 # Include directories
@@ -59,7 +60,7 @@ target_include_directories(fd_drv PRIVATE ${PLATFORM_DIR})
 add_subdirectory(${THIRDPARTY_DIR}/etl etl)
 add_subdirectory(${CMSIS_DSP_DIR}/Source ${CMAKE_CURRENT_BINARY_DIR}/cmsis_dsp)
 
-if(DEVICE_PLATFORM STREQUAL "HOST")
+if(DEVICE_PLATFORM STREQUAL "host")
     set(POSDRIVER "${CMAKE_CURRENT_SOURCE_DIR}/PosDriver/PosDriverSIL.cpp")
 else()
     set(POSDRIVER "${CMAKE_CURRENT_SOURCE_DIR}/PosDriver/PosDriverVIRT.cpp")
