@@ -158,6 +158,7 @@ ConfigGen Sys::configGen = {.maxPwm_hz      = 40000,
                             .xtick_hz       = 4000,
                             .posRate        = 10};
 void      Sys::init() {
+  FdDrv_CCntInit();
   xmcCodec.SetSampleRate(configGen.xtick_hz);
   TimMc::Init(configGen.xtick_hz);
   TimMc::Enable(true);

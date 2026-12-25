@@ -1,6 +1,9 @@
 #pragma once
 #include <stdint.h>
 #include "stm32/*@ device.family @*/xx_ll_rcc.h"
+#ifdef __cplusplus
+extern "C" {
+#endif
 static inline uint32_t PeriphBusClk(const void* periph) {
   //@% for p in device.periph
   //@% if p.name.startswith("TIM") and p.bus in device.busPscGetter
@@ -20,3 +23,6 @@ void SystemClock_Config();
 void SystemPeriphClock_Init();
 void SystemNVIC_Init();
 void SystemGPIO_Init();
+#ifdef __cplusplus
+}
+#endif

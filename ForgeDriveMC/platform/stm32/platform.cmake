@@ -7,7 +7,7 @@ target_include_directories(fd_freertos PUBLIC
 )
 
 set(PLATFORM_SRC 
-        ${CMAKE_CURRENT_LIST_DIR}/platform.c 
+        ${CMAKE_CURRENT_LIST_DIR}/platform.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../syscalls.c
         ${CMAKE_CURRENT_LIST_DIR}/../sysmem.c
     )

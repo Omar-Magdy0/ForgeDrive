@@ -39,6 +39,7 @@ include("platform/${DEVICE_PLATFORM}/platform.cmake")
 include_directories(
     ${FDMC_GENERATED_DIR}
     ${CMAKE_SOURCE_DIR}
+    ${CMAKE_SOURCE_DIR}/platform
     ${CMAKE_SOURCE_DIR}/PosDriver
     ${FDLIB_DIR}
     ${FDLIB_DIR}/math
