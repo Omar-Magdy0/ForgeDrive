@@ -15,4 +15,4 @@ fdlib provides reusable embedded building blocks. Choose the component that owns
 - Keep protocol data independent of the transport. An application selects which services to expose, routes frames and decides how to handle backpressure.
 - For hardware access, select a [driver backend](driver/index.md#platforms) and inspect the emitted interface. Separate portable behavior from vendor resource mappings and simulation assumptions.
 
-For verification, check the [host test targets](@${fdBase}$@/test/CMakeLists.txt) for actual coverage. A passing host case only exercises the included implementation. Verify timing, resource assignment and peripheral behavior on the selected platform.
+For verification, check the [host test targets](@${fdBase}$@/fdlib/CMakeLists.txt) for actual coverage. A passing host case only exercises the included implementation. Verify timing, resource assignment and peripheral behavior on the selected platform.

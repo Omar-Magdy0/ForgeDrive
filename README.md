@@ -42,7 +42,7 @@ This repository is open to contributions, ideas, bug reports, and platform ports
 | [`ForgeTool/`](ForgeTool/) | Desktop application for communicating with and inspecting ForgeDrive devices. |
 | [`Dvp/`](Dvp/) | [Driver verification procedures](docs/Dvp/index.md) for Host and embedded targets. |
 | [`fdlib/`](fdlib/) | Reusable middleware, core utilities, math, data structures and portable driver interfaces. |
-| [`test/`](test/) | Unit tests for selected `fdlib` components and middleware. |
+| [`fdlib/test/`](fdlib/test/) | Unit tests for selected `fdlib` components and middleware. |
 | [`thirdparty/`](thirdparty/) | Third-party libraries and assets used by the firmware, desktop tool, and tests. Each component retains its own license and notices. |
 | [`docs/`](docs/Architecture.md) | Project and platform documentation. |
 | [`tools/setup.sh`](tools/setup.sh) | Ubuntu/Debian environment setup for the toolchains and dependencies used in this repository. |

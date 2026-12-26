@@ -31,7 +31,7 @@ For a shared schema change, update the [shared bindings](../CodeGeneration.md#sh
 
 The CLI configures the plugin’s Python interpreter, copies `Fdrpc_pb2.py` beside the temporary plugin and runs `protoc` with nanopb and FDRPC. Keep the `Daq.proto` import in `Fdmc.proto`. Although `protoc` can report it as unused, the [registry generator](../CodeGeneration.md#rpc-registries) collects its service methods. Check the generated traits and sizes against the callbacks in [FdmcRpcDef.cpp](@${fdBase}$@/ForgeDriveMC/PmsmControl/FdmcRpcDef.cpp).
 
-[Firmware CMake](@${fdBase}$@/ForgeDriveMC/CMakeLists.txt) consumes the build-tree outputs. The [host RPC suite](@${fdBase}$@/test/middleware/test_rpc.cpp) includes the tracked registry header from `ForgeDriveMC/Fdmc/`. Generating firmware leaves those tracked copies unchanged. Compare all three files after generation, adjusting the path for a different build tree.
+[Firmware CMake](@${fdBase}$@/ForgeDriveMC/CMakeLists.txt) consumes the build-tree outputs. The [host RPC suite](@${fdBase}$@/fdlib/test/middleware/test_rpc.cpp) includes the tracked registry header from `ForgeDriveMC/Fdmc/`. Generating firmware leaves those tracked copies unchanged. Compare all three files after generation, adjusting the path for a different build tree.
 
 ```sh
 generated=ForgeDriveMC/build/host/debug/Fdmc

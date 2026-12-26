@@ -16,26 +16,26 @@ Choose evidence for the claim being made. A successful build establishes compila
 
 ## Existing host infrastructure
 
-Run from the repository root. [Test CMake](../test/CMakeLists.txt) fetches Catch2 v3.8.1 on first configuration and registers discovered cases with CTest. [UnitTests.py](../tools/UnitTests.py) defaults to Debug and supports CTest name filters. Inspect the cache before reuse. An empty selection fails.
+Run from the repository root. [Test CMake](../fdlib/CMakeLists.txt) fetches Catch2 v3.8.1 on first configuration and registers discovered cases with CTest. [UnitTests.py](../tools/UnitTests.py) defaults to Debug and supports CTest name filters. Inspect the cache before reuse. An empty selection fails.
 
 ```sh
 python3 tools/fd.py UnitTests test debug
 python3 tools/fd.py UnitTests test debug --filter '^RPC '
 python3 tools/fd.py UnitTests test debug --filter DAQ
-ctest --test-dir test/build/debug -N
+ctest --test-dir fdlib/build/debug -N
 python3 tools/fd.py middleware
 ```
 
-- [Ring and atomic cases](../test/fd/) build as ring_tests, atomic_tests and atomic_fallback_tests. The last forces the fallback macros.
-- [Middleware cases](../test/middleware/) build as abf_tests, rpc_tests and daq_tests. The [RPC suite](fdlib/middleware/Rpc.md#verification) exercises nanopb dispatch with test handlers and generated method traits. DAQ includes the host driver, production decoder, nanopb and desktop receiver. This exercises integration in process without a live device connection.
+- [Ring and atomic cases](../fdlib/test/fd/) build as ring_tests, atomic_tests and atomic_fallback_tests. The last forces the fallback macros.
+- [Middleware cases](../fdlib/test/middleware/) build as abf_tests, rpc_tests and daq_tests. The [RPC suite](fdlib/middleware/Rpc.md#verification) exercises nanopb dispatch with test handlers and generated method traits. DAQ includes the host driver, production decoder, nanopb and desktop receiver. This exercises integration in process without a live device connection.
 - [Binding comparison](../tools/Middleware.py) regenerates ten shared files in a temporary directory and compares bytes. Check generator versions on mismatch. It excludes configured drivers and application registries.
 
 For AddressSanitizer on a compatible host compiler, use the existing test option in a separate build tree.
 
 ```sh
-cmake -S test -B test/build-asan -DCMAKE_BUILD_TYPE=Debug -DFD_TEST_ASAN=ON
-cmake --build test/build-asan --parallel
-ctest --test-dir test/build-asan --output-on-failure
+cmake -S fdlib -B fdlib/build/asan -DCMAKE_BUILD_TYPE=Debug -DFD_TEST_ASAN=ON
+cmake --build fdlib/build/asan --parallel
+ctest --test-dir fdlib/build/asan --output-on-failure
 ```
 
 ASan checks instrumented memory accesses on exercised paths. It cannot establish race freedom or timing. Test CMake requests compile_commands.json for supporting generators. Static analysis using that database, additional sanitizers and automated performance thresholds are recommendations. No such gate is assumed here.

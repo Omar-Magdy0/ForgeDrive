@@ -77,7 +77,7 @@ def Render(state):
     lines.extend(["", "CompileFlags:", f"  CompilationDatabase: {json.dumps(paths[state['active']])}"])
   for project in Projects:
     if project.name in paths:
-      directory = re.escape(project.source.relative_to(Root).as_posix())
+      directory = re.escape(project.contextSource.relative_to(Root).as_posix())
       lines.extend(["---", "If:", f"  PathMatch: {directory}/.*", "CompileFlags:",
                     f"  CompilationDatabase: {json.dumps(paths[project.name])}"])
   lines.extend(["---", "If:", "  PathMatch: thirdparty/.*", "Index:", "  Background: Skip"])

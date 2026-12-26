@@ -16,4 +16,4 @@ Use one [StreamDecoder](@${fdBase}$@/fdlib/middleware/Daq/DaqDecoder.h) per stre
 
 Callers retain descriptors and consume a complete batch before the next decode. An undersized buffer can invalidate a stream. Revisit the interface if measured memory limits prevent staging a complete batch. Preserve synchronized publication in any alternative.
 
-See [decoder contract](../Daq.md#using-the-production-decoder), [regression cases](@${fdBase}$@/test/middleware/test_daq.cpp) and [framing](Framing.md).
+See [decoder contract](../Daq.md#using-the-production-decoder), [regression cases](@${fdBase}$@/fdlib/test/middleware/test_daq.cpp) and [framing](Framing.md).

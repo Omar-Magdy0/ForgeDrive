@@ -34,7 +34,7 @@ class ToolTests(unittest.TestCase):
     config = self.root / ".clangd"
     state = self.root / ".fd/contexts.json"
     self.assertIn("Active: none", self.RunCli("fd.py", "context"))
-    for directory in ("ForgeDriveMC/build/host/debug", "test/build/asan"):
+    for directory in ("ForgeDriveMC/build/host/debug", "fdlib/build/asan"):
       database = self.root / directory / "compile_commands.json"
       database.parent.mkdir(parents=True)
       database.write_text(json.dumps([{"directory": str(self.root), "file": "main.cpp", "command": "c++ main.cpp"}]))
@@ -42,7 +42,8 @@ class ToolTests(unittest.TestCase):
     self.RunCli("fd.py", "context", "test", "--config", "asan")
     self.assertIn("Active: UnitTests", self.RunCli("fd.py", "context"))
     content = config.read_text()
-    self.assertIn('CompilationDatabase: "test/build/asan"', content.split("---")[0])
+    self.assertIn('CompilationDatabase: "fdlib/build/asan"', content.split("---")[0])
+    self.assertIn("PathMatch: fdlib/test/.*", content)
     self.assertIn("PathMatch: ForgeDriveMC/.*", content)
     self.assertIn("ForgeDriveMC/build/host/debug", content)
     self.assertIn("PathMatch: thirdparty/.*\nIndex:\n  Background: Skip", content)
@@ -51,7 +52,7 @@ class ToolTests(unittest.TestCase):
     self.RunCli("fd.py", "context", "ForgeTool", "--config", "release", code=2)
     self.assertEqual(before, (state.read_bytes(), config.stat().st_mtime_ns))
     self.RunCli("fd.py", "clean", "test", "--all")
-    self.assertNotIn("test/build/asan", config.read_text())
+    self.assertNotIn("fdlib/build/asan", config.read_text())
     self.assertIn("ForgeDriveMC/build/host/debug", config.read_text())
 
   def testBuildContexts(self):
@@ -115,7 +116,7 @@ class ToolTests(unittest.TestCase):
     self.RunCli("fd.py", "Dvp", "build", "--device", "host", "--dry-run", code=2)
 
   def testAsanBuildTrees(self):
-    for name, directory, option in [("ForgeTool", "ForgeTool", "FD_TOOL_ASAN"), ("UnitTests", "test", "FD_TEST_ASAN")]:
+    for name, directory, option in [("ForgeTool", "ForgeTool", "FD_TOOL_ASAN"), ("UnitTests", "fdlib", "FD_TEST_ASAN")]:
       root = self.root / directory / "build"
       for operation in ("configure", "build", "clean"):
         plan = self.RunCli("fd.py", name, operation, "--debug", "--asan", "--dry-run")

@@ -58,4 +58,4 @@ Treat Clear and Flush as backend-specific operations. Clear cannot retract bytes
 
 ## Verification
 
-Exercise short writes, zero progress, split input with either span empty, invalid commit lengths, full receive buffers, Clear during transmission and reconnect with unconfirmed bytes. Compare exact stream order. [C ring tests](@${fdBase}$@/test/fd/test_cring.cpp) cover the underlying container separately from endpoint and socket behavior.
+Exercise short writes, zero progress, split input with either span empty, invalid commit lengths, full receive buffers, Clear during transmission and reconnect with unconfirmed bytes. Compare exact stream order. [C ring tests](@${fdBase}$@/fdlib/test/fd/test_cring.cpp) cover the underlying container separately from endpoint and socket behavior.

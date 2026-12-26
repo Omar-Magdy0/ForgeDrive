@@ -53,10 +53,10 @@
             ]
         },
         {
-            "name": "(gdb) Launch UnitTest",
+            "name": "(gdb) Launch fdlib test",
             "type": "cppdbg",
             "request": "launch",
-            "program": "${workspaceRoot}/test/build/bin/unit_tests",
+            "program": "${workspaceRoot}/fdlib/build/debug/bin/${input:testTarget}",
             "args": [],
             "stopAtEntry": false,
             "cwd": "${workspaceRoot}",
@@ -90,6 +90,14 @@
             "armToolchainPath": "/opt/arm-gnu-toolchain-15.2.rel1-x86_64-arm-none-eabi/bin",
             "gdbPath": "/opt/arm-gnu-toolchain-15.2.rel1-x86_64-arm-none-eabi/bin/arm-none-eabi-gdb",
             "showDevDebugOutput": "raw"
+        }
+    ],
+    "inputs": [
+        {
+            "id": "testTarget",
+            "type": "pickString",
+            "description": "fdlib test executable",
+            "options": ["tick_tests", "ring_tests", "abf_tests", "rpc_tests", "daq_tests", "atomic_tests", "atomic_fallback_tests"]
         }
     ]
 }

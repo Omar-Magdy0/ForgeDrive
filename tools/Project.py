@@ -32,6 +32,7 @@ class Project:
     self.asanOption = asanOption
     if asanOption:
       self.buildTypes = (*self.buildTypes, "asan")
+    self.contextSource = self.source
     self.buildRoot = Path(os.environ["FD_BUILD_ROOT"]).resolve() / buildKey if os.getenv("FD_BUILD_ROOT") else self.source / "build"
 
   def AddOptions(self, parser, operation):

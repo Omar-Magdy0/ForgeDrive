@@ -44,7 +44,8 @@ class UnitTests(Project):
     return cmds
 
 
-project = UnitTests("UnitTests", "test", "test", asanOption="FD_TEST_ASAN")
+project = UnitTests("UnitTests", "fdlib", "test", asanOption="FD_TEST_ASAN")
+project.contextSource = project.source / "test"
 
 if __name__ == "__main__":
   raise SystemExit(project.Main())

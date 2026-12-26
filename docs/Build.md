@@ -50,7 +50,7 @@ Dvp also accepts a procedure filter. Omitted filters match all Dvp trees.
 Missing directories are skipped. All selected trees are locked before deletion
 and share one run report. Run history under `.fd/runs/` is preserved.
 
-The host test project fetches Catch2 v3.8.1 on first use. For offline builds,
+The host test project uses `fdlib/` as its CMake source and fetches Catch2 v3.8.1 on first use. For offline builds,
 pass `--catch2-source PATH` to an existing checkout. CMake caches that path.
 CTest fails on an empty selection. ASan requires a compatible Debug compiler.
 The middleware command checks tracked files. Use `--write` only for a deliberate
@@ -89,7 +89,7 @@ and `test debug` still work.
 | ForgeDriveMC | `ForgeDriveMC/build/<device>/<debug or release>` |
 | ForgeTool | `ForgeTool/build/<debug, release or asan>` |
 | Dvp | `Dvp/build/<device>/<procedure>/<debug or release>` |
-| UnitTests | `test/build/<debug, release or asan>` |
+| UnitTests | `fdlib/build/<debug, release or asan>` |
 
 Set `FD_BUILD_ROOT` to use a separate tree, for example
 `FD_BUILD_ROOT="$PWD/.fd/build" python3 tools/fd.py UnitTests test debug`.
@@ -135,7 +135,7 @@ database clears the shared default.
 
 The tooling stores selections in `.fd/contexts.json` and generates the root
 `.clangd`. Each selected project overrides the active database within its
-source directory. Shared sources such as `fdlib` inherit the active database.
+source directory. Shared fdlib sources inherit the active database. The UnitTests selection applies to `fdlib/test/`.
 clangd skips background indexing under `thirdparty` and still parses included
 headers. Both files are local to the checkout.
 

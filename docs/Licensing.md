@@ -35,7 +35,7 @@ product.
 
 The dual-license offer covers original ForgeDrive code in the first-party
 project directories, including `ForgeDriveMC/`, `ForgeTool/`, `fdlib/`,
-`test/`, `Doc/`, and `EcoJM/`, only where the ForgeDrive rights holder can
+`fdlib/test/`, `Doc/`, and `EcoJM/`, only where the ForgeDrive rights holder can
 grant both licenses. Files with their own license notices are governed by
 those notices. This offer does not change the license of any third-party
 component. In particular, [`../thirdparty/`](../thirdparty/) contains

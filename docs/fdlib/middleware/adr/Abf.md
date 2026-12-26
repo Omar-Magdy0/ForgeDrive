@@ -27,4 +27,4 @@ The CRC excludes the sync marker and payload. A changed payload can pass framing
 
 ## Evidence and related decisions
 
-See the [wire contract](../Abf.md#wire-format), [implementation](@${fdBase}$@/fdlib/middleware/Abf.c), [wire vectors](@${fdBase}$@/test/middleware/test_abf.c) and [stream tests](@${fdBase}$@/test/middleware/test_ABFStream.cpp). The [DAQ framing decision](Framing.md) governs how one service uses ABF.
+See the [wire contract](../Abf.md#wire-format), [implementation](@${fdBase}$@/fdlib/middleware/Abf.c), [wire vectors](@${fdBase}$@/fdlib/test/middleware/test_abf.c) and [stream tests](@${fdBase}$@/fdlib/test/middleware/test_ABFStream.cpp). The [DAQ framing decision](Framing.md) governs how one service uses ABF.

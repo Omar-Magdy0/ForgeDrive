@@ -28,7 +28,7 @@ All fields are single bytes. A frame occupies `ABF_HDR_SZ + N` bytes, from 6 thr
 
 The first code lives in the header so the payload needs no extra storage. To decode, subtract one from the first code. At each indicated index, read the distance, restore the zero and advance by that distance. Stop at N. A jump beyond N is invalid. The 254-byte limit keeps even N + 1 representable in one byte.
 
-The [wire test](../../../test/middleware/test_abf.c) uses this hexadecimal vector. The first code selects index 0. The following distances visit indices 2, 3, 5 and finally 6.
+The [wire test](../../../fdlib/test/middleware/test_abf.c) uses this hexadecimal vector. The first code selects index 0. The following distances visit indices 2, 3, 5 and finally 6.
 
 ```text
 plain                 00 80 00 00 ff 00
@@ -104,7 +104,7 @@ Continue at `data + pos` on every error. Resetting unconditionally would lose an
 Run from the repository root using the [host workflow](../../Verification.md).
 
 ```sh
-tools/test.sh -R '^ABF |^DAQ retains an ABF frame'
+python3 tools/fd.py test debug --filter '^ABF |^DAQ retains an ABF frame'
 ```
 
-[Catch2 registration](@${fdBase}$@/test/middleware/test_ABFStream.cpp) runs the [C cases](../../../test/middleware/test_abf.c) in `abf_tests`. Check byte-for-byte vectors, CRC substitution, invalid writes, all lengths, every split of the reference frame, empty reads, consumed counts, buffer bounds, independent readers, noise and recovery. The integrity case demonstrates undetected payload corruption. The [DAQ transport case](@${fdBase}$@/test/middleware/test_daq.cpp) checks that blocked and partial writes preserve the pending frame.
+[Catch2 registration](@${fdBase}$@/fdlib/test/middleware/test_ABFStream.cpp) runs the [C cases](../../../fdlib/test/middleware/test_abf.c) in `abf_tests`. Check byte-for-byte vectors, CRC substitution, invalid writes, all lengths, every split of the reference frame, empty reads, consumed counts, buffer bounds, independent readers, noise and recovery. The integrity case demonstrates undetected payload corruption. The [DAQ transport case](@${fdBase}$@/fdlib/test/middleware/test_daq.cpp) checks that blocked and partial writes preserve the pending frame.

@@ -274,4 +274,4 @@ Call `TransportLost()` for every potentially affected stream after a framing err
 
 ## Verification
 
-Run `tools/test.sh -R DAQ` from the repository root. The [codec tests](@${fdBase}$@/test/middleware/test_daq.cpp) exercise wrapped reservations, incremental progress, overflow, predictor round trips, packing and malformed input. For protocol changes, compare actual bytes against independent vectors as well as round trips. Verify that a missing channel prevents publication, a valid Sync restores decoding and raw fallback preserves the next predictor. See the [verification workflow](../../Verification.md).
+Run `python3 tools/fd.py test debug --filter DAQ` from the repository root. The [codec tests](@${fdBase}$@/fdlib/test/middleware/test_daq.cpp) exercise wrapped reservations, incremental progress, overflow, predictor round trips, packing and malformed input. For protocol changes, compare actual bytes against independent vectors as well as round trips. Verify that a missing channel prevents publication, a valid Sync restores decoding and raw fallback preserves the next predictor. See the [verification workflow](../../Verification.md).

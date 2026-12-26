@@ -3,7 +3,7 @@ project(ForgeDriveTests LANGUAGES C CXX)
 enable_testing()
 
 option(FD_TEST_ASAN "Enable AddressSanitizer for host tests" OFF)
-set(FDLIB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../fdlib")
+set(FDLIB_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 
 include(FetchContent)
 FetchContent_Declare(Catch2
@@ -30,7 +30,7 @@ function(add_fd_test target)
 endfunction()
 
 find_package(Threads REQUIRED)
-add_fd_test(tick_tests driver/test_tick.cpp
+add_fd_test(tick_tests test/driver/test_tick.cpp
     "${FDLIB_DIR}/driver/host/Drv.cpp"
     "${FDLIB_DIR}/driver/host/Systick.cpp"
 )
@@ -38,14 +38,14 @@ target_include_directories(tick_tests PRIVATE "${FDLIB_DIR}/fd")
 target_include_directories(tick_tests SYSTEM PRIVATE "${FDLIB_DIR}/driver")
 target_link_libraries(tick_tests PRIVATE Threads::Threads)
 
-add_fd_test(ring_tests fd/test_ring.cpp fd/test_cring.cpp)
+add_fd_test(ring_tests test/fd/test_ring.cpp test/fd/test_cring.cpp)
 target_include_directories(ring_tests SYSTEM PRIVATE "${FDLIB_DIR}/driver")
 target_include_directories(ring_tests PRIVATE "${FDLIB_DIR}")
 target_link_libraries(ring_tests PRIVATE etl::etl Threads::Threads)
 
 add_fd_test(abf_tests
-    middleware/test_ABFStream.cpp
-    middleware/test_abf.c
+    test/middleware/test_ABFStream.cpp
+    test/middleware/test_abf.c
     "${FDLIB_DIR}/middleware/Abf.c"
 )
 target_compile_features(abf_tests PRIVATE c_std_99)
@@ -59,7 +59,7 @@ set(NANOPB_TEST_SOURCES
 )
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(RPC_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/generated/rpc")
-set(RPC_SCHEMA "${CMAKE_CURRENT_SOURCE_DIR}/middleware/TestRpc.proto")
+set(RPC_SCHEMA "${CMAKE_CURRENT_SOURCE_DIR}/test/middleware/TestRpc.proto")
 set(RPC_TOOLS "${CMAKE_CURRENT_SOURCE_DIR}/../tools")
 add_custom_command(
     OUTPUT "${RPC_GENERATED}/TestRpc.npb.c" "${RPC_GENERATED}/TestRpc.npb.h"
@@ -75,7 +75,7 @@ add_custom_command(
 
 add_fd_test(rpc_tests
     "${RPC_GENERATED}/TestRpc.npb.c"
-    middleware/test_rpc.cpp
+    test/middleware/test_rpc.cpp
     "${FDLIB_DIR}/middleware/generated/Fdrpc.npb.c"
     ${NANOPB_TEST_SOURCES}
 )
@@ -89,7 +89,7 @@ add_fd_test(daq_tests
     "${FDLIB_DIR}/middleware/Daq/DaqDecoder.cpp"
     ${NANOPB_TEST_SOURCES}
     "${FDLIB_DIR}/../ForgeTool/Fdmc/DaqReceiver.cpp"
-    middleware/test_daq.cpp
+    test/middleware/test_daq.cpp
     "${FDLIB_DIR}/middleware/Daq/Daq.cpp"
     "${FDLIB_DIR}/middleware/Abf.c"
 )
@@ -101,7 +101,7 @@ target_include_directories(daq_tests PRIVATE
 )
 target_link_libraries(daq_tests PRIVATE etl::etl Threads::Threads)
 foreach(target atomic_tests atomic_fallback_tests)
-    add_fd_test(${target} fd/test_atomic.cpp fd/test_atomic.c)
+    add_fd_test(${target} test/fd/test_atomic.cpp test/fd/test_atomic.c)
     target_compile_features(${target} PRIVATE c_std_99)
     target_include_directories(${target} PRIVATE "${FDLIB_DIR}" "${FDLIB_DIR}/fd")
     # The driver header contains device macros expanded by the firmware generator.

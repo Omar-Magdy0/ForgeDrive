@@ -26,7 +26,7 @@ Applications select library components. fdlib owns their portable interfaces and
 - [The firmware CLI](../tools/ForgeDriveMC.py) supplies a device and configuration to the driver generator. The selected backend and [platform glue](../ForgeDriveMC/platform/) connect shared code to host simulation or target peripherals. Backend capabilities, interrupt behavior and timing differ.
 - [Desktop CMake](../ForgeTool/CMakeLists.txt) selects shared middleware alongside desktop libraries. It has its own executable and lifecycle. The two applications interoperate through service schemas and framed bytes.
 - [Dvp](Dvp/Configuration.md) selects one procedure and one communication backend per build. It exercises generated driver APIs and exchanges [ASCII lines](Dvp/Protocol.md) directly over the transport.
-- [Test CMake](../test/CMakeLists.txt) builds selected sources with host dependencies. Test includes and shims do not establish a production dependency.
+- [Test CMake](../fdlib/CMakeLists.txt) builds selected sources with host dependencies. Test includes and shims do not establish a production dependency.
 
 ## From schema to runtime
 

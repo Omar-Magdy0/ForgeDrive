@@ -97,12 +97,12 @@ Run from the repository root using the [verification workflow](../../Verificatio
 
 ```sh
 tools/check-generated.sh
-tools/test.sh -R '^RPC '
-tools/test.sh -R '^DAQ discovery|^ABF matches wire'
+python3 tools/fd.py test debug --filter '^RPC '
+python3 tools/fd.py test debug --filter '^DAQ discovery|^ABF matches wire'
 ```
 
-The [RPC suite](@${fdBase}$@/test/middleware/test_rpc.cpp) runs as `rpc_tests` against the dispatcher and nanopb. It checks registry validation, ID classification, exact reply bytes, callback counts and reuse of working storage. Short requests, unknown methods and malformed arguments must skip the callback. Handler and encode failures must return correlated errors. Retrying after an encode failure invokes the callback again.
+The [RPC suite](@${fdBase}$@/fdlib/test/middleware/test_rpc.cpp) runs as `rpc_tests` against the dispatcher and nanopb. It checks registry validation, ID classification, exact reply bytes, callback counts and reuse of working storage. Short requests, unknown methods and malformed arguments must skip the callback. Handler and encode failures must return correlated errors. Retrying after an encode failure invokes the callback again.
 
-The discovery case uses generated method traits and `FDRPC_DEF` with test handlers. It checks that an invalid stream is reported inside a normal result while a malformed argument produces an RPC error. The [DAQ discovery cases](@${fdBase}$@/test/middleware/test_daq.cpp) cover the receiving side with simulated replies. The [ABF vector](../../../test/middleware/test_abf.c) checks framing with service 120.
+The discovery case uses generated method traits and `FDRPC_DEF` with test handlers. It checks that an invalid stream is reported inside a normal result while a malformed argument produces an RPC error. The [DAQ discovery cases](@${fdBase}$@/fdlib/test/middleware/test_daq.cpp) cover the receiving side with simulated replies. The [ABF vector](../../../fdlib/test/middleware/test_abf.c) checks framing with service 120.
 
 The [binding check](../../../tools/check-generated.sh) compares shared generated outputs. For service changes, also regenerate the registry, build the affected peers and verify the actual handlers and their side effects.

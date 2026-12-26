@@ -26,4 +26,4 @@ Consumers must start the source before timed operations, including USB initializ
 
 ## Evidence and related records
 
-See the [API](../Drv.md#millisecond-clock), [Host tests](@${fdBase}$@/test/driver/test_tick.cpp) and [ForgeDriveMC runtime](../../../ForgeDriveMC/index.md#timing-and-deployment).
+See the [API](../Drv.md#millisecond-clock), [Host tests](@${fdBase}$@/fdlib/test/driver/test_tick.cpp) and [ForgeDriveMC runtime](../../../ForgeDriveMC/index.md#timing-and-deployment).

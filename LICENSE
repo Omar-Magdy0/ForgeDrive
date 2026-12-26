@@ -16,7 +16,7 @@ separately; this file does not itself grant commercial rights.
 
 This dual-license offer applies only to original ForgeDrive project code in
 the first-party project directories (including ForgeDriveMC/, ForgeTool/,
-fdlib/, test/, Doc/, and EcoJM/) for which the ForgeDrive rights holder is
+fdlib/, fdlib/test/, Doc/, and EcoJM/) for which the ForgeDrive rights holder is
 authorized to grant these rights. It does not apply to third-party software,
 generated material whose licensing is determined by its inputs or templates,
 or other materials with separate license notices. Those materials remain
