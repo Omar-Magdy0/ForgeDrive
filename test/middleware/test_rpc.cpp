@@ -1,20 +1,21 @@
-#include "Fdmc.rpc.h"
+#include "TestRpc.rpc.h"
 #include "Rpc.h"
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <initializer_list>
-// Bind test handlers to the same generated method traits as the firmware.
-FDRPC_DEF(Daq, GetRegistry, (void)arg; ret.streamCount = 2; return Rpc::DispatchSts_Ok;)
-FDRPC_DEF(Daq, GetStream, {
-  ret            = {};
-  ret.error      = arg.daqId == 0 ? DaqError_None : DaqError_InvalidStream;
-  ret.has_stream = ret.error == DaqError_None;
+
+FDRPC_DEF(Lookup, GetCount, (void)arg; ret.count = 2; return Rpc::DispatchSts_Ok;)
+FDRPC_DEF(Lookup, GetItem, {
+  ret          = {};
+  ret.error    = arg.value == 0 ? LookupOk : LookupMissing;
+  ret.has_item = ret.error == LookupOk;
+  ret.item.count = 42;
   return Rpc::DispatchSts_Ok;
 })
 namespace {
 using namespace Rpc;
 using Byte = unsigned char;
-// Use existing bounded protobuf messages for a test service independent of firmware handlers.
+
 struct Calls {
   unsigned count;
   uint16_t id;
@@ -23,9 +24,9 @@ struct Calls {
 Calls calls;
 DispatchSts Increment(DispatchStack stack) {
   calls           = {calls.count + 1, stack.id, stack.rid};
-  const auto& arg = *reinterpret_cast<const DaqId*>(stack.arg.data());
-  auto&       ret = *reinterpret_cast<RegistryInfo*>(stack.ret.data());
-  ret.streamCount = arg.daqId + 1;
+  const auto& arg = *reinterpret_cast<const LookupKey*>(stack.arg.data());
+  auto&       ret = *reinterpret_cast<LookupCount*>(stack.ret.data());
+  ret.count = arg.value + 1;
   return DispatchSts_Ok;
 }
 DispatchSts Reject(DispatchStack stack) {
@@ -33,16 +34,16 @@ DispatchSts Reject(DispatchStack stack) {
   return DispatchSts_ExecErr;
 }
 const Method methods[] = {
-    {1, &DaqId_msg, &RegistryInfo_msg, Increment},
-    {0x1234, &DaqId_msg, &RegistryInfo_msg, Increment},
-    {0x1fff, &DaqId_msg, &RegistryInfo_msg, Reject},
+    {1, &LookupKey_msg, &LookupCount_msg, Increment},
+    {0x1234, &LookupKey_msg, &LookupCount_msg, Increment},
+    {0x1fff, &LookupKey_msg, &LookupCount_msg, Reject},
 };
 struct Service {
-  RpcServer<>  server{methods};
-  DaqId        arg{};
-  RegistryInfo ret{};
-  Byte         reply[16]{};
-  size_t       written = 99;
+  RpcServer<> server{methods};
+  LookupKey   arg{};
+  LookupCount ret{};
+  Byte        reply[16]{};
+  size_t      written = 99;
   Service() { calls = {}; }
   DispatchSts Dispatch(etl::span<Byte> request, size_t capacity = 16) {
     DispatchStack stack{0, 0, {reinterpret_cast<Byte*>(&arg), sizeof arg}, {reinterpret_cast<Byte*>(&ret), sizeof ret}};
@@ -64,9 +65,9 @@ TEST_CASE("RPC validates method order, uniqueness and required pointers", "[rpc]
   REQUIRE(RpcServer<>(reversed).validate() == DispatchSts_RegistryInvalid);
   REQUIRE(RpcServer<>(duplicate).validate() == DispatchSts_RegistryInvalid);
   const Method missing[] = {
-      {2, nullptr, &RegistryInfo_msg, Increment},
-      {2, &DaqId_msg, nullptr, Increment},
-      {2, &DaqId_msg, &RegistryInfo_msg, nullptr},
+      {2, nullptr, &LookupCount_msg, Increment},
+      {2, &LookupKey_msg, nullptr, Increment},
+      {2, &LookupKey_msg, &LookupCount_msg, nullptr},
   };
   for (auto& entry : missing) {
     const Method registry[] = {methods[0], entry};
@@ -80,7 +81,7 @@ TEST_CASE_METHOD(Service, "RPC decodes a varint and echoes both little-endian ID
   REQUIRE(calls.count == 1);
   REQUIRE(calls.id == 0x1234);
   REQUIRE(calls.rid == 0xabcd);
-  REQUIRE(arg.daqId == 300);
+  REQUIRE(arg.value == 300);
   // An omitted proto3 scalar must decode to zero even when reusing the previous object.
   Byte next[] = {1, 0, 0, 0};
   REQUIRE(Dispatch(next) == DispatchSts_Ok);
@@ -88,30 +89,41 @@ TEST_CASE_METHOD(Service, "RPC decodes a varint and echoes both little-endian ID
   REQUIRE(calls.count == 2);
 }
 TEST_CASE("RPC discovery distinguishes service errors from dispatch errors", "[rpc]") {
-  const Method registry[] = {
-      {Daq::Id_GetRegistry, &Empty_msg, &RegistryInfo_msg, Daq::GetRegistry},
-      {Daq::Id_GetStream, &DaqId_msg, &StreamRet_msg, Daq::GetStream},
-  };
-  RpcServer<> server(registry);
-  alignas(max_align_t) Byte arg[Fdmc::MaxArgStructSz];
-  alignas(max_align_t) Byte ret[Fdmc::MaxRetStructSz];
+  RpcServer<> server(TestRpc::registry);
+  REQUIRE(server.validate() == DispatchSts_Ok);
+  static_assert(TestRpc::MaxArgEncodeSz == LookupKey_size);
+  static_assert(TestRpc::MaxRetEncodeSz == LookupResult_size);
+  REQUIRE(TestRpc::registry[0].id == Lookup::Id_GetCount);
+  REQUIRE(TestRpc::registry[1].id == Lookup::Id_GetItem);
+  alignas(max_align_t) Byte arg[TestRpc::MaxArgStructSz];
+  alignas(max_align_t) Byte ret[TestRpc::MaxRetStructSz];
   DispatchStack stack{0, 0, arg, ret};
-  Byte          reply[32]{};
+  Byte          reply[4 + TestRpc::MaxRetEncodeSz]{};
   size_t        written = 0;
-  // Empty GetRegistry argument followed by a GetStream with an out-of-range ID.
+  // Empty GetCount argument followed by a GetItem with an out-of-range ID.
   Byte discover[] = {0x40, 0x1f, 0xff, 0xff};
   REQUIRE(server.Dispatch(discover, reply, stack, written) == DispatchSts_Ok);
   const Byte count[] = {0x40, 0x1f, 0xff, 0xff, 8, 2};
   REQUIRE(written == sizeof count);
   REQUIRE(std::equal(count, count + sizeof count, reply));
-  Byte stream[] = {0x41, 0x1f, 0, 0, 8, 0x80, 2};
-  REQUIRE(server.Dispatch(stream, reply, stack, written) == DispatchSts_Ok);
+  Byte item[] = {0x41, 0x1f, 0, 0, 8, 0x80, 2};
+  REQUIRE(server.Dispatch(item, reply, stack, written) == DispatchSts_Ok);
   const Byte invalid[] = {0x41, 0x1f, 0, 0, 8, 1};
   REQUIRE(written == sizeof invalid);
   REQUIRE(std::equal(invalid, invalid + sizeof invalid, reply));
   REQUIRE(idRpcType(reply[0] | (reply[1] << 8)) == RpcType_Call);
-  stream[6] = 0x80; // Truncated argument now fails before the service runs.
-  REQUIRE(server.Dispatch(stream, reply, stack, written) == DispatchSts_InvalidArg);
+  Byte valid[] = {0x41, 0x1f, 1, 0};
+  REQUIRE(server.Dispatch(valid, reply, stack, written) == DispatchSts_Ok);
+  REQUIRE(written > 4);
+  REQUIRE(written <= sizeof reply);
+  REQUIRE(std::equal(valid, valid + sizeof valid, reply));
+  LookupResult result{};
+  REQUIRE(server.Decode(&LookupResult_msg, {reply + 4, written - 4}, &result) == DispatchSts_Ok);
+  REQUIRE(result.error == LookupOk);
+  REQUIRE(result.has_item);
+  REQUIRE(result.item.count == 42);
+  item[6] = 0x80; // Truncated argument now fails before the service runs.
+  REQUIRE(server.Dispatch(item, reply, stack, written) == DispatchSts_InvalidArg);
   const Byte error[] = {0, 0, 0x41, 0x1f, 0, 0, 1};
   REQUIRE(written == sizeof error);
   REQUIRE(std::equal(error, error + sizeof error, reply));
@@ -167,9 +179,31 @@ TEST_CASE_METHOD(Service, "RPC encode failure preserves callback effects and ret
   REQUIRE(Dispatch(request, 7) == DispatchSts_InternalErr);
   CheckReply({0, 0, 1, 0, 9, 0, 4});
   REQUIRE(calls.count == 1);
-  REQUIRE(ret.streamCount == 16384);
+  REQUIRE(ret.count == 16384);
   REQUIRE(Dispatch(request, 8) == DispatchSts_Ok);
   CheckReply({1, 0, 9, 0, 8, 0x80, 0x80, 1});
   REQUIRE(calls.count == 2);
+}
+TEST_CASE_METHOD(Service, "RPC handles maximum scalar payloads and truncated bodies", "[rpc]") {
+  LookupKey key{UINT32_MAX};
+  Byte body[LookupKey_size]{};
+  size_t size = 0;
+  REQUIRE(server.Encode(&LookupKey_msg, &key, body, size) == DispatchSts_Ok);
+  REQUIRE(size == sizeof body);
+  LookupKey decoded{};
+  REQUIRE(server.Decode(&LookupKey_msg, body, &decoded) == DispatchSts_Ok);
+  REQUIRE(decoded.value == UINT32_MAX);
+  REQUIRE(server.Decode(&LookupKey_msg, {body, size - 1}, &decoded) == DispatchSts_InvalidArg);
+  REQUIRE(server.Encode(&LookupKey_msg, &key, {body, sizeof body - 1}, size) == DispatchSts_InternalErr);
+}
+
+TEST_CASE_METHOD(Service, "RPC suppresses incomplete error replies", "[rpc]") {
+  Byte request[] = {2, 0, 1, 0};
+  for (size_t capacity = 0; capacity < 7; ++capacity) {
+    CAPTURE(capacity);
+    REQUIRE(Dispatch(request, capacity) == DispatchSts_InternalErr);
+    CheckReply({});
+    REQUIRE(calls.count == 0);
+  }
 }
 } // namespace

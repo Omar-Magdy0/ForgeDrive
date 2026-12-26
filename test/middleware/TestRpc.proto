@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+import "Fdrpc.proto";
+
+message LookupKey {
+  uint32 value = 1;
+}
+
+message LookupCount {
+  uint32 count = 1;
+}
+
+enum LookupError {
+  LookupOk = 0;
+  LookupMissing = 1;
+}
+
+message LookupResult {
+  LookupError error = 1;
+  LookupCount item = 2;
+}
+
+service Lookup {
+  rpc GetItem(LookupKey) returns (LookupResult) {
+    option (Fdrpc.id) = 8001;
+  }
+  rpc GetCount(Fdrpc.Empty) returns (LookupCount) {
+    option (Fdrpc.id) = 8000;
+  }
+}

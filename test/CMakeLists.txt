@@ -57,13 +57,30 @@ set(NANOPB_TEST_SOURCES
     "${FDLIB_DIR}/../thirdparty/nanopb/pb_encode.c"
     "${FDLIB_DIR}/../thirdparty/nanopb/pb_decode.c"
 )
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set(RPC_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/generated/rpc")
+set(RPC_SCHEMA "${CMAKE_CURRENT_SOURCE_DIR}/middleware/TestRpc.proto")
+set(RPC_TOOLS "${CMAKE_CURRENT_SOURCE_DIR}/../tools")
+add_custom_command(
+    OUTPUT "${RPC_GENERATED}/TestRpc.npb.c" "${RPC_GENERATED}/TestRpc.npb.h"
+           "${RPC_GENERATED}/TestRpc.rpc.h"
+    COMMAND "${Python3_EXECUTABLE}" "${RPC_TOOLS}/Middleware.py" --generate-rpc
+            "${RPC_SCHEMA}" "${RPC_GENERATED}"
+    DEPENDS "${RPC_SCHEMA}" "${RPC_TOOLS}/Middleware.py"
+            "${FDLIB_DIR}/middleware/Fdrpc/Fdrpc.proto"
+            "${FDLIB_DIR}/middleware/Fdrpc/protoc-gen-fdrpc.py"
+            "${FDLIB_DIR}/middleware/generated/Fdrpc_pb2.py"
+    VERBATIM
+)
+
 add_fd_test(rpc_tests
+    "${RPC_GENERATED}/TestRpc.npb.c"
     middleware/test_rpc.cpp
     "${FDLIB_DIR}/middleware/generated/Fdrpc.npb.c"
     ${NANOPB_TEST_SOURCES}
 )
 target_include_directories(rpc_tests PRIVATE
-    "${FDLIB_DIR}/middleware/Fdrpc" "${FDLIB_DIR}/middleware/generated" ../thirdparty/nanopb ../ForgeDriveMC/Fdmc
+    "${FDLIB_DIR}/middleware/Fdrpc" "${FDLIB_DIR}/middleware/generated" ../thirdparty/nanopb "${RPC_GENERATED}"
 )
 target_link_libraries(rpc_tests PRIVATE etl::etl)
 

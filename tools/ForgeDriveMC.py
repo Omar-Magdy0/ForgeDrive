@@ -3,35 +3,22 @@
 import filecmp
 import json
 import re
-import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-from Middleware import GetNanopbOptions
+from Middleware import GenerateRpc
 from Project import FormatCmd, Project, PythonExe, Root
 
 McDir = Root / "ForgeDriveMC"
 LibDir = Root / "fdlib"
-MiddlewareDir = LibDir / "middleware"
 
 
 def RunCmd(cmd):
   print(FormatCmd(list(map(str, cmd))), flush=True)
   subprocess.run(cmd, cwd=McDir, check=True)
-
-
-def GenerateRpc(stage):
-  out = stage / "Fdmc"
-  out.mkdir()
-  plugin = stage / "protoc-gen-fdrpc"
-  script = (MiddlewareDir / "Fdrpc/protoc-gen-fdrpc.py").read_text(encoding="utf-8")
-  plugin.write_text(script.replace('"@Python3_EXECUTABLE@"', shlex.quote(sys.executable)), encoding="utf-8")
-  plugin.chmod(0o755)
-  shutil.copyfile(MiddlewareDir / "generated/Fdrpc_pb2.py", stage / "Fdrpc_pb2.py")
-  RunCmd(["protoc", *GetNanopbOptions(), f"--plugin=protoc-gen-fdrpc={plugin}", "-I", McDir / "Fdmc", "-I", MiddlewareDir / "Fdrpc", "-I", MiddlewareDir / "Daq", f"--nanopb_out={out}", f"--fdrpc_out={out}", "Fdmc.proto"])
 
 
 def Publish(source, destination):
@@ -67,7 +54,7 @@ def GenerateFirmware(dev, build):
       raise RuntimeError(f"FDGEN reported errors: {data['error']}")
     data["generatedFiles"] = [str(build / "FdDrv" / Path(name).relative_to(drvs)) for name in data["generatedFiles"]]
     manifest.write_text(json.dumps(data, indent=4) + "\n", encoding="utf-8")
-    GenerateRpc(stage)
+    GenerateRpc(McDir / "Fdmc/Fdmc.proto", stage, stage / "Fdmc", [LibDir / "middleware/Daq"])
     for name in ("FdDrv", "Fdmc"):
       Publish(stage / name, build / name)
 

@@ -1,12 +1,13 @@
 import argparse
 import filecmp
+import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-from Project import Dispatch, Execute, PythonExe, Root
+from Project import Dispatch, Execute, FormatCmd, PythonExe, Root
 
 SrcDir = Root / "fdlib" / "middleware"
 DstDir = SrcDir / "generated"
@@ -20,6 +21,22 @@ def GetNanopbOptions():
   if not nanopb:
     raise RuntimeError("Missing protoc-gen-nanopb")
   return [f"--plugin=protoc-gen-nanopb={nanopb}", "--nanopb_opt=-e,.npb", "--nanopb_opt=-s,mangle_names:M_STRIP_PACKAGE", "--nanopb_opt=-s,long_names:false"]
+
+
+def GenerateRpc(schema, stage, out, extraIncludes=()):
+  out.mkdir(parents=True, exist_ok=True)
+  plugin = stage / "protoc-gen-fdrpc"
+  script = (SrcDir / "Fdrpc/protoc-gen-fdrpc.py").read_text(encoding="utf-8")
+  plugin.write_text(script.replace('"@Python3_EXECUTABLE@"', shlex.quote(sys.executable)), encoding="utf-8")
+  plugin.chmod(0o755)
+  shutil.copyfile(DstDir / "Fdrpc_pb2.py", stage / "Fdrpc_pb2.py")
+  cmd = ["protoc", *GetNanopbOptions(), f"--plugin=protoc-gen-fdrpc={plugin}",
+         "-I", schema.parent, "-I", SrcDir / "Fdrpc"]
+  for directory in extraIncludes:
+    cmd.extend(["-I", directory])
+  cmd.extend([f"--nanopb_out={out}", f"--fdrpc_out={out}", schema.name])
+  print(FormatCmd(list(map(str, cmd))), flush=True)
+  subprocess.run(cmd, check=True)
 
 
 def GenerateBindings(out):
@@ -69,6 +86,10 @@ def RunWorker(mode):
 
 
 if __name__ == "__main__":
+  if sys.argv[1:2] == ["--generate-rpc"]:
+    schema, out = map(Path, sys.argv[2:])
+    GenerateRpc(schema, out, out)
+    sys.exit(0)
   if sys.argv[1:] in (["--worker", "check"], ["--worker", "write"]):
     sys.exit(RunWorker(sys.argv[2]))
   parser = argparse.ArgumentParser(description="Verify or update shared middleware bindings.")
