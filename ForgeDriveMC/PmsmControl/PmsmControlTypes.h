@@ -1,9 +1,8 @@
 #pragma once
 #include "Atomic.h"
+#include "Fdmc.npb.h"
 #include "math/qmath.h"
 #include <cstdint>
-#include "Fdmc/Fdmc.npb.h"
-
 struct CoreState {
   Fd::Atomic<uint32_t> fault;
   uint16_t             vBus_Q15; /** DC bus voltage (V). */
