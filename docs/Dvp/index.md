@@ -20,29 +20,27 @@ python3 tools/fd.py Dvp build --device host --procedure Timer
 ./Dvp/build/host/Timer/debug/dvp_Timer
 ```
 
-The [Host Usbxch backend](../fdlib/driver/Host/Host.md#usbxch) listens on TCP port 5001 on loopback. Run one instance at a time. In a second terminal, run the PC verifier.
-
-```sh
-python3 tools/fd.py DvpBench build
-python3 tools/fd.py DvpBench run
-```
-
-The verifier resets the procedure, reads its test count and sends one step at a time. It prints a verdict per expectation and returns zero after the expected `END` if every check passed. Stop the Host process with Ctrl+C. See the [protocol reference](Protocol.md) for abort and reset.
+The [Host Usbxch backend](../fdlib/driver/Host/Host.md#usbxch) listens on TCP port 5001 on loopback. Run one instance at a time. Send `G3` followed by `G1` over the socket to inspect the first exchange. See the [protocol reference](Protocol.md#reports) for the counted replies. Stop the Host process with Ctrl+C.
 
 ## Client behavior
 
-[DvpBench](../DvpBench/index.md) coordinates the exchange, accepts external observations and writes JUnit results. See the [protocol reference](Protocol.md) for the wire contract.
+Run [DvpBench](../DvpBench/index.md) with `python3 tools/fd.py DvpBench run` against the TCP procedure. It validates both completion counts and advances automatically when all observations are available.
 
 ## What each procedure verifies
 
 | Procedure | Steps and acceptance criteria | Limits |
 |---|---|---|
-| [Timer](@${fdBase}$@/Dvp/Pcd/Pcd_Timer.cpp) | Step 1 requests 2000 Hz, enables the timer for 10 driver milliseconds, then disables it. At least two period callbacks must arrive. Step 2 ends the procedure. | This checks callback delivery. Measure frequency and jitter separately. The [STM32 Timer issue](../fdlib/driver/STM32/STM32.md#timer) can prevent callbacks on the default TIM2 and other timers. |
-| [Mc3p](@${fdBase}$@/Dvp/Pcd/Pcd_Mc3p.cpp) | Steps 1 and 2 check bus voltage and current scaling. Each round trip requests gain 1 with tolerance 0.0003 and offset 0.5 V with tolerance 0.0005 V. The PC uses the [serialized limits](Protocol.md#reports). An unexpected scan flags an error. Step 3 ends the procedure. | Tests [scale computation and storage](../fdlib/driver/Mc3p.md#units-and-scaling). The procedure does not start PWM or ADC conversions. |
+| [Timer](@${fdBase}$@/Dvp/Pcd/Pcd_Timer.cpp) | Six steps measure callback frequency over at least 100 driver milliseconds with 5% tolerance. Init requests 2000 Hz, Frequency changes to 1000 Hz, PeriodNs requests 2 ms and a zero period preserves 500 Hz. Stop allows one pending callback over the next 100 ms. Restart checks 500 Hz again. | The [STM32 Timer issue](../fdlib/driver/STM32/STM32.md#timer) can prevent callbacks. |
+| [Mc3p](@${fdBase}$@/Dvp/Pcd/Pcd_Mc3p.cpp) | 25 steps cover scaling, initialization, phase commands, duty limits, PWM frequency and per-phase duty, six trap and six SVM sectors, invalid sectors, zero vector, float, PWM reconfiguration, compensation, background conversion and offset calibration. | The default two-inline fixture measures U and W currents and reconstructs V. Host checks simulated outputs. STM32 requires external output observations and matching sensor inputs. |
 
-Timer clears its atomic count on entry and samples it after disabling the timer. The generated Host callback can still deliver a previously scheduled event after disable. A quick restart can therefore include an earlier event. The count alone cannot establish the exact measurement window. Timer ignores the driver return values from initialization and enable calls.
+The PWM steps hold all three phases in high-side PWM until the next step or abort. Measure the active pulse width divided by the full period on each high-side output. On STM32, send the four observations to DvpBench after `REND 0` as `R1` in Hz and `R2` through `R4` in percent for U, V and W. The frequency tolerance is 1% and each duty tolerance is one percentage point.
 
-Mc3p checks the scan flag after reporting both readings. An unexpected scan produces `ERR Unexpected scan` instead of the closing `REND`. The flag persists across the two steps until cleanup. Cleanup clears the flag and leaves the written coefficients in place.
+| Step | Frequency | U | V | W |
+|---|---:|---:|---:|---:|
+| 20 InitialPwm | 10000 Hz | 25% | 50% | 75% |
+| 22 ReconfiguredPwm | 20000 Hz | 75% | 50% | 25% |
+
+Host reports the simulated frequency from the scheduled scan interval and the duties from the clamped phase commands. Mc3p uses unity counts-to-Q15 coefficients for scan routing after the two scale round trips. The host schedules scans at the configured PWM rate and uses [raw input fixtures](Protocol.md#host-mc3p-inputs). The procedure times out after 100 driver milliseconds without a requested scan. Cleanup floats initialized phases and cancels host scan delivery.
 
 Record the device, configuration, build report and replies together. Host execution checks the modeled behavior. Verify peripheral routing, clock rates and interrupt delivery on the target using the [verification workflow](../Verification.md).
 
@@ -55,7 +53,7 @@ Index zero is inactive. The command handler owns progression. Define consecutive
 - Dispatch with `switch (idx)`. Inside each case, `if (TEST("Name"))` announces entry and resets expectation numbering once. Declare expectations on entry and close them with `EEND()`. Work outside the block runs on each active pass.
 - Send observations as available. Call `REND()` once after the final DUT report, including for an empty test. A closing `REND` or `ERR` leaves the index active until another command changes it. Timer checks elapsed time on each pass so abort can interrupt the measurement.
 - Release resources at the next entry when their lifetime ends. Call `END()` in the terminal case. Abort, reset and completion clear both test indices, close declarations and call `PcdDeinit()`. Cleanup must handle idle and partially initialized states.
-- Only startup and reset call `PcdInit()`. Start each desktop run with `G3` to obtain the procedure identifier and count. `PcdCommand(uint32_t)` handles commands outside the common set. See [completeness and recovery](Protocol.md#completeness-and-recovery).
+- Only startup and reset call `PcdInit()`. Start each desktop run with `G3` to obtain the procedure identifier and count. `PcdCommand(uint32_t)` handles commands outside the common set, including [optional stimuli](Protocol.md#optional-stimulus-injection). See [completeness and recovery](Protocol.md#completeness-and-recovery).
 
 To add a procedure, follow the `Dvp/Pcd/Pcd_<Name>.cpp` convention and implement the four hooks declared in [Dvp.h](@${fdBase}$@/Dvp/Dvp.h). Supply the matching [driver configuration](Configuration.md#configuration-sections). Keep hardware bindings in configuration and use the generated `Dut` interface in the procedure. Follow the [platform ownership decision](../fdlib/driver/adr/PlatformOwnership.md) for backend differences.
 
@@ -65,13 +63,14 @@ The repository debug suite covers fdlib separately. Run the Dvp checks below fro
 
 ```sh
 python3 -m unittest discover -s tools -p test_tools.py -k testDvpCommands
-python3 tools/fd.py DvpBench test
+python3 tools/fd.py Dvp build --device host --procedure Mc3p --transport Dvp/platform/host/Stdio.cpp
+python3 Dvp/test_stimulus.py
 g++ -std=c++20 -IDvp -IDvp/build/host/Timer/debug/FdDrv -Ifdlib/fd -Dmain=DvpMain -c Dvp/Dvp.cpp -o /tmp/dvp-main.o
 g++ -std=c++20 Dvp/test_reporting.cpp /tmp/dvp-main.o Dvp/build/host/Timer/debug/FdDrv/libfd_drv.a -pthread -o /tmp/dvp-reporting
 /tmp/dvp-reporting
 ```
 
-The CLI test checks build command planning. DvpBench tests use simulated replies. The C++ checks use a substitute procedure and in-memory output to exercise reporting and progression. Run the [Host walkthrough](#run-the-timer-procedure-on-host) for actual socket exchanges. For Mc3p substitute `Mc3p` for `Timer` in the build command and executable path.
+The CLI test checks build command planning. The stdio tests check stimulus validation, scan results and both PWM steps. The C++ checks use a substitute procedure and in-memory output to exercise reporting and progression. Rebuild with the default transport for TCP sessions.
 
 ## Architecture decisions
 

@@ -18,6 +18,13 @@ unsigned Index(const std::string& tag, char prefix) {
   Require(result.ec == std::errc{} && result.ptr == end && value && value < UINT32_MAX, "Invalid index " + tag);
   return value;
 }
+void ValidateCount(const std::string& tag, const std::string& value, size_t received) {
+  unsigned count = 0;
+  const auto end = value.data() + value.size();
+  const auto result = std::from_chars(value.data(), end, count);
+  Require(result.ec == std::errc{} && result.ptr == end, "Invalid count " + tag);
+  Require(count == received, tag + " count mismatch, expected " + std::to_string(received) + ", got " + value);
+}
 bool Numeric(const std::string& text) {
   static const std::regex syntax("[+-]?[0-9]+([eE][+-]?[0-9]+)?");
   return std::regex_match(text, syntax);
@@ -109,7 +116,7 @@ void Session::Process(const std::string& line, bool external) {
     count = Index(tag, 'N');
     Require(!value.empty() && value.find(' ') == std::string::npos, "Invalid procedure identifier");
     procedure = value;
-    phase = Phase::Header;
+    phase     = Phase::Header;
     send("G1");
     return;
   }
@@ -118,11 +125,16 @@ void Session::Process(const std::string& line, bool external) {
     phase = Phase::Done;
     return;
   }
-  if (phase == Phase::Declare && line == "EEND") {
+  if (tag == "EEND") {
+    Require(phase == Phase::Declare, "Unexpected EEND");
+    ValidateCount(tag, value, tests.back().checks.size());
     phase = Phase::Report;
     return;
   }
-  if (phase == Phase::Report && line == "REND") {
+  if (tag == "REND") {
+    Require(phase == Phase::Report, "Unexpected REND");
+    const auto reports = std::ranges::count_if(tests.back().checks, [](const Check& check) { return !check.actual.empty(); });
+    ValidateCount(tag, value, reports);
     phase = Phase::Missing;
   } else {
     Require(value.find_first_not_of(' ') != std::string::npos, "Missing value " + line);
@@ -174,7 +186,7 @@ std::string Session::Xml() const {
       if (check.passed) continue;
       details += "R" + std::to_string(index) + " " + check.name + " expected " + check.expected + " reported " +
                  (check.actual.empty() ? "(missing)" : check.actual) + "\n";
-      failed  |= !check.passed;
+      failed |= !check.passed;
     }
     if (!test.error.empty()) {
       ++errors;

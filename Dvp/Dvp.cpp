@@ -24,13 +24,15 @@ int         main() {
     }
   }
 }
-Arg         arg[MaxArgs];
-char        rxBuf[rxBufSz];
-size_t      argc = 0;
-static void Stop() {
+Arg             arg[MaxArgs];
+char            rxBuf[rxBufSz];
+size_t          argc = 0;
+static uint32_t reportCount;
+static void     Stop() {
   testIdx     = 0;
   testIdxLast = 0;
   expectedIdx = 0;
+  reportCount = 0;
   PcdDeinit();
 }
 void OnCommand(unsigned int cmd) {
@@ -51,15 +53,13 @@ void OnCommand(unsigned int cmd) {
     WriteStr(info.id);
     return FinishLine();
   }
-  case CMD_PING:
-    WriteStr("PONG");
-    return FinishLine();
+  case CMD_PING: WriteStr("PONG"); return FinishLine();
   default: PcdCommand(cmd); break;
   }
 }
 static void RxProcess() {
-  static size_t rxPos    = 0;
-  static bool   invalid  = false;
+  static size_t rxPos   = 0;
+  static bool   invalid = false;
   char          c;
   while (Io_Read(&c, 1) == 1) {
     if (c == '\r') continue;
@@ -69,8 +69,8 @@ static void RxProcess() {
         rxBuf[rxPos] = '\0';
         Parse(rxBuf);
       }
-      rxPos    = 0;
-      invalid  = false;
+      rxPos   = 0;
+      invalid = false;
       return; // Let the procedure observe each command before reading the next.
     } else if (c != '\0' && rxPos < rxBufSz - 1) {
       rxBuf[rxPos++] = c;
@@ -202,6 +202,7 @@ bool     TEST(const char* name) {
   WriteChar('\n');
   testIdxLast = testIdx;
   expectedIdx = 1;
+  reportCount = 0;
   Io_Flush();
   return true;
 }
@@ -246,6 +247,7 @@ static uint32_t ExpectedHeader(const char* name) {
 }
 static void ReportHeader(uint32_t idx) {
   EEND();
+  ++reportCount;
   WriteChar('R');
   WriteUint32(idx);
   WriteChar(' ');
@@ -259,8 +261,7 @@ static void FinishExpected(float tolerance) {
   WriteValue(std::fabs(tolerance));
   FinishLine();
 }
-template <typename Value>
-static uint32_t ExpectedInteger(const char* name, Value val, uint32_t tolerance) {
+template <typename Value> static uint32_t ExpectedInteger(const char* name, Value val, uint32_t tolerance) {
   const uint32_t idx = ExpectedHeader(name);
   if (!idx) return 0;
   WriteValue(val);
@@ -269,10 +270,8 @@ static uint32_t ExpectedInteger(const char* name, Value val, uint32_t tolerance)
   FinishLine();
   return idx;
 }
-static uint32_t Magnitude(int32_t tolerance) {
-  return tolerance < 0 ? 0u - static_cast<uint32_t>(tolerance) : static_cast<uint32_t>(tolerance);
-}
-uint32_t EXPECTED(const char* name, const char* val) {
+static uint32_t Magnitude(int32_t tolerance) { return tolerance < 0 ? 0u - static_cast<uint32_t>(tolerance) : static_cast<uint32_t>(tolerance); }
+uint32_t        EXPECTED(const char* name, const char* val) {
   const uint32_t idx = ExpectedHeader(name);
   if (!idx) return 0;
   WriteValue(val);
@@ -291,12 +290,8 @@ uint32_t EXPECTED(const char* name, int32_t val) {
   FinishLine();
   return idx;
 }
-uint32_t EXPECTED(const char* name, int32_t val, int32_t tolerance) {
-  return ExpectedInteger(name, val, Magnitude(tolerance));
-}
-uint32_t EXPECTED(const char* name, int32_t val, uint32_t tolerance) {
-  return ExpectedInteger(name, val, tolerance);
-}
+uint32_t EXPECTED(const char* name, int32_t val, int32_t tolerance) { return ExpectedInteger(name, val, Magnitude(tolerance)); }
+uint32_t EXPECTED(const char* name, int32_t val, uint32_t tolerance) { return ExpectedInteger(name, val, tolerance); }
 uint32_t EXPECTED(const char* name, int32_t val, float tolerance) {
   if (!std::isfinite(tolerance)) return 0;
   const uint32_t idx = ExpectedHeader(name);
@@ -317,12 +312,8 @@ uint32_t EXPECTED(const char* name, uint32_t val) {
   FinishLine();
   return idx;
 }
-uint32_t EXPECTED(const char* name, uint32_t val, int32_t tolerance) {
-  return ExpectedInteger(name, val, Magnitude(tolerance));
-}
-uint32_t EXPECTED(const char* name, uint32_t val, uint32_t tolerance) {
-  return ExpectedInteger(name, val, tolerance);
-}
+uint32_t EXPECTED(const char* name, uint32_t val, int32_t tolerance) { return ExpectedInteger(name, val, Magnitude(tolerance)); }
+uint32_t EXPECTED(const char* name, uint32_t val, uint32_t tolerance) { return ExpectedInteger(name, val, tolerance); }
 uint32_t EXPECTED(const char* name, uint32_t val, float tolerance) {
   if (!std::isfinite(tolerance)) return 0;
   const uint32_t idx = ExpectedHeader(name);
@@ -360,13 +351,15 @@ void REPORT(uint32_t idx, float val) {
 }
 void EEND() {
   if (!expectedIdx) return;
+  WriteStr("EEND ");
+  WriteUint32(expectedIdx - 1);
   expectedIdx = 0;
-  WriteStr("EEND");
   FinishLine();
 }
 void REND() {
   EEND();
-  WriteStr("REND");
+  WriteStr("REND ");
+  WriteUint32(reportCount);
   FinishLine();
 }
 void END() {

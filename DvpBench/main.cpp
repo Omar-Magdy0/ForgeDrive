@@ -75,6 +75,7 @@ void Run(Session& session, Connection& connection) {
     }
     if (buffer.ends_with('\r')) buffer.pop_back();
     if (!std::ranges::all_of(buffer, [](unsigned char c) { return c >= 32 && c < 127; })) throw std::runtime_error("Invalid ASCII line");
+    std::cerr << (external ? "stdin: " : "DUT: ") << buffer << '\n';
     if (!external) std::cout << buffer << std::endl;
     session.Receive(buffer, external);
     buffer.clear();
@@ -108,6 +109,7 @@ int main(int argc, char** argv) {
   Options    options;
   Connection connection;
   Session    session([&](std::string line) {
+    std::cerr << "DvpBench: " << line << '\n';
     line += '\n';
     connection.Access([&](IComm& comm) { return comm.Write({reinterpret_cast<const uint8_t*>(line.data()), line.size()}); });
   });

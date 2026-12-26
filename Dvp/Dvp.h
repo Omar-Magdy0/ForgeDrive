@@ -34,7 +34,7 @@ bool             ParseFloat(const char* s, float& out);
 int32_t          GetInt32(char p, int32_t def = 0);
 uint32_t         GetUint32(char p, uint32_t def = 0);
 float            GetFloat(char p, float def = 0.0f);
-const  char*     GetString(char p, const char* def = nullptr);
+const char*      GetString(char p, const char* def = nullptr);
 void             WriteStatus();
 extern uint32_t  testIdx;
 extern uint32_t  testIdxLast;

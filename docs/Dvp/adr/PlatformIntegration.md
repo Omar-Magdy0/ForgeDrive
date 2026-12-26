@@ -14,12 +14,14 @@ Defining the handle in the shared procedure would compete with the native defini
 
 ## Decision and rationale
 
-Link the generated `fd_drv` target and load the selected platform's `platform.cmake`. STM32 adds application runtime sources and binary conversion while retaining the generated native driver. Host adds its local MC3P source only for the Mc3p procedure. The current scaling check needs coefficient storage, so the Host provider supplies `Dut` and the generated methods perform the round trip.
+Link the generated `fd_drv` target and load the selected platform's `platform.cmake`. STM32 adds application runtime sources and binary conversion while retaining the generated native driver. Host adds its local MC3P source only for the Mc3p procedure. The Host provider supplies `Dut`, simulated phase outputs and configurable ADC samples. The generated methods perform the shared scaling and modulation calculations.
 
 ## Consequences and reconsideration
 
-A passing Host scaling check provides no evidence about PWM, ADC sequencing or DMA. Even on STM32 this procedure leaves those operations unstarted. If a later test needs scan events or bridge dynamics, establish the required Host behavior and evidence before claiming coverage. Keep unsupported operations visible.
+The Mc3p procedure defines weak defaults for command handling, mock cleanup and output reporting. The default rejects unsupported commands and leaves physical observations for the bench. The Host provider overrides these functions with strong definitions in its own translation unit.
+
+A passing Host scaling check provides no evidence about PWM, ADC sequencing or DMA. Host scan events exercise the procedure and the simulated channel routing. Physical timing, ADC sequencing and DMA require target evidence.
 
 ## Evidence and related records
 
-See [procedure coverage](../index.md#what-each-procedure-verifies), [Host CMake](@${fdBase}$@/Dvp/platform/host/platform.cmake), [Host storage](@${fdBase}$@/Dvp/platform/host/Mc3p.cpp), [STM32 CMake](@${fdBase}$@/Dvp/platform/stm32/platform.cmake), [platform ownership](../../fdlib/driver/adr/PlatformOwnership.md) and [Host MC3P ownership](../../fdlib/driver/adr/HostMc3p.md).
+See [procedure coverage](../index.md#what-each-procedure-verifies), [Host CMake](@${fdBase}$@/Dvp/platform/host/platform.cmake), [Host provider](@${fdBase}$@/Dvp/platform/host/Mc3p.cpp), [STM32 CMake](@${fdBase}$@/Dvp/platform/stm32/platform.cmake), [platform ownership](../../fdlib/driver/adr/PlatformOwnership.md) and [Host MC3P ownership](../../fdlib/driver/adr/HostMc3p.md).

@@ -20,6 +20,8 @@ TCP defaults to loopback port 5001. Override with `--host` and `--port`. Select 
 
 ## Consumer interaction
 
+Each run's `output.log` records the launch command and the exchange in order. Each line starts with its source (`DvpBench:`, `DUT:` or `stdin:`). These diagnostics go to stderr so stdout stays usable as a protocol stream.
+
 Stdout streams DUT lines as they arrive. Stderr carries diagnostics. The bench sends G3 and advances with G1 after each complete exchange. For example, stdout may contain
 
 ```text
@@ -27,12 +29,14 @@ N1 Example
 T1 Sensor
 E1 count >=2
 E2 gain 1e0 T3e-4
-EEND
+EEND 2
 R1 4
-REND
+REND 1
 ```
 
-After REND, supply only missing values on stdin, here `R2 10003e-4` followed by LF. Both sources use the same comparison. Numeric values use decimal arithmetic with inclusive absolute tolerances, bounds use inclusive comparison and other text matches exactly. Lines allow 64 ASCII bytes including LF and optional CR. The bench allows three seconds between complete lines. Send `G1` during an unfinished test to record an error and advance early. Send `G0` to abort and wait for `ABORTED`.
+The bench checks each marker count against the lines received in that phase. A missing, malformed or mismatched count ends the session with an error. An empty test sends `EEND 0` and `REND 0`. When every observation arrives from the DUT, the bench advances automatically after `REND`.
+
+After `REND`, supply only missing values on stdin, here `R2 10003e-4` followed by LF. Both sources use the same comparison. Numeric values use decimal arithmetic with inclusive absolute tolerances, bounds use inclusive comparison and other text matches exactly. Lines allow 64 ASCII bytes including LF and optional CR. The bench allows three seconds between complete lines. Send `G1` during an unfinished test to record an error and advance early. Send `G0` to abort and wait for `ABORTED`.
 
 Exit 0 requires all checks and terminal END. Exit 1 indicates mismatches. Exit 2 indicates an incomplete session or execution error. JUnit records each announced test and preserves earlier results. A session error outside a test gets a separate error case. The procedure identifier from G3 names the suite and each test case’s class. A missing identifier stops the session before the first step.
 

@@ -22,7 +22,9 @@ The default tree is `Dvp/build/<device>/<procedure>/<mode>/`. Debug is the defau
 | Host | [Defaults](@${fdBase}$@/Dvp/platform/host/FdDrvCfg.py) and [platform.cmake](@${fdBase}$@/Dvp/platform/host/platform.cmake) | Native executable, for example `dvp_Timer` |
 | STM32 | [Defaults](@${fdBase}$@/Dvp/platform/stm32/FdDrvCfg.py) and [platform.cmake](@${fdBase}$@/Dvp/platform/stm32/platform.cmake) | ELF and raw binary, for example `dvp_Mc3p.elf` and `dvp_Mc3p.bin` |
 
-[Project CMake](@${fdBase}$@/Dvp/CMakeLists.txt) consumes FDGEN's device metadata, toolchain and `fd_drv` library. The STM32 platform adds system calls, heap support and ARM exception handlers. FDGEN supplies native MC3P, startup and peripheral interrupt bindings. The [Host MC3P provider](@${fdBase}$@/Dvp/platform/host/Mc3p.cpp) supplies coefficient storage for the shared scaling operations. It has no motor model. See [Host MC3P ownership](../fdlib/driver/adr/HostMc3p.md).
+[Project CMake](@${fdBase}$@/Dvp/CMakeLists.txt) consumes FDGEN's device metadata, toolchain and `fd_drv` library. The STM32 platform adds system calls, heap support and ARM exception handlers. FDGEN supplies native MC3P, startup and peripheral interrupt bindings. The [Host MC3P provider](@${fdBase}$@/Dvp/platform/host/Mc3p.cpp) models phase outputs and ADC samples with scheduled sync events and immediate background completion. See [Host MC3P ownership](../fdlib/driver/adr/HostMc3p.md).
+
+For a POSIX stdin/stdout session, build with `python3 tools/fd.py Dvp build --device host --procedure Mc3p --transport Dvp/platform/host/Stdio.cpp`. Send the same ASCII commands as on TCP and read replies from stdout. Closing stdin ends the process. The default TCP transport remains available through the usual build command.
 
 Device selection requires matching platform defaults, FDGEN resources and toolchain files. For example, the STM32F4 linker directory supplies `STM32F401XC_FLASH.ld`. A successful generation alone cannot establish that a different part will link. Review board pin assignments and [native MC3P limitations](../fdlib/driver/STM32/Mc3p.md#implementation-gaps-to-verify) before hardware use.
 
