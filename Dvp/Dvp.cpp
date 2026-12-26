@@ -8,13 +8,20 @@
 #include <cstring>
 void        FdDrv_OnSysTick(uint32_t elapsed_ms) { FdDrv_IncTick(elapsed_ms); }
 static void RxProcess();
+static void WriteStr(const char* str);
+static void WriteChar(char c);
+static void WriteUint32(uint32_t val);
+static void FinishLine();
 int         main() {
   FdDrv_Init(&DRV);
   if (!FdDrv_SysTickInit(1) || !Io_Init()) return 1;
   PcdInit();
   while (1) {
     RxProcess();
-    if (testIdx) PcdLoop(testIdx);
+    if (testIdx) {
+      PcdLoop(testIdx);
+      EEND();
+    }
   }
 }
 Arg         arg[MaxArgs];
@@ -23,63 +30,73 @@ size_t      argc = 0;
 static void Stop() {
   testIdx     = 0;
   testIdxLast = 0;
-  expectedIdx = 1;
+  expectedIdx = 0;
   PcdDeinit();
 }
 void OnCommand(unsigned int cmd) {
+  if (cmd <= CMD_PING && argc) return ERR("Unexpected arguments");
   switch (cmd) {
-  case CMD_ABORT: Stop(); return OK();
-  case CMD_STEP: ++testIdx; return OK();
-  case CMD_STATUS: WriteStatus(); return OK();
-  case CMD_RESET:
+  case CMD_ABORT:
     Stop();
-    PcdInit();
-    return OK();
-  case CMD_PING: OK(); break;
+    WriteStr("ABORTED");
+    return FinishLine();
+  case CMD_STEP: ++testIdx; return;
+  case CMD_STATUS: return WriteStatus();
+  case CMD_RESET: {
+    Stop();
+    const uint32_t count = PcdInit();
+    WriteChar('N');
+    WriteUint32(count);
+    return FinishLine();
+  }
+  case CMD_PING:
+    WriteStr("PONG");
+    return FinishLine();
   default: PcdCommand(cmd); break;
   }
 }
 static void RxProcess() {
   static size_t rxPos    = 0;
-  static bool   overflow = false;
+  static bool   invalid  = false;
   char          c;
   while (Io_Read(&c, 1) == 1) {
     if (c == '\r') continue;
     if (c == '\n') {
-      if (!overflow && rxPos) {
+      if (invalid) ERR("Invalid command");
+      else if (rxPos) {
         rxBuf[rxPos] = '\0';
         Parse(rxBuf);
       }
       rxPos    = 0;
-      overflow = false;
+      invalid  = false;
       return; // Let the procedure observe each command before reading the next.
-    } else if (rxPos < rxBufSz - 1) {
+    } else if (c != '\0' && rxPos < rxBufSz - 1) {
       rxBuf[rxPos++] = c;
     } else {
-      overflow = true;
+      invalid = true;
     }
   }
 }
 void Parse(char* data) {
   argc = 0;
-  if (!data || *data++ != 'G') return;
+  if (!data || *data++ != 'G') return ERR("Invalid command");
   char* end;
-  if (!isdigit((unsigned char)*data)) return;
+  if (!isdigit((unsigned char)*data)) return ERR("Invalid command");
   errno             = 0;
   unsigned long num = strtoul(data, &end, 10);
-  if (errno == ERANGE || num > UINT_MAX) return;
+  if (errno == ERANGE || num > UINT_MAX) return ERR("Invalid command");
   data = end;
-  if (*data && !isspace((unsigned char)*data)) return;
+  if (*data && !isspace((unsigned char)*data)) return ERR("Invalid command");
   while (*data) {
     while (isspace((unsigned char)*data)) ++data;
     if (!*data) break;
-    if (argc >= MaxArgs) return;
+    if (argc >= MaxArgs) return ERR("Invalid command");
     Arg& a = arg[argc];
     a.p    = (*data >= 'A' && *data <= 'Z') ? *data++ : '\0';
     a.val  = data;
     while (*data && !isspace((unsigned char)*data)) ++data;
     if (*data) *data++ = '\0';
-    if (!*a.val) return;
+    if (!*a.val) return ERR("Invalid command");
     ++argc;
   }
   OnCommand((unsigned int)num);
@@ -173,7 +190,7 @@ static void WriteInt32(int32_t val) {
 }
 uint32_t testIdx     = 0;
 uint32_t testIdxLast = 0;
-uint32_t expectedIdx = 1;
+uint32_t expectedIdx = 0; // Zero outside the declaration window.
 bool     TEST(const char* name) {
   if (!testIdx || testIdx == testIdxLast) return false;
   WriteChar('T');
@@ -216,6 +233,7 @@ static void WriteValue(float val) {
   WriteValue(mantissa, exp);
 }
 static uint32_t ExpectedHeader(const char* name) {
+  if (!expectedIdx) return 0;
   const uint32_t idx = expectedIdx++;
   WriteChar('E');
   WriteUint32(idx);
@@ -225,6 +243,7 @@ static uint32_t ExpectedHeader(const char* name) {
   return idx;
 }
 static void ReportHeader(uint32_t idx) {
+  EEND();
   WriteChar('R');
   WriteUint32(idx);
   WriteChar(' ');
@@ -241,6 +260,7 @@ static void FinishExpected(float tolerance) {
 template <typename Value>
 static uint32_t ExpectedInteger(const char* name, Value val, uint32_t tolerance) {
   const uint32_t idx = ExpectedHeader(name);
+  if (!idx) return 0;
   WriteValue(val);
   WriteStr(" T");
   WriteUint32(tolerance);
@@ -252,6 +272,7 @@ static uint32_t Magnitude(int32_t tolerance) {
 }
 uint32_t EXPECTED(const char* name, const char* val) {
   const uint32_t idx = ExpectedHeader(name);
+  if (!idx) return 0;
   WriteValue(val);
   FinishLine();
   return idx;
@@ -263,6 +284,7 @@ void REPORT(uint32_t idx, const char* val) {
 }
 uint32_t EXPECTED(const char* name, int32_t val) {
   const uint32_t idx = ExpectedHeader(name);
+  if (!idx) return 0;
   WriteValue(val);
   FinishLine();
   return idx;
@@ -276,6 +298,7 @@ uint32_t EXPECTED(const char* name, int32_t val, uint32_t tolerance) {
 uint32_t EXPECTED(const char* name, int32_t val, float tolerance) {
   if (!std::isfinite(tolerance)) return 0;
   const uint32_t idx = ExpectedHeader(name);
+  if (!idx) return 0;
   WriteValue(val);
   FinishExpected(tolerance);
   return idx;
@@ -287,6 +310,7 @@ void REPORT(uint32_t idx, int32_t val) {
 }
 uint32_t EXPECTED(const char* name, uint32_t val) {
   const uint32_t idx = ExpectedHeader(name);
+  if (!idx) return 0;
   WriteValue(val);
   FinishLine();
   return idx;
@@ -300,6 +324,7 @@ uint32_t EXPECTED(const char* name, uint32_t val, uint32_t tolerance) {
 uint32_t EXPECTED(const char* name, uint32_t val, float tolerance) {
   if (!std::isfinite(tolerance)) return 0;
   const uint32_t idx = ExpectedHeader(name);
+  if (!idx) return 0;
   WriteValue(val);
   FinishExpected(tolerance);
   return idx;
@@ -312,6 +337,7 @@ void REPORT(uint32_t idx, uint32_t val) {
 uint32_t EXPECTED(const char* name, float val) {
   if (!std::isfinite(val)) return 0;
   const uint32_t idx = ExpectedHeader(name);
+  if (!idx) return 0;
   WriteValue(val);
   FinishLine();
   return idx;
@@ -319,19 +345,27 @@ uint32_t EXPECTED(const char* name, float val) {
 uint32_t EXPECTED(const char* name, float val, float tolerance) {
   if (!std::isfinite(val) || !std::isfinite(tolerance)) return 0;
   const uint32_t idx = ExpectedHeader(name);
+  if (!idx) return 0;
   WriteValue(val);
   FinishExpected(tolerance);
   return idx;
 }
 void REPORT(uint32_t idx, float val) {
-  if (!std::isfinite(val)) return ;
+  if (!std::isfinite(val)) return;
   ReportHeader(idx);
   WriteValue(val);
   FinishLine();
 }
-void OK() {
-  WriteStr("OK\n");
-  Io_Flush();
+void EEND() {
+  if (!expectedIdx) return;
+  expectedIdx = 0;
+  WriteStr("EEND");
+  FinishLine();
+}
+void REND() {
+  EEND();
+  WriteStr("REND");
+  FinishLine();
 }
 void END() {
   Stop();

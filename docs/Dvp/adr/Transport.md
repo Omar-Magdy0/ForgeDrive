@@ -20,7 +20,7 @@ Start the generated SysTick producer before transport initialization. The shared
 
 ## Consequences and reconsideration
 
-The helpers poll and can only check deadlines between primitive calls. A blocking backend can exceed the requested timeout. A short report write can leave a partial line, and flushing cannot establish peer receipt. Revisit the primitive contract if a transport needs cancellation or a hard deadline.
+The helpers poll and can only check deadlines between primitive calls. A blocking backend can exceed the requested timeout. A short report write can leave a partial line, and flushing cannot establish peer receipt. The receive buffer limits commands independently of the PC reply limit. Disconnect does not clear the shared parser or stop a procedure. Revisit the primitive contract if a transport needs cancellation or a hard deadline.
 
 ## Evidence and related records
 
