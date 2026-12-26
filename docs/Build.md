@@ -100,7 +100,7 @@ Use a fresh root after moving a checkout or switching compilers.
 ForgeDriveMC and Dvp run generation before configuration and compilation.
 CMake consumes the resulting files. Direct CMake or IDE builds reuse them,
 so rerun the Python command after changing templates, schemas, device settings
-or generator code. Point the IDE at the selected tree's `compile_commands.json`.
+or generator code.
 [ForgeDriveMC](ForgeDriveMC/CodeGeneration.md) places executables under `bin/`.
 [Dvp](Dvp/Configuration.md) places the procedure executable in the build tree root.
 
@@ -109,6 +109,35 @@ concurrently. Shared binding writes exclude CLI builds and checks. Direct CMake
 and IDE invocations bypass locking. Use separate worktrees for concurrent edits.
 After abrupt termination, check the owner in `.fd/locks/` and verify that no
 process is active before removing a stale lock.
+
+## clangd compilation contexts
+
+```sh
+python3 tools/fd.py context
+python3 tools/fd.py context ForgeDriveMC
+python3 tools/fd.py context ForgeDriveMC --device host
+python3 tools/fd.py context ForgeDriveMC --device stm32f401cc --config release
+python3 tools/fd.py context test --config asan
+python3 tools/fd.py context Dvp --device host --procedure Timer
+```
+
+List selections with `context` or select a project by name or build key.
+A project alone selects its latest successful build or test run with a valid
+database under the current build root. Explicit selectors use Debug by default
+and require the project's device and procedure where applicable. Selection
+reads existing files without configuring, generating or compiling.
+
+Successful builds and test runs with a valid `compile_commands.json` select
+their project automatically, including standalone project scripts. Failed runs
+and rejected selections preserve the previous choices. Cleaning retains valid
+choices and removes those whose databases disappeared. Removing the active
+database clears the shared default.
+
+The tooling stores selections in `.fd/contexts.json` and generates the root
+`.clangd`. Each selected project overrides the active database within its
+source directory. Shared sources such as `fdlib` inherit the active database.
+clangd skips background indexing under `thirdparty` and still parses included
+headers. Both files are local to the checkout.
 
 ## Reports and automation
 

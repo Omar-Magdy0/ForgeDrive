@@ -59,3 +59,4 @@ site/
 # Local CMake overrides and engineering run records
 CMakeUserPresets.json
 /.fd/
+/.clangd

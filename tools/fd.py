@@ -5,6 +5,7 @@ import argparse
 import json
 import sys
 
+import Context
 import Dvp
 import ForgeDriveMC
 import ForgeTool
@@ -69,6 +70,7 @@ def Main():
   listParser = sub.add_parser("list", help="List projects and configurations")
   listParser.add_argument("--json", action="store_true", help="Print machine-readable project information")
   listParser.set_defaults(handler=ListProjects)
+  Context.Register(sub.add_parser("context", help="List or select clangd compilation contexts"), Projects)
   for project in Projects:
     group = sub.add_parser(project.name, help=", ".join(project.operations))
     project.AddCmds(group)

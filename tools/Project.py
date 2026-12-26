@@ -363,6 +363,15 @@ def RunJob(operation, cmds, metadata, key):
       res["duration_s"] = round(time.monotonic() - start, 3)
       SaveJson(recPath, res)
       print(f"Result: {recPath}\nExit code: {code}", flush=True)
+    if code == 0 and operation in ("build", "test", "clean"):
+      from Context import Update
+      if operation == "clean":
+        Update()
+      else:
+        try:
+          Update(metadata["project"], Path(metadata["build_dir"]))
+        except (ValueError, OSError, BusyErr) as exc:
+          print(f"Context update skipped: {exc}", file=sys.stderr)
     return code
 
 

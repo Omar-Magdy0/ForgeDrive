@@ -30,6 +30,51 @@ class ToolTests(unittest.TestCase):
     self.assertEqual(res.returncode, code, res.stdout + res.stderr)
     return res.stdout
 
+  def testContexts(self):
+    config = self.root / ".clangd"
+    state = self.root / ".fd/contexts.json"
+    self.assertIn("Active: none", self.RunCli("fd.py", "context"))
+    for directory in ("ForgeDriveMC/build/host/debug", "test/build/asan"):
+      database = self.root / directory / "compile_commands.json"
+      database.parent.mkdir(parents=True)
+      database.write_text(json.dumps([{"directory": str(self.root), "file": "main.cpp", "command": "c++ main.cpp"}]))
+    self.RunCli("fd.py", "context", "ForgeDriveMC", "--device", "host")
+    self.RunCli("fd.py", "context", "test", "--config", "asan")
+    self.assertIn("Active: UnitTests", self.RunCli("fd.py", "context"))
+    content = config.read_text()
+    self.assertIn('CompilationDatabase: "test/build/asan"', content.split("---")[0])
+    self.assertIn("PathMatch: ForgeDriveMC/.*", content)
+    self.assertIn("ForgeDriveMC/build/host/debug", content)
+    self.assertIn("PathMatch: thirdparty/.*\nIndex:\n  Background: Skip", content)
+    before = state.read_bytes(), config.stat().st_mtime_ns
+    self.RunCli("fd.py", "context", "test", "--config", "asan")
+    self.RunCli("fd.py", "context", "ForgeTool", "--config", "release", code=2)
+    self.assertEqual(before, (state.read_bytes(), config.stat().st_mtime_ns))
+    self.RunCli("fd.py", "clean", "test", "--all")
+    self.assertNotIn("test/build/asan", config.read_text())
+    self.assertIn("ForgeDriveMC/build/host/debug", config.read_text())
+
+  def testBuildContexts(self):
+    source = self.root / "ForgeTool"
+    source.mkdir()
+    (source / "main.cpp").write_text("int main() {}")
+    (source / "CMakeLists.txt").write_text(
+      "cmake_minimum_required(VERSION 3.20)\nproject(Fixture CXX)\nadd_executable(fixture main.cpp)\n"
+    )
+    self.RunCli("ForgeTool.py", "build")
+    state = self.root / ".fd/contexts.json"
+    self.assertEqual(json.loads(state.read_text())["active"], "ForgeTool")
+    self.RunCli("fd.py", "build", "ForgeTool", "--release")
+    before = state.read_bytes()
+    (source / "main.cpp").write_text("#error failure")
+    self.RunCli("fd.py", "build", "ForgeTool", code=1)
+    self.assertEqual(before, state.read_bytes())
+    self.RunCli("fd.py", "context", "ForgeTool", "--config", "debug")
+    self.RunCli("fd.py", "context", "ForgeTool")
+    self.assertEqual(before, state.read_bytes())
+    self.RunCli("fd.py", "clean", "ForgeTool", "--release")
+    self.assertEqual(before, state.read_bytes())
+
   def testSamePlans(self):
     for standalone, facade in [
       ("ForgeDriveMC.py build --device STM32F401XC --release", "fd.py build mc stm32f401xc-release"),
