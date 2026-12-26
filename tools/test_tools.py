@@ -48,10 +48,26 @@ class ToolTests(unittest.TestCase):
 
   def testDiscovery(self):
     projects = json.loads(self.RunCli("fd.py", "list", "--json"))
-    self.assertEqual(set(projects), {"ForgeDriveMC", "ForgeTool", "UnitTests"})
+    self.assertEqual(set(projects), {"ForgeDriveMC", "ForgeTool", "Dvp", "UnitTests"})
     for name, info in projects.items():
       for operation in info["operations"]:
         self.assertIn(operation, self.RunCli("fd.py", name, operation, "--help"))
+
+  def testDvpCommands(self):
+    source = self.root / "Dvp"
+    for path in ("Pcd/Pcd_Timer.cpp", "platform/host/FdDrvCfg.py", "Io.cpp"):
+      (source / path).parent.mkdir(parents=True, exist_ok=True)
+      (source / path).touch()
+    options = ["--device", "host", "--procedure", "Timer", "--release", "--dry-run"]
+    for operation in ("generate", "configure", "build", "clean"):
+      with self.subTest(operation=operation):
+        plan = self.RunCli("Dvp.py", operation, *options)
+        self.assertIn(str(source / "build/host/Timer/release"), plan)
+        self.assertEqual(plan, self.RunCli("fd.py", "Dvp", operation, *options))
+        self.assertEqual(plan, self.RunCli("fd.py", operation, "dvp", *options))
+    self.assertEqual(self.RunCli("Dvp.py", "build", "--config", "mc", *options),
+                     self.RunCli("fd.py", "build", "--config", "mc", "dvp", *options))
+    self.RunCli("fd.py", "Dvp", "build", "--device", "host", "--dry-run", code=2)
 
   def testAsanBuildTrees(self):
     for name, directory, option in [("ForgeTool", "ForgeTool", "FD_TOOL_ASAN"), ("UnitTests", "test", "FD_TEST_ASAN")]:
@@ -72,7 +88,7 @@ class ToolTests(unittest.TestCase):
     self.assertFalse((self.root / ".fd").exists())
     self.env["FD_BUILD_ROOT"] = str(self.root / "build")
     root = self.root / "build"
-    trees = ["fdmc/host/debug", "fdmc/host/release", "fdmc/part/debug", "fdtool/release", "fdtool/asan", "test/asan"]
+    trees = ["fdmc/host/debug", "fdmc/host/release", "fdmc/part/debug", "fdtool/release", "fdtool/asan", "dvp/host/Timer/debug", "dvp/part/Mc3p/release", "test/asan"]
     for tree in trees:
       path = root / tree
       (path / "generated").mkdir(parents=True)

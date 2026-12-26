@@ -31,7 +31,7 @@ add_library(fd_freertos STATIC
 target_compile_definitions(fd_freertos PRIVATE _GNU_SOURCE)
 target_include_directories(fd_freertos PUBLIC ${FREERTOS_DIR}/include)
 add_compile_definitions($<$<CONFIG:Debug>:FD_DEBUG>)
-add_subdirectory("${FDDRV_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/fd_driver_build")
+add_subdirectory("${FDDRV_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/FdDrv")
 string(TOLOWER "${DEVICE_PLATFORM}" DEVICE_PLATFORM)
 include("platform/${DEVICE_PLATFORM}/platform.cmake")
 

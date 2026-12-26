@@ -49,10 +49,14 @@ the supported configurations. Use the build CLI for persistent logs and exit cod
 python3 tools/fd.py ForgeTool build
 python3 tools/fd.py ForgeDriveMC build --device host
 python3 tools/fd.py ForgeDriveMC build --device stm32f401xc --release
+python3 tools/fd.py Dvp build --device host --procedure Timer
+python3 tools/fd.py Dvp build --device stm32f401xc --procedure Mc3p --release
 ```
 
-Each firmware configuration uses an independent cache, generated drivers and generated
-application bindings. Do not run simultaneous builds of the same build tree.
+Each firmware configuration uses an independent cache and generated drivers.
+Do not run simultaneous builds of the same build tree.
+For [Dvp](Dvp/index.md), run the selected procedure and check the
+[command and result sequence](Dvp/Protocol.md) separately from the build.
 
 ## Scenario and measurement guidance
 

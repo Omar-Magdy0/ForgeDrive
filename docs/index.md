@@ -8,13 +8,14 @@ This documentation serves as the technical reference for understanding, developi
 
 ## System Overview
 
-ForgeDrive is organized around three principal components.
+Start with the component that owns the behavior you want to understand.
 
 | Component | Responsibility |
 | --- | --- |
 | **[ForgeDriveMC](ForgeDriveMC/index.md)** | Motor control firmware, control algorithms, estimation, commissioning, and application-level integration. |
 | **[fdlib](fdlib/index.md)** | Reusable embedded drivers, middleware, communication protocols, and software utilities. |
 | **[ForgeTool](ForgeTool/index.md)** | Host-side configuration, communication, data acquisition, diagnostics, and engineering tools. |
+| **[Dvp](Dvp/index.md)** | Standalone driver verification procedures with a shared ASCII command interface on Host and embedded targets. |
 
 The platform targets embedded microcontrollers while supporting host-native execution for software-in-the-loop simulation, development, and verification.
 

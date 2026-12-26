@@ -1,53 +1,70 @@
-"""Build isolated driver verification procedures using the shared project runner."""
+"""Build one embedded driver verification procedure."""
 
-import runpy
+import json
+import re
+import sys
+from pathlib import Path
 
-from project import PYTHON, Project
+from Project import Project, PythonExe, Root
+
+
+def Device(value):
+  dev = value.lower()
+  if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", dev) or re.fullmatch(r"con|prn|aux|nul|com[1-9]|lpt[1-9]", dev):
+    raise ValueError("Invalid device identifier")
+  return dev
 
 
 class Dvp(Project):
-  devices = ("host", "stm32f401xc")
-  operations = {**Project.operations, "generate": "Generate private driver trees", "run": "Verify a running procedure over Usbxch or serial"}
+  operations = {**Project.operations, "generate": "Generate procedure drivers and toolchain"}
 
-  def register(self, sub, operation):
-    if operation != "run":
-      return super().register(sub, operation)
-    parser = sub.add_parser(operation, help=self.operations[operation], allow_abbrev=False)
-    runpy.run_path(str(self.source / "verify.py"))["add_options"](parser)
-    return parser
-
-  def add_options(self, parser, operation):
-    parser.add_argument("--device", choices=self.devices, default="host", type=str.lower)
-    if operation == "build":
-      parser.add_argument("--target", metavar="dvp_NAME", help="Compile one generated procedure")
+  def AddOptions(self, parser, operation):
+    procedures = [p.stem.removeprefix("Pcd_") for p in (self.source / "Pcd").glob("Pcd_*.cpp")]
+    parser.add_argument("--device", dest="dev", type=Device, required=operation != "clean", help="MCU part or host for SIL")
+    parser.add_argument("--procedure", choices=sorted(procedures), required=operation != "clean")
     if operation != "clean":
-      parser.add_argument("--transport", choices=("usbxch",), default="usbxch")
+      parser.add_argument("--config", type=Path, help="Python file adding or overriding commonCfg modules or replacing drvCfg or IoPort")
+      parser.add_argument("--transport", default="usbxch", help="usbxch or a source file implementing the five Io primitives")
 
-  def configuration(self, args):
-    defines = [f"-DDEVICE={args.device}"]
-    if args.operation in ("build", "configure"):
-      defines.append(f"-DDVP_TRANSPORT={args.transport}")
-    return self.build_root / args.device / args.mode, defines
+  def GetCfg(self, args):
+    if not args.dev or not args.procedure:
+      raise ValueError("Specify --device and --procedure or use clean --all")
+    build = self.buildRoot / args.dev / args.procedure / args.mode
+    if args.operation == "clean":
+      return build, []
+    source = self.source / "Io.cpp" if args.transport == "usbxch" else Path(args.transport).resolve()
+    if not source.is_file():
+      raise ValueError(f"Missing transport implementation: {source}")
+    return build, [f"-DDVP_PROCEDURE={args.procedure}", f"-DDVP_IO_SOURCE={source}"]
 
-  def clean_candidates(self, args):
-    devices = (args.device,) if getattr(args, "device", None) else self.devices
-    for device in devices:
-      for mode in self.build_types:
-        yield self.build_root / device / mode
+  def GetCleanCandidates(self, args):
+    dev = getattr(args, "dev", None) or "*"
+    name = getattr(args, "procedure", None) or "*"
+    for procedure in self.buildRoot.glob(f"{dev}/{name}"):
+      for mode in self.buildTypes:
+        yield procedure / mode
 
-  def generate(self, args, build):
-    return [[PYTHON, str(self.source / "generate.py"), "--device", args.device, "--build", str(build), "--transport", args.transport]]
-
-  def commands(self, args, build, defines):
-    commands = super().commands(args, build, defines)
-    if getattr(args, "target", None):
-      if not args.target.startswith("dvp_") or not args.target.isidentifier():
-        raise ValueError("Expected dvp_NAME")
-      commands[-1].extend(["--target", args.target])
-    return commands
+  def GetGenCmds(self, args, build):
+    out = build / "FdDrv"
+    platform = next((p.parent.name for p in (self.source / "platform").glob("*/FdDrvCfg.py") if args.dev.startswith(p.parent.name)), None)
+    if not platform:
+      raise ValueError(f"No DVP platform defaults for {args.dev}")
+    config = args.config.resolve() if args.config else ""
+    env = ["cmake", "-E", "env", f"DVP_PLATFORM={platform}", f"DVP_PROCEDURE={args.procedure}", f"DVP_CONFIG={config}"]
+    return [
+      [*env, PythonExe, str(Root / "fdlib/driver/Gen/Gen.py"), str(self.source / "FdDrvCfg.py"), "-d", args.dev, "-o", str(out)],
+      [PythonExe, str(Path(__file__).resolve()), "--check", str(out / ".fd_manifest")],
+    ]
 
 
 project = Dvp("Dvp", "Dvp", "dvp")
 
 if __name__ == "__main__":
-  raise SystemExit(project.main())
+  if len(sys.argv) == 3 and sys.argv[1] == "--check":
+    manifest = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+    for warning in manifest["warning"]:
+      print(warning, file=sys.stderr)
+    if manifest["error"]:
+      sys.exit(f"FDGEN reported errors: {manifest['error']}")
+  else:
+    sys.exit(project.Main())

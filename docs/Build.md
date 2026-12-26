@@ -4,8 +4,8 @@ Run the examples from the repository root. Use Python 3.12 or newer for firmware
 generation, CMake 3.25 or newer, Ninja and the relevant host or ARM GNU compiler.
 See [setup.sh](../tools/setup.sh) for system and Python dependencies on Ubuntu.
 The tools use the repository's `.venv` for generation when present and otherwise
-use the invoking interpreter. Firmware generation uses a POSIX plugin launcher.
-Host simulation also uses the POSIX FreeRTOS port.
+use the invoking interpreter. ForgeDriveMC generation uses a POSIX plugin launcher.
+Its Host simulation also uses the POSIX FreeRTOS port.
 
 ## Project commands
 
@@ -21,6 +21,7 @@ python3 tools/ForgeDriveMC.py build --device stm32f401xc --release
 python3 tools/ForgeTool.py build
 python3 tools/ForgeTool.py build --asan
 python3 tools/ForgeTool.py clean
+python3 tools/Dvp.py build --device host --procedure Timer
 python3 tools/UnitTests.py test --filter DAQ --test-jobs 2
 python3 tools/UnitTests.py test --asan
 python3 tools/Middleware.py
@@ -40,10 +41,12 @@ python3 tools/fd.py clean -a --dry-run
 python3 tools/fd.py clean -a
 python3 tools/ForgeTool.py clean -a
 python3 tools/ForgeDriveMC.py clean -a --device host
+python3 tools/fd.py Dvp clean --all --device host --procedure Timer --dry-run
 ```
 
 The repository command covers all projects and firmware devices. The project
 commands limit deletion to that project and optionally one firmware device.
+Dvp also accepts a procedure filter. Omitted filters match all Dvp trees.
 Missing directories are skipped. All selected trees are locked before deletion
 and share one run report. Run history under `.fd/runs/` is preserved.
 
@@ -66,6 +69,8 @@ python3 tools/fd.py ForgeDriveMC build --help
 python3 tools/fd.py ForgeDriveMC generate --device host
 python3 tools/fd.py ForgeDriveMC build --device stm32f401xc --release
 python3 tools/fd.py ForgeTool build
+python3 tools/fd.py Dvp build --help
+python3 tools/fd.py Dvp build --device stm32f401xc --procedure Mc3p --release
 python3 tools/fd.py UnitTests test debug
 python3 tools/fd.py middleware
 python3 tools/fd.py jobs --limit 5 --json
@@ -83,19 +88,21 @@ and `test debug` still work.
 |---|---|
 | ForgeDriveMC | `ForgeDriveMC/build/<device>/<debug or release>` |
 | ForgeTool | `ForgeTool/build/<debug, release or asan>` |
+| Dvp | `Dvp/build/<device>/<procedure>/<debug or release>` |
 | UnitTests | `test/build/<debug, release or asan>` |
 
 Set `FD_BUILD_ROOT` to use a separate tree, for example
 `FD_BUILD_ROOT="$PWD/.fd/build" python3 tools/fd.py UnitTests test debug`.
 This puts each project under the chosen directory using its existing build directory key
-(`fdmc`, `fdtool`, `test`). Keep the same setting for subsequent operations.
+(`fdmc`, `fdtool`, `dvp`, `test`). Keep the same setting for subsequent operations.
 Use a fresh root after moving a checkout or switching compilers.
 
-Firmware configure and build run [generation](ForgeDriveMC/CodeGeneration.md) first.
+ForgeDriveMC and Dvp run generation before configuration and compilation.
 CMake consumes the resulting files. Direct CMake or IDE builds reuse them,
 so rerun the Python command after changing templates, schemas, device settings
 or generator code. Point the IDE at the selected tree's `compile_commands.json`.
-Firmware executables live under `bin/` in that tree.
+[ForgeDriveMC](ForgeDriveMC/CodeGeneration.md) places executables under `bin/`.
+[Dvp](Dvp/Configuration.md) places the procedure executable in the build tree root.
 
 CLI locks cover a complete operation per build tree. Separate trees can build
 concurrently. Shared binding writes exclude CLI builds and checks. Direct CMake

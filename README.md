@@ -40,6 +40,7 @@ This repository is open to contributions, ideas, bug reports, and platform ports
 | --- | --- |
 | [`ForgeDriveMC/`](ForgeDriveMC/) | Motor-control firmware, including PMSM control, platform integration, and target configuration. Supported platforms include STM32 targets and a native **Host** build for Software-in-the-Loop (SIL) simulation. |
 | [`ForgeTool/`](ForgeTool/) | Desktop application for communicating with and inspecting ForgeDrive devices. |
+| [`Dvp/`](Dvp/) | [Driver verification procedures](docs/Dvp/index.md) for Host and embedded targets. |
 | [`fdlib/`](fdlib/) | Reusable middleware, core utilities, math, data structures and portable driver interfaces. |
 | [`test/`](test/) | Unit tests for selected `fdlib` components and middleware. |
 | [`thirdparty/`](thirdparty/) | Third-party libraries and assets used by the firmware, desktop tool, and tests. Each component retains its own license and notices. |
@@ -94,6 +95,14 @@ python3 tools/ForgeDriveMC.py build --device stm32f401xc --release
 ```
 
 Review [target switching](docs/CodeGeneration.md#switching-targets) before changing devices. Review the target configuration and generated output before flashing firmware to hardware.
+
+### Build a driver verification procedure
+
+```bash
+python3 tools/fd.py Dvp build --device host --procedure Timer
+```
+
+Follow the [Dvp walkthrough](docs/Dvp/index.md) to run the executable and check its replies.
 
 ### Build and run unit tests
 

@@ -66,6 +66,18 @@ nav = [
         { "ForgeTool" = [
             { "Overview" = "ForgeTool/index.md" },
         ] },
+        { "Dvp" = [
+            { "Overview" = "Dvp/index.md" },
+            { "Build and configuration" = "Dvp/Configuration.md" },
+            { "ASCII protocol" = "Dvp/Protocol.md" },
+            { "ADRs" = [
+                { "Procedure builds" = "Dvp/adr/ProcedureBuild.md" },
+                { "Configuration and instance names" = "Dvp/adr/Configuration.md" },
+                { "Platform integration" = "Dvp/adr/PlatformIntegration.md" },
+                { "Test progression" = "Dvp/adr/Progression.md" },
+                { "Transport and timing" = "Dvp/adr/Transport.md" },
+            ] },
+        ] },
     ] },
 ]
 

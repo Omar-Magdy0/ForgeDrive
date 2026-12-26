@@ -5,13 +5,14 @@ import argparse
 import json
 import sys
 
+import Dvp
 import ForgeDriveMC
 import ForgeTool
 import Middleware
 import UnitTests
 from Project import CleanAll, Dispatch, ParsePositiveInt, ShowJobs, ShowLog
 
-Projects = [ForgeDriveMC.project, ForgeTool.project, UnitTests.project]
+Projects = [ForgeDriveMC.project, ForgeTool.project, Dvp.project, UnitTests.project]
 
 
 def ListProjects(args):
@@ -23,6 +24,7 @@ def ListProjects(args):
     print(f"  python3 tools/{project.name}.py --help")
   print("Use --debug (default) or --release. ForgeTool and UnitTests also support --asan in Debug.")
   print("ForgeDriveMC requires --device PART or --device host except for clean --all.")
+  print("Dvp requires --device and --procedure except for clean --all. See fd.py Dvp build --help.")
   return 0
 
 
@@ -39,7 +41,7 @@ def NormalizeArgs(argv):
   names = {alias.lower(): p.name for p in choices for alias in (p.name, p.buildKey)}
   names.update({"mc": "ForgeDriveMC", "tool": "ForgeTool"})
   for idx, arg in enumerate(args):
-    if idx and args[idx - 1] in ("--device", "-j", "--jobs", "--catch2-source"):
+    if idx and args[idx - 1] in ("--device", "--procedure", "--config", "--transport", "-j", "--jobs", "--catch2-source"):
       continue
     if arg.lower() not in names:
       continue
