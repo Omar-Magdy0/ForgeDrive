@@ -6,7 +6,7 @@
 
 ## Context and constraints
 
-A client can queue several commands in one transfer. Each step must reach the procedure before the next command changes the index. A client also needs to distinguish command acceptance, the result of a check and the end of a procedure.
+A client can queue several commands in one transfer. Each step must reach the procedure before the next command changes the index. A client also needs to distinguish command acceptance, the end of observation collection and the end of a procedure.
 
 ## Alternatives considered
 
@@ -14,14 +14,14 @@ Draining all queued lines before running the procedure can skip intermediate ste
 
 ## Decision and rationale
 
-Use `testIdx` as the single position, with zero inactive. Process at most one complete line before calling `PcdLoop(testIdx)`. The step command advances the index and acknowledges it. `TEST` records the reported index so repeated passes can skip completed work. The procedure reports its result separately.
+Use `testIdx` as the single position, with zero inactive. Process at most one complete line before calling `PcdLoop(testIdx)` for a nonzero index. The step command advances the index and acknowledges it. `TEST` records the reported index so repeated passes can skip completed work. The procedure closes observation collection separately. The PC evaluates the observations.
 
-Abort and completion restore index zero and reset report numbering. Reset also calls `PcdInit()`. This keeps restart behavior consistent even when a client aborts and immediately requests the first step again.
+Abort, reset and completion restore index zero, reset report numbering and call `PcdDeinit()`. Reset also calls `PcdInit()`. This keeps restart behavior consistent even when a client aborts and immediately requests the first step again.
 
 ## Consequences and reconsideration
 
-An abort waits for foreground control to return. It cannot interrupt a blocking test. A failed check leaves its index observable, and `END` carries no aggregate verdict. Repeating a step command advances again. Revisit this design if a procedure requires preemption or a client needs duplicate request detection.
+An abort waits for foreground control to return. It cannot interrupt a blocking test. An execution error leaves its index observable, and `END` carries no aggregate verdict. Repeating a step command advances again. Revisit this design if a procedure requires preemption or a client needs duplicate request detection.
 
 ## Evidence and related records
 
-See the [execution model](../index.md#execution-model), [command and report semantics](../Protocol.md#commands), [dispatch and reporting](@${fdBase}$@/Dvp/Dvp.cpp) and the [queued command walkthrough](../index.md#run-the-timer-procedure-on-host).
+See the [execution model](../index.md#execution-model), [command and report semantics](../Protocol.md#commands), [dispatch and reporting](@${fdBase}$@/Dvp/Dvp.cpp) and the [Host walkthrough](../index.md#run-the-timer-procedure-on-host).

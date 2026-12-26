@@ -14,7 +14,7 @@ int         main() {
   PcdInit();
   while (1) {
     RxProcess();
-    PcdLoop(testIdx);
+    if (testIdx) PcdLoop(testIdx);
   }
 }
 Arg         arg[MaxArgs];
@@ -24,6 +24,7 @@ static void Stop() {
   testIdx     = 0;
   testIdxLast = 0;
   expectedIdx = 1;
+  PcdDeinit();
 }
 void OnCommand(unsigned int cmd) {
   switch (cmd) {
@@ -173,8 +174,8 @@ static void WriteInt32(int32_t val) {
 uint32_t testIdx     = 0;
 uint32_t testIdxLast = 0;
 uint32_t expectedIdx = 1;
-void     TEST(const char* name) {
-  if (!testIdx || testIdx == testIdxLast) return;
+bool     TEST(const char* name) {
+  if (!testIdx || testIdx == testIdxLast) return false;
   WriteChar('T');
   WriteUint32(testIdx);
   WriteChar(' ');
@@ -183,44 +184,19 @@ void     TEST(const char* name) {
   testIdxLast = testIdx;
   expectedIdx = 1;
   Io_Flush();
+  return true;
 }
-static void ExpectedHeader(const char* name) {
-  WriteChar('E');
-  WriteUint32(expectedIdx++);
-  WriteChar(' ');
-  WriteStr(name);
-  WriteChar(' ');
-}
-void EXPECTED(const char* name, const char* val) {
-  ExpectedHeader(name);
-  WriteStr(val);
-  WriteChar('\n');
-  Io_Flush();
-}
-void EXPECTED(const char* name, uint32_t val) {
-  ExpectedHeader(name);
-  WriteUint32(val);
-  WriteChar('\n');
-  Io_Flush();
-}
-void EXPECTED(const char* name, int32_t val) {
-  ExpectedHeader(name);
-  WriteInt32(val);
-  WriteChar('\n');
-  Io_Flush();
-}
-void EXPECTED(const char* name, int32_t mantissa, int32_t exp) {
-  ExpectedHeader(name);
+static void WriteValue(const char* val) { WriteStr(val); }
+static void WriteValue(uint32_t val) { WriteUint32(val); }
+static void WriteValue(int32_t val) { WriteInt32(val); }
+static void WriteValue(int32_t mantissa, int32_t exp) {
   WriteInt32(mantissa);
   WriteChar('e');
   WriteInt32(exp);
-  WriteChar('\n');
-  Io_Flush();
 }
-void EXPECTED(const char* name, float val) {
-  if (!std::isfinite(val)) return;
+static void WriteValue(float val) {
   if (val == 0.0f) {
-    EXPECTED(name, int32_t(0));
+    WriteInt32(0);
     return;
   }
   int32_t exp = 0;
@@ -237,7 +213,82 @@ void EXPECTED(const char* name, float val) {
     mantissa /= 10;
     ++exp;
   }
-  EXPECTED(name, mantissa, exp);
+  WriteValue(mantissa, exp);
+}
+static uint32_t ExpectedHeader(const char* name) {
+  const uint32_t idx = expectedIdx++;
+  WriteChar('E');
+  WriteUint32(idx);
+  WriteChar(' ');
+  WriteStr(name);
+  WriteChar(' ');
+  return idx;
+}
+static void ReportHeader(uint32_t idx) {
+  WriteChar('R');
+  WriteUint32(idx);
+  WriteChar(' ');
+}
+static void FinishLine() {
+  WriteChar('\n');
+  Io_Flush();
+}
+uint32_t EXPECTED(const char* name, const char* val) {
+  const uint32_t idx = ExpectedHeader(name);
+  WriteValue(val);
+  FinishLine();
+  return idx;
+}
+void REPORT(uint32_t idx, const char* val) {
+  ReportHeader(idx);
+  WriteValue(val);
+  FinishLine();
+}
+uint32_t EXPECTED(const char* name, int32_t val) {
+  const uint32_t idx = ExpectedHeader(name);
+  WriteValue(val);
+  FinishLine();
+  return idx;
+}
+void REPORT(uint32_t idx, int32_t val) {
+  ReportHeader(idx);
+  WriteValue(val);
+  FinishLine();
+}
+uint32_t EXPECTED(const char* name, uint32_t val) {
+  const uint32_t idx = ExpectedHeader(name);
+  WriteValue(val);
+  FinishLine();
+  return idx;
+}
+void REPORT(uint32_t idx, uint32_t val) {
+  ReportHeader(idx);
+  WriteValue(val);
+  FinishLine();
+}
+uint32_t EXPECTED(const char* name, int32_t mantissa, int32_t exp) {
+  const uint32_t idx = ExpectedHeader(name);
+  WriteValue(mantissa, exp);
+  FinishLine();
+  return idx;
+}
+void REPORT(uint32_t idx, int32_t mantissa, int32_t exp) {
+  ReportHeader(idx);
+  WriteValue(mantissa, exp);
+  FinishLine();
+}
+uint32_t EXPECTED(const char* name, float val) {
+  if (!std::isfinite(val)) return 0;
+  const uint32_t idx = ExpectedHeader(name);
+  WriteValue(val);
+  FinishLine();
+  return idx;
+}
+void REPORT(uint32_t idx, float val) {
+  if (!std::isfinite(val)) return ;
+  ReportHeader(idx);
+  WriteValue(val);
+  FinishLine();
 }
 void OK() {
   WriteStr("OK\n");

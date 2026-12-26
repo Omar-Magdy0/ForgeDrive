@@ -10,7 +10,7 @@ Start each line with uppercase `G` immediately followed by an unsigned decimal c
 |---|---|---|
 | `G0` | Abort and return to index zero without reinitializing the procedure | `OK` |
 | `G1` | Increment the test index | `OK`, followed by the step report or `END` |
-| `G2` | Read the current index | `S<index>` then `OK` |
+| `G2` | Read the current index | `T<index>` then `OK` |
 | `G3` | Return to zero and call `PcdInit()` | `OK` |
 | `G4` | Ping | `OK` |
 
@@ -20,18 +20,23 @@ Other numbers go to `PcdCommand`. Both current procedures reply `ERR Unknown com
 
 The [test progression decision](adr/Progression.md) explains why the command acknowledgement and the test result are separate.
 
-Read the entire response before advancing. For example, from index zero on [Timer](index.md#what-each-procedure-verifies), send `G1` followed by LF. A successful step returns four lines.
+Read the entire response before advancing. For example, from index zero on [Timer](index.md#what-each-procedure-verifies), send `G1` followed by LF. A completed measurement returns five lines.
 
 ```text
 OK
 T1 TimerPeriod
 E1 periods >=2
+R1 19
 OK
 ```
 
-The first `OK` acknowledges the command. `T<index> <name>` identifies the test. Each `E<number> <name> <value>` describes an expectation, numbered from one within the test. The final `OK` reports success. A failed check instead emits `ERR <message>` and leaves the index at the attempted step.
+The first `OK` acknowledges the command. `T<index> <name>` starts a test. Each `E<number> <name> <value>` declares an expectation. `EXPECTED(name, value)` returns its one-based index within this test. Names are single tokens. Values occupy the rest of the line.
 
-The next `G1` on Timer returns `OK` then `END` and restores index zero. `END` marks completion even if an earlier check failed. Retain each step result. To repeat the first test, send `G0` or `G3` followed by `G1`. Use `G2` to check progression after an uncertain reply. Repeating `G1` advances again.
+`REPORT(index, value)` emits `R<number> <value>` for an already declared expectation. Reports can arrive in any order and consume no indices. Both APIs accept strings, signed and unsigned 32-bit integers, signed mantissa and exponent pairs, and floats. Nonfinite floats produce no line. A skipped expectation returns zero.
+
+The final `OK` closes collection. The PC then requests outstanding values from the measurement provider and evaluates all observations together. Reject unknown, duplicate or zero report indices, incomplete replies and missing measurements. Discard observations at each test boundary. An `ERR <message>` indicates an execution error and leaves the index at the attempted step.
+
+Wait for the closing response before sending another `G1`. Advancing early can interrupt an unfinished measurement. The next `G1` on Timer returns `OK` then `END` and restores index zero. `END` marks completion independently of earlier verdicts. To repeat the first test, send `G0` or `G3` followed by `G1`. Use `G2` to check progression after an uncertain reply. Repeating `G1` advances again.
 
 ## Arguments and values
 

@@ -19,41 +19,43 @@ python3 tools/fd.py Dvp build --device host --procedure Timer
 ./Dvp/build/host/Timer/debug/dvp_Timer
 ```
 
-The [Host Usbxch backend](../fdlib/driver/Host/Host.md#usbxch) listens on TCP port 5001 on loopback. Run one instance at a time. In a second terminal, check the initial index, run the test and step once more to finish.
+The [Host Usbxch backend](../fdlib/driver/Host/Host.md#usbxch) listens on TCP port 5001 on loopback. Run one instance at a time. In a second terminal, run the PC verifier from index zero.
 
 ```sh
-python3 - <<'PY'
-import socket
-
-with socket.create_connection(("127.0.0.1", 5001), timeout=3) as client:
-    client.sendall(b"G2\nG1\nG1\n")
-    with client.makefile("rb") as replies:
-        for expected in (b"S0", b"OK", b"OK", b"T1 TimerPeriod", b"E1 periods >=2", b"OK", b"OK", b"END"):
-            line = replies.readline()
-            if line != expected + b"\n":
-                raise SystemExit(f"Expected {expected!r}, received {line!r}")
-            print(expected.decode())
-PY
+python3 Dvp/verify.py
 ```
 
-The first `OK` after each `G1` acknowledges the step. Check the subsequent result separately. Stop the Host process with Ctrl+C after the session. The [protocol reference](Protocol.md) covers errors, abort and reset.
+The verifier sends one step at a time and prints a verdict per expectation. It returns zero after `END` if every check passed. Stop the Host process with Ctrl+C. See the [protocol reference](Protocol.md) for abort and reset.
+
+For another byte stream, call `read_step(stream, test_idx, measure)` in [verify.py](@${fdBase}$@/Dvp/verify.py) after sending `G1`. Supply a binary stream with `readline(size)` and a callback accepting the test name, expectation index, name and expected value. Return the observed text in wire format. The CLI uses keyboard input for missing reports. The verifier compares decimal values, applies the Mc3p tolerances below, checks inclusive `>=` bounds and compares other text exactly.
 
 ## What each procedure verifies
 
 | Procedure | Steps and acceptance criteria | Limits |
 |---|---|---|
-| [Timer](@${fdBase}$@/Dvp/Pcd/Pcd_Timer.cpp) | Step 1 requests 2000 Hz, enables the timer for a driver delay of 10 ms, then disables it. At least two period callbacks must arrive. Step 2 ends the procedure. | This checks callback delivery. Measure frequency and jitter separately. The [STM32 Timer issue](../fdlib/driver/STM32/STM32.md#timer) can prevent callbacks on the default TIM2 and other timers. |
+| [Timer](@${fdBase}$@/Dvp/Pcd/Pcd_Timer.cpp) | Step 1 requests 2000 Hz, enables the timer for 10 driver milliseconds, then disables it. At least two period callbacks must arrive. Step 2 ends the procedure. | This checks callback delivery. Measure frequency and jitter separately. The [STM32 Timer issue](../fdlib/driver/STM32/STM32.md#timer) can prevent callbacks on the default TIM2 and other timers. |
 | [Mc3p](@${fdBase}$@/Dvp/Pcd/Pcd_Mc3p.cpp) | Steps 1 and 2 check bus voltage and current scaling. Each round trip must recover gain 1 within 0.0003 and offset 0.5 V within 0.0005 V. An unexpected scan flags an error. Step 3 ends the procedure. | Tests [scale computation and storage](../fdlib/driver/Mc3p.md#units-and-scaling). The procedure does not start PWM or ADC conversions. |
 
 Record the device, configuration, build report and replies together. Host execution checks the modeled behavior. Verify peripheral routing, clock rates and interrupt delivery on the target using the [verification workflow](../Verification.md).
 
 ## Execution model
 
-[Dvp.cpp](@${fdBase}$@/Dvp/Dvp.cpp) initializes the drivers, starts a 1 ms [SysTick producer](../fdlib/driver/Drv.md#systick), initializes I/O and calls `PcdInit()`. The foreground loop processes at most one complete input line before calling `PcdLoop(testIdx)`. Callbacks can run during a step. Timer counts events atomically and leaves reporting to the foreground.
+[Dvp.cpp](@${fdBase}$@/Dvp/Dvp.cpp) initializes the drivers, starts a 1 ms [SysTick producer](../fdlib/driver/Drv.md#systick), initializes I/O and calls `PcdInit()`. The foreground loop processes at most one complete input line before calling `PcdLoop(testIdx)` for active tests. Callbacks can run during a step. Timer counts events atomically and leaves reporting to the foreground.
 
-Index zero is inactive. The command handler owns progression. A procedure checks the index on every pass, uses `TEST` to mark the current step, emits expectations and a result, and calls `END()` when stepped past its last test. `PcdCommand(uint32_t)` handles commands outside the common set. An abort queued during a blocking step takes effect when foreground processing resumes.
+Index zero is inactive. The command handler owns progression. Dispatch with `switch (idx)` in `PcdLoop`. Inside each case, `if (TEST("Name"))` announces entry and resets expectation numbering once. Work outside that block runs on each active pass. Release resources at the next entry when their lifetime ends. Call `END()` after the last case. Abort, reset and completion stop dispatch and call `PcdDeinit()`, which must handle idle and partially initialized states. Timer disables an active measurement there. Mc3p starts no peripherals and clears its scan flag. `PcdCommand(uint32_t)` handles commands outside the common set. Timer checks elapsed time on each pass so abort can interrupt the measurement.
 
-To add a procedure, follow the `Dvp/Pcd/Pcd_<Name>.cpp` convention and implement the three hooks declared in [Dvp.h](@${fdBase}$@/Dvp/Dvp.h). Supply the matching [driver configuration](Configuration.md#configuration-sections). Keep hardware bindings in configuration and use the generated `Dut` interface in the procedure. Follow the [platform ownership decision](../fdlib/driver/adr/PlatformOwnership.md) for backend differences.
+To add a procedure, follow the `Dvp/Pcd/Pcd_<Name>.cpp` convention and implement the four hooks declared in [Dvp.h](@${fdBase}$@/Dvp/Dvp.h). Supply the matching [driver configuration](Configuration.md#configuration-sections). Keep hardware bindings in configuration and use the generated `Dut` interface in the procedure. Follow the [platform ownership decision](../fdlib/driver/adr/PlatformOwnership.md) for backend differences.
+
+## Host checks
+
+After building Host Timer, run the PC tests and link the reporting checks against the generated driver library. Rename the firmware entry point only in the test object.
+
+```sh
+python3 -m unittest Dvp.test_verify
+g++ -std=c++20 -IDvp -IDvp/build/host/Timer/debug/FdDrv -Ifdlib/fd -Dmain=DvpMain -c Dvp/Dvp.cpp -o /tmp/dvp-main.o
+g++ -std=c++20 Dvp/test_reporting.cpp /tmp/dvp-main.o Dvp/build/host/Timer/debug/FdDrv/libfd_drv.a -pthread -o /tmp/dvp-reporting
+/tmp/dvp-reporting
+```
 
 ## Architecture decisions
 
