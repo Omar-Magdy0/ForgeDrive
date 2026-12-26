@@ -32,7 +32,13 @@ OK
 
 The first `OK` acknowledges the command. `T<index> <name>` starts a test. Each `E<number> <name> <value>` declares an expectation. `EXPECTED(name, value)` returns its one-based index within this test. Names are single tokens. Values occupy the rest of the line.
 
-`REPORT(index, value)` emits `R<number> <value>` for an already declared expectation. Reports can arrive in any order and consume no indices. Both APIs accept strings, signed and unsigned 32-bit integers, signed mantissa and exponent pairs, and floats. Nonfinite floats produce no line. A skipped expectation returns zero.
+A numeric expectation can end with an optional ` T<tolerance>` field. For example, `EXPECTED("gain", 1.0f, 0.0003f)` emits `E1 gain 1e0 T3e-4` at index one. The PC accepts values from 0.9997 through 1.0003 inclusive. The tolerance is an absolute distance in the same units as the value. Its sign is ignored. Omission means exact numeric equality.
+
+Integer expectations accept signed or unsigned 32-bit tolerances without rounding. `EXPECTED("count", 10, 2)` emits `E1 count 10 T2` at index one and accepts 8 through 12. Use a float tolerance for fractional distances. Nonfinite tolerances return zero without allocating an index.
+
+The public mantissa and exponent overloads have been removed. Update old calls such as `EXPECTED("value", 12, -3)` to `EXPECTED("value", 0.012f)` and `REPORT(idx, 12, -3)` to `REPORT(idx, 0.012f)`. The old expectation call now means 12 ± 3. The wire format still encodes floats with a mantissa and exponent.
+
+`REPORT(index, value)` emits `R<number> <value>` for an already declared expectation. Reports can arrive in any order and consume no indices. Both APIs accept strings, signed and unsigned 32-bit integers, and floats. Nonfinite floats produce no line. A skipped expectation returns zero.
 
 The final `OK` closes collection. The PC then requests outstanding values from the measurement provider and evaluates all observations together. Reject unknown, duplicate or zero report indices, incomplete replies and missing measurements. Discard observations at each test boundary. An `ERR <message>` indicates an execution error and leaves the index at the attempted step.
 

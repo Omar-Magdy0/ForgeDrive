@@ -27,7 +27,7 @@ python3 Dvp/verify.py
 
 The verifier sends one step at a time and prints a verdict per expectation. It returns zero after `END` if every check passed. Stop the Host process with Ctrl+C. See the [protocol reference](Protocol.md) for abort and reset.
 
-For another byte stream, call `read_step(stream, test_idx, measure)` in [verify.py](@${fdBase}$@/Dvp/verify.py) after sending `G1`. Supply a binary stream with `readline(size)` and a callback accepting the test name, expectation index, name and expected value. Return the observed text in wire format. The CLI uses keyboard input for missing reports. The verifier compares decimal values, applies the Mc3p tolerances below, checks inclusive `>=` bounds and compares other text exactly.
+For another byte stream, call `read_step(stream, test_idx, measure)` in [verify.py](@${fdBase}$@/Dvp/verify.py) after sending `G1`. Supply a binary stream with `readline(size)` and a callback accepting the test name, expectation index, name and expected value. Return the observed text in wire format. The CLI uses keyboard input for missing reports. The verifier compares decimal values, applies the optional absolute tolerance sent with each expectation, checks inclusive `>=` bounds and compares other text exactly.
 
 ## What each procedure verifies
 

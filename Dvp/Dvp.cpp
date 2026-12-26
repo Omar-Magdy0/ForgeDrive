@@ -233,6 +233,23 @@ static void FinishLine() {
   WriteChar('\n');
   Io_Flush();
 }
+static void FinishExpected(float tolerance) {
+  WriteStr(" T");
+  WriteValue(std::fabs(tolerance));
+  FinishLine();
+}
+template <typename Value>
+static uint32_t ExpectedInteger(const char* name, Value val, uint32_t tolerance) {
+  const uint32_t idx = ExpectedHeader(name);
+  WriteValue(val);
+  WriteStr(" T");
+  WriteUint32(tolerance);
+  FinishLine();
+  return idx;
+}
+static uint32_t Magnitude(int32_t tolerance) {
+  return tolerance < 0 ? 0u - static_cast<uint32_t>(tolerance) : static_cast<uint32_t>(tolerance);
+}
 uint32_t EXPECTED(const char* name, const char* val) {
   const uint32_t idx = ExpectedHeader(name);
   WriteValue(val);
@@ -250,6 +267,19 @@ uint32_t EXPECTED(const char* name, int32_t val) {
   FinishLine();
   return idx;
 }
+uint32_t EXPECTED(const char* name, int32_t val, int32_t tolerance) {
+  return ExpectedInteger(name, val, Magnitude(tolerance));
+}
+uint32_t EXPECTED(const char* name, int32_t val, uint32_t tolerance) {
+  return ExpectedInteger(name, val, tolerance);
+}
+uint32_t EXPECTED(const char* name, int32_t val, float tolerance) {
+  if (!std::isfinite(tolerance)) return 0;
+  const uint32_t idx = ExpectedHeader(name);
+  WriteValue(val);
+  FinishExpected(tolerance);
+  return idx;
+}
 void REPORT(uint32_t idx, int32_t val) {
   ReportHeader(idx);
   WriteValue(val);
@@ -261,20 +291,22 @@ uint32_t EXPECTED(const char* name, uint32_t val) {
   FinishLine();
   return idx;
 }
+uint32_t EXPECTED(const char* name, uint32_t val, int32_t tolerance) {
+  return ExpectedInteger(name, val, Magnitude(tolerance));
+}
+uint32_t EXPECTED(const char* name, uint32_t val, uint32_t tolerance) {
+  return ExpectedInteger(name, val, tolerance);
+}
+uint32_t EXPECTED(const char* name, uint32_t val, float tolerance) {
+  if (!std::isfinite(tolerance)) return 0;
+  const uint32_t idx = ExpectedHeader(name);
+  WriteValue(val);
+  FinishExpected(tolerance);
+  return idx;
+}
 void REPORT(uint32_t idx, uint32_t val) {
   ReportHeader(idx);
   WriteValue(val);
-  FinishLine();
-}
-uint32_t EXPECTED(const char* name, int32_t mantissa, int32_t exp) {
-  const uint32_t idx = ExpectedHeader(name);
-  WriteValue(mantissa, exp);
-  FinishLine();
-  return idx;
-}
-void REPORT(uint32_t idx, int32_t mantissa, int32_t exp) {
-  ReportHeader(idx);
-  WriteValue(mantissa, exp);
   FinishLine();
 }
 uint32_t EXPECTED(const char* name, float val) {
@@ -282,6 +314,13 @@ uint32_t EXPECTED(const char* name, float val) {
   const uint32_t idx = ExpectedHeader(name);
   WriteValue(val);
   FinishLine();
+  return idx;
+}
+uint32_t EXPECTED(const char* name, float val, float tolerance) {
+  if (!std::isfinite(val) || !std::isfinite(tolerance)) return 0;
+  const uint32_t idx = ExpectedHeader(name);
+  WriteValue(val);
+  FinishExpected(tolerance);
   return idx;
 }
 void REPORT(uint32_t idx, float val) {

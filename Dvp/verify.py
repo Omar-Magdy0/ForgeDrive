@@ -6,11 +6,11 @@ import socket
 from decimal import Decimal
 
 
-SCALE_TOLERANCES = {"gain": Decimal("0.0003"), "offset": Decimal("0.0005")}
+NUMBER = r"[+-]?[0-9]+(?:[eE][+-]?[0-9]+)?"
 
 
 def number(value):
-  if not re.fullmatch(r"[+-]?[0-9]+(?:[eE][+-]?[0-9]+)?", value):
+  if not re.fullmatch(NUMBER, value):
     raise ValueError(f"Invalid number: {value}")
   return Decimal(value)
 
@@ -18,7 +18,7 @@ def number(value):
 def accepts(expected, observed, tolerance):
   if expected.startswith(">="):
     return number(observed) >= number(expected[2:])
-  if re.fullmatch(r"[+-]?[0-9]+(?:[eE][+-]?[0-9]+)?", expected):
+  if re.fullmatch(NUMBER, expected):
     return abs(number(observed) - number(expected)) <= tolerance
   return observed == expected
 
@@ -52,7 +52,14 @@ def read_step(stream, test_idx, measure):
       name, _, expected = value.partition(" ")
       if not name or not expected.strip():
         raise ValueError(f"Invalid expectation: {reply}")
-      expectations[len(expectations) + 1] = name, expected
+      tolerance = Decimal(0)
+      nominal, separator, suffix = expected.partition(" ")
+      if separator and re.fullmatch(NUMBER, nominal):
+        if not suffix.startswith("T"):
+          raise ValueError(f"Invalid tolerance: {reply}")
+        tolerance = abs(number(suffix[1:]))
+        expected = nominal
+      expectations[len(expectations) + 1] = name, expected, tolerance
     elif re.fullmatch(r"R[1-9][0-9]*", tag):
       idx = int(tag[1:])
       if idx not in expectations or idx in observations:
@@ -64,13 +71,12 @@ def read_step(stream, test_idx, measure):
   if not expectations:
     raise ValueError("No expectations")
   results = {}
-  for idx, (name, expected) in expectations.items():
+  for idx, (name, expected, tolerance) in expectations.items():
     observed = observations.get(idx)
     if observed is None:
       observed = measure(test, idx, name, expected)
     if not observed or not observed.strip():
       raise ValueError(f"Missing observation for {test} E{idx}")
-    tolerance = SCALE_TOLERANCES.get(name, 0) if test in ("VoltageScale", "CurrentScale") else 0
     results[idx] = name, expected, observed, accepts(expected, observed, tolerance)
   return test, results
 

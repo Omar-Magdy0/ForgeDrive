@@ -10,8 +10,8 @@ void PcdDeinit() { FdAtomicBool_Store(&unexpectedScan, false); }
 static void CheckScale(FdMc3pSync channel) {
   constexpr float gain   = 1.0f;
   constexpr float offset = 0.5f;
-  const auto gainIdx     = EXPECTED("gain", gain);
-  const auto offsetIdx   = EXPECTED("offset", offset);
+  const auto gainIdx     = EXPECTED("gain", gain, 0.0003f);
+  const auto offsetIdx   = EXPECTED("offset", offset, 0.0005f);
   int16_t scale[2];
   Fd::Dut::ScaleCompute(channel, gain, offset, scale);
   Fd::Dut::ScaleSet(channel, scale);
