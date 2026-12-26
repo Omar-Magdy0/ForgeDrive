@@ -64,7 +64,7 @@ set(MIDDLEWARE_SRC
 # Add executable
 add_executable(${PROJECT_NAME}
     ${CMAKE_SOURCE_DIR}/ForgeTool.cpp
-    ${CMAKE_SOURCE_DIR}/Usbxch.cpp
+    ${FDLIB_DIR}/host/comm/Usbxch.cpp
     ${CMAKE_SOURCE_DIR}/ConnectionPage.cpp
     ${CMAKE_SOURCE_DIR}/LaunchablesPage.cpp
     ${CMAKE_SOURCE_DIR}/FdrpcTool.cpp
@@ -107,6 +107,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     ${FDLIB_DIR}/middleware/generated
     ${THIRDPARTY_DIR}/nanopb
     ${FDLIB_DIR}/fd
+    ${FDLIB_DIR}/host/comm
     ${FDLIB_DIR}
     ${FDMC_DIR}
     ${THIRDPARTY_DIR}/fonts/FontAwesome7

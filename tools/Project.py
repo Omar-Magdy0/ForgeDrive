@@ -252,9 +252,9 @@ def StopChild(proc):
     proc.wait()
 
 
-def Invoke(cmd, log):
+def Invoke(cmd, log, stdio=False):
   hdr = f"\n[{Root}] {FormatCmd(cmd)}\n"
-  print(hdr, end="", flush=True)
+  print(hdr, end="", flush=True, file=sys.stderr if stdio else sys.stdout)
   log.write(hdr)
   log.flush()
   options = {}
@@ -262,12 +262,16 @@ def Invoke(cmd, log):
     options["start_new_session"] = True
   elif os.name == "nt":
     options["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
-  with subprocess.Popen(cmd, cwd=Root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", **options) as proc:
+  if stdio:
+    options["stderr"] = subprocess.PIPE
+  else:
+    options.update(stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+  with subprocess.Popen(cmd, cwd=Root, text=True, encoding="utf-8", errors="replace", **options) as proc:
     try:
-      for line in proc.stdout:
+      for line in (proc.stderr if stdio else proc.stdout):
         log.write(line)
         log.flush()
-        print(line, end="", flush=True)
+        print(line, end="", flush=True, file=sys.stderr if stdio else sys.stdout)
       return proc.wait()
     except BaseException:
       StopChild(proc)
@@ -297,6 +301,11 @@ def RunJob(operation, cmds, metadata, key):
     logPath = runDir / "output.log"
     recPath = runDir / "result.json"
     junitPath = runDir / "tests.xml"
+    stdio = operation == "run"
+    output = sys.stderr if stdio else sys.stdout
+    if stdio:
+      junitPath = runDir / "junit.xml"
+      cmds[-1].extend(["--xml", str(junitPath)])
     if operation == "test":
       for cmd in cmds:
         if cmd[0] == "ctest":
@@ -319,7 +328,7 @@ def RunJob(operation, cmds, metadata, key):
     start = time.monotonic()
     logPath.touch()
     SaveJson(recPath, res)
-    print(f"Run: {runId}\nLive log: {logPath}", flush=True)
+    print(f"Run: {runId}\nLive log: {logPath}", flush=True, file=output)
 
     code = 1
     try:
@@ -335,7 +344,7 @@ def RunJob(operation, cmds, metadata, key):
           stepStart = time.monotonic()
           code = 1
           try:
-            code = GetExitSts(Invoke(cmd, log))
+            code = GetExitSts(Invoke(cmd, log, stdio))
           except KeyboardInterrupt:
             code = 130
             raise
@@ -363,7 +372,7 @@ def RunJob(operation, cmds, metadata, key):
       res["finished_at"] = GetUtcNow()
       res["duration_s"] = round(time.monotonic() - start, 3)
       SaveJson(recPath, res)
-      print(f"Result: {recPath}\nExit code: {code}", flush=True)
+      print(f"Result: {recPath}\nExit code: {code}", flush=True, file=output)
     if code == 0 and operation in ("build", "test", "clean"):
       from Context import Update
       if operation == "clean":

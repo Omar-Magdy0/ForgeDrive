@@ -22,6 +22,9 @@ python3 tools/ForgeTool.py build
 python3 tools/ForgeTool.py build --asan
 python3 tools/ForgeTool.py clean
 python3 tools/Dvp.py build --device host --procedure Timer
+python3 tools/fd.py DvpBench build
+python3 tools/fd.py DvpBench test
+python3 tools/fd.py DvpBench run
 python3 tools/UnitTests.py test --filter DAQ --test-jobs 2
 python3 tools/UnitTests.py test --asan
 python3 tools/Middleware.py
@@ -88,6 +91,7 @@ and `test debug` still work.
 |---|---|
 | ForgeDriveMC | `ForgeDriveMC/build/<device>/<debug or release>` |
 | ForgeTool | `ForgeTool/build/<debug, release or asan>` |
+| DvpBench | `DvpBench/build/<debug or release>` |
 | Dvp | `Dvp/build/<device>/<procedure>/<debug or release>` |
 | UnitTests | `fdlib/build/<debug, release or asan>` |
 

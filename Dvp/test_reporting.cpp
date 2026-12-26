@@ -17,9 +17,9 @@ size_t Io_Write(const void* data, size_t size) {
   output.append(static_cast<const char*>(data), size);
   return size;
 }
-uint32_t PcdInit() {
+PcdInfo PcdInit() {
   ++initialized;
-  return Terminal - 1;
+  return {"Fixture", Terminal - 1};
 }
 void PcdCommand(uint32_t) { ERR("Unknown command"); }
 void PcdDeinit() { ++cleanup; }
@@ -84,7 +84,7 @@ int main() {
   Command("G2");
   Command("G4");
   assert(testIdx == 0 && initialized == 1 && cleanup == 1);
-  assert(output == "N3\nERR Unexpected arguments\nERR Invalid command\nERR Unknown command\nT0\nPONG\n");
+  assert(output == "N3 Fixture\nERR Unexpected arguments\nERR Invalid command\nERR Unknown command\nT0\nPONG\n");
   output.clear();
 
   Command("G1");
@@ -112,5 +112,5 @@ int main() {
   output.clear();
   Command("G3");
   assert(testIdx == 0 && cleanup == 4 && initialized == 2);
-  assert(output == "N3\n");
+  assert(output == "N3 Fixture\n");
 }

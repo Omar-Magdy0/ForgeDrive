@@ -7,13 +7,14 @@ import sys
 
 import Context
 import Dvp
+import DvpBench
 import ForgeDriveMC
 import ForgeTool
 import Middleware
 import UnitTests
 from Project import CleanAll, Dispatch, ParsePositiveInt, ShowJobs, ShowLog
 
-Projects = [ForgeDriveMC.project, ForgeTool.project, Dvp.project, UnitTests.project]
+Projects = [ForgeDriveMC.project, ForgeTool.project, Dvp.project, DvpBench.project, UnitTests.project]
 
 
 def ListProjects(args):

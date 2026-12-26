@@ -18,7 +18,7 @@ Use `testIdx` as the single position, with zero inactive. Process at most one co
 
 A cyclic test can publish measurements after its entry pass. `EEND` closes declarations on entry. `REND` closes DUT reporting and lets the PC request missing observations without guessing whether another report is pending. The existing expectation index uses zero for closed declarations. Expectations carry their own limits and reports refer to their test-local indices. The PC evaluates reported and externally supplied values together.
 
-Abort, reset and completion restore index zero, reset report numbering and call `PcdDeinit()`. Reset also calls `PcdInit()` and returns the test count derived from the terminal index. The client requests this count at session initialization because a boot message could precede connection. Abort returns `ABORTED` and normal termination returns `END`.
+Abort, reset and completion restore index zero, reset report numbering and call `PcdDeinit()`. Reset also calls `PcdInit()` and returns the procedure identifier and test count derived from the terminal index. The client requests both at session initialization because a boot message could precede connection. Abort returns `ABORTED` and normal termination returns `END`.
 
 ## Consequences and reconsideration
 

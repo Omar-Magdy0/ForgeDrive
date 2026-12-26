@@ -5,9 +5,9 @@ enum : uint32_t { VoltageScale = 1, CurrentScale, Terminal };
 static FdAtomicBool unexpectedScan = {false};
 void FdMc3pInst_Event(Dut, OnSyncScan)() { FdAtomicBool_Store(&unexpectedScan, true); }
 void FdMc3pInst_Event(Dut, OnBgScan)() { FdAtomicBool_Store(&unexpectedScan, true); }
-uint32_t PcdInit() {
+PcdInfo PcdInit() {
   FdAtomicBool_Store(&unexpectedScan, false);
-  return Terminal - 1;
+  return {"Mc3p", Terminal - 1};
 }
 void PcdCommand(uint32_t) { ERR("Unknown command"); }
 void PcdDeinit() { FdAtomicBool_Store(&unexpectedScan, false); }

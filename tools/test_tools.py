@@ -94,7 +94,7 @@ class ToolTests(unittest.TestCase):
 
   def testDiscovery(self):
     projects = json.loads(self.RunCli("fd.py", "list", "--json"))
-    self.assertEqual(set(projects), {"ForgeDriveMC", "ForgeTool", "Dvp", "UnitTests"})
+    self.assertEqual(set(projects), {"ForgeDriveMC", "ForgeTool", "Dvp", "DvpBench", "UnitTests"})
     for name, info in projects.items():
       for operation in info["operations"]:
         self.assertIn(operation, self.RunCli("fd.py", name, operation, "--help"))

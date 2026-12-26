@@ -21,6 +21,7 @@ int Usbxch::arm_rx() {
   libusb_fill_bulk_transfer(rx_transfer, handle_, BulkInEp, w1, c1, rx_callback, this, 0);
   const int rc = libusb_submit_transfer(rx_transfer);
   if (rc != LIBUSB_SUCCESS) {
+    disconnect_req.store(true);
     rx_active_.store(false, std::memory_order_release);
     if (OnError) OnError(rc);
     return false;
@@ -31,13 +32,17 @@ int Usbxch::arm_tx() {
   bool expected = false;
   if (!tx_active_.compare_exchange_strong(expected, true, std::memory_order_acquire)) { return false; }
   const size_t to_send = tx_stream.Size();
-  if (to_send == 0) return false;
+  if (to_send == 0) {
+    tx_active_.store(false);
+    return false;
+  }
   size_t   c1, c2;
   uint8_t *r1, *r2;
   tx_stream.ReadReserve(&r1, &c1, &r2, &c2);
   libusb_fill_bulk_transfer(tx_transfer, handle_, BulkOutEp, r1, c1, tx_callback, this, 0);
   const int rc = libusb_submit_transfer(tx_transfer);
   if (rc != LIBUSB_SUCCESS) {
+    disconnect_req.store(true);
     tx_active_.store(false, std::memory_order_release);
     if (OnError) OnError(rc);
     return false;
@@ -128,11 +133,13 @@ bool Usbxch::DeInit() {
   running = false;
   if (context_ == nullptr) return true;
   if (event_thread_.joinable()) event_thread_.join();
+  for (auto& device : devices) libusb_unref_device(device._libusb_device);
+  devices.clear();
   libusb_exit(context_);
   context_ = nullptr;
   return true;
 }
-Usbxch* Usbxch::Connect(const UsbDeviceInfo& device, std::string& error) {
+Usbxch* Usbxch::Connect(const UsbDeviceInfo& device, std::string& error, std::shared_ptr<const std::atomic_bool>* flag) {
   if (device.interfaces.empty()) {
     error = "NO_INTERFACES";
     return nullptr;
@@ -156,7 +163,16 @@ Usbxch* Usbxch::Connect(const UsbDeviceInfo& device, std::string& error) {
     }
     ret->rx_transfer = libusb_alloc_transfer(0);
     ret->tx_transfer = libusb_alloc_transfer(0);
-    if (!ret->rx_transfer || !ret->tx_transfer) break;
+    if (!ret->rx_transfer || !ret->tx_transfer) {
+      ec = LIBUSB_ERROR_NO_MEM;
+      if (ret->rx_transfer) libusb_free_transfer(ret->rx_transfer);
+      if (ret->tx_transfer) libusb_free_transfer(ret->tx_transfer);
+      ret->rx_transfer = nullptr;
+      ret->tx_transfer = nullptr;
+      libusb_release_interface(ret->handle_, ret->interface_number_);
+      libusb_close(ret->handle_);
+      break;
+    }
   } while (0);
   if (ec != LIBUSB_SUCCESS) {
     error = libusb_error_name(ec);
@@ -173,9 +189,14 @@ Usbxch* Usbxch::Connect(const UsbDeviceInfo& device, std::string& error) {
   {
     std::lock_guard<std::mutex> lock(connected_devices_mutex_);
     connected_devices_.push_back(ret);
+    if (flag) *flag = ret->DisconnectFlag();
+    ret->arm_rx();
   }
-  ret->arm_rx();
   return ret;
+}
+bool Usbxch::WithConnection(Usbxch* device, const std::function<bool(IComm&)>& operation) {
+  std::lock_guard lock(connected_devices_mutex_);
+  return std::ranges::find(connected_devices_, device) != connected_devices_.end() && !device->disconnect_req.load() && operation(*device);
 }
 void Usbxch::Disconnect(Usbxch* device) {
   if (device) { device->Disconnect(); }
@@ -194,9 +215,9 @@ void Usbxch::Disconnect() {
   if (tx_transfer) libusb_cancel_transfer(tx_transfer);
 }
 void Usbxch::FinishDisconnect() {
-  if (rx_active_.load()) libusb_free_transfer(rx_transfer);
+  if (rx_transfer) libusb_free_transfer(rx_transfer);
   rx_transfer = nullptr;
-  if (tx_active_.load()) libusb_free_transfer(tx_transfer);
+  if (tx_transfer) libusb_free_transfer(tx_transfer);
   tx_transfer = nullptr;
   libusb_release_interface(handle_, interface_number_);
   libusb_close(handle_);
@@ -251,6 +272,7 @@ void   Usbxch::event_loop() {
       std::lock_guard<std::mutex> lock(connected_devices_mutex_);
       for (auto it = connected_devices_.begin(); it != connected_devices_.end();) {
         Usbxch* dev = *it;
+        if (dev->disconnect_req.load()) dev->Disconnect();
         if (dev->disconnect_req.load(std::memory_order_acquire) && !dev->rx_active_.load(std::memory_order_acquire) &&
             !dev->tx_active_.load(std::memory_order_acquire)) {
           Disconnected.push_back(dev);
@@ -281,10 +303,9 @@ void LIBUSB_CALL Usbxch::rx_callback(libusb_transfer* transfer) {
       return;
     }
     ctx->arm_rx();
-  } else if (transfer->status == LIBUSB_TRANSFER_CANCELLED || transfer->status == LIBUSB_TRANSFER_NO_DEVICE) {
-    ctx->rx_active_.store(false);
-  } else if (transfer->status == LIBUSB_TRANSFER_ERROR) {
-    if (ctx->OnError) ctx->OnError(transfer->status);
+  } else {
+    ctx->disconnect_req.store(true);
+    if (transfer->status == LIBUSB_TRANSFER_ERROR && ctx->OnError) ctx->OnError(transfer->status);
     ctx->rx_active_.store(false);
   }
 }
@@ -296,10 +317,9 @@ void LIBUSB_CALL Usbxch::tx_callback(libusb_transfer* transfer) {
     auto len = transfer->actual_length;
     ctx->tx_stream.ReadCommit(len);
     ctx->arm_tx();
-  } else if (transfer->status == LIBUSB_TRANSFER_CANCELLED || transfer->status == LIBUSB_TRANSFER_NO_DEVICE) {
-    ctx->tx_active_.store(false);
-  } else if (transfer->status == LIBUSB_TRANSFER_ERROR) {
-    if (ctx->OnError) ctx->OnError(transfer->status);
+  } else {
+    ctx->disconnect_req.store(true);
+    if (transfer->status == LIBUSB_TRANSFER_ERROR && ctx->OnError) ctx->OnError(transfer->status);
     ctx->tx_active_.store(false);
   }
 }

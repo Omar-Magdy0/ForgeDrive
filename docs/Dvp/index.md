@@ -23,18 +23,15 @@ python3 tools/fd.py Dvp build --device host --procedure Timer
 The [Host Usbxch backend](../fdlib/driver/Host/Host.md#usbxch) listens on TCP port 5001 on loopback. Run one instance at a time. In a second terminal, run the PC verifier.
 
 ```sh
-python3 Dvp/verify.py
+python3 tools/fd.py DvpBench build
+python3 tools/fd.py DvpBench run
 ```
 
 The verifier resets the procedure, reads its test count and sends one step at a time. It prints a verdict per expectation and returns zero after the expected `END` if every check passed. Stop the Host process with Ctrl+C. See the [protocol reference](Protocol.md) for abort and reset.
 
 ## Client behavior
 
-The current CLI connects to loopback only. Use `--port` to change the port. It uses a three-second socket timeout, sends `G3` before the first `G1` and checks sequential indices against the count. It continues after a failed comparison and exits with status one for any failed check. An early `END` raises an incomplete-procedure error. Protocol errors, socket failures and interrupted input propagate as exceptions without an automatic abort.
-
-For another byte stream, use [verify.py](@${fdBase}$@/Dvp/verify.py). Send `G3` and call `read_count(stream)`. After each `G1`, call `read_step(stream, test_idx, measure, test_count)` with the next index, starting at one. Expect `END` at count plus one. Supply a binary stream with `readline(size)` and a callback accepting the test name, expectation index, name and expected value. Return the observed text in wire format. The CLI uses keyboard input for missing reports. The verifier compares decimal values, applies the optional absolute tolerance sent with each expectation, checks inclusive `>=` bounds and compares other text exactly.
-
-The caller owns transmission, deadlines and session recovery. `read_step` returns `None` for the expected `END` or `(test_name, results)` with a fresh dictionary keyed by expectation index. Each entry contains `(name, expected, observed, passed)`. The callback and result omit the tolerance field. Preserve the original lines if a record needs the transmitted limits. The CLI prints results to standard output and has no persistent report format.
+[DvpBench](../DvpBench/index.md) coordinates the exchange, accepts external observations and writes JUnit results. See the [protocol reference](Protocol.md) for the wire contract.
 
 ## What each procedure verifies
 
@@ -53,12 +50,12 @@ Record the device, configuration, build report and replies together. Host execut
 
 [Dvp.cpp](@${fdBase}$@/Dvp/Dvp.cpp) initializes the drivers, starts a 1 ms [SysTick producer](../fdlib/driver/Drv.md#systick), initializes I/O and calls `PcdInit()`. The foreground loop processes at most one complete input line before calling `PcdLoop(testIdx)` for active tests. Callbacks can run during a step. Timer counts events atomically and leaves reporting to the foreground.
 
-Index zero is inactive. The command handler owns progression. Define consecutive test indices starting at one and a final `Terminal` enumerator. Use those names in `PcdLoop` and return `Terminal - 1` from `PcdInit()`. The same sequence defines the advertised count and the terminal case.
+Index zero is inactive. The command handler owns progression. Define consecutive test indices starting at one and a final `Terminal` enumerator. Use those names in `PcdLoop` and return the procedure identifier and count from `PcdInit()`, for example `return {"Timer", Terminal - 1};`. The same sequence defines the advertised count and the terminal case.
 
 - Dispatch with `switch (idx)`. Inside each case, `if (TEST("Name"))` announces entry and resets expectation numbering once. Declare expectations on entry and close them with `EEND()`. Work outside the block runs on each active pass.
 - Send observations as available. Call `REND()` once after the final DUT report, including for an empty test. A closing `REND` or `ERR` leaves the index active until another command changes it. Timer checks elapsed time on each pass so abort can interrupt the measurement.
 - Release resources at the next entry when their lifetime ends. Call `END()` in the terminal case. Abort, reset and completion clear both test indices, close declarations and call `PcdDeinit()`. Cleanup must handle idle and partially initialized states.
-- Only startup and reset call `PcdInit()`. Start each desktop run with `G3` to obtain the count. `PcdCommand(uint32_t)` handles commands outside the common set. See [completeness and recovery](Protocol.md#completeness-and-recovery).
+- Only startup and reset call `PcdInit()`. Start each desktop run with `G3` to obtain the procedure identifier and count. `PcdCommand(uint32_t)` handles commands outside the common set. See [completeness and recovery](Protocol.md#completeness-and-recovery).
 
 To add a procedure, follow the `Dvp/Pcd/Pcd_<Name>.cpp` convention and implement the four hooks declared in [Dvp.h](@${fdBase}$@/Dvp/Dvp.h). Supply the matching [driver configuration](Configuration.md#configuration-sections). Keep hardware bindings in configuration and use the generated `Dut` interface in the procedure. Follow the [platform ownership decision](../fdlib/driver/adr/PlatformOwnership.md) for backend differences.
 
@@ -68,13 +65,13 @@ The repository debug suite covers fdlib separately. Run the Dvp checks below fro
 
 ```sh
 python3 -m unittest discover -s tools -p test_tools.py -k testDvpCommands
-python3 -m unittest Dvp.test_verify
+python3 tools/fd.py DvpBench test
 g++ -std=c++20 -IDvp -IDvp/build/host/Timer/debug/FdDrv -Ifdlib/fd -Dmain=DvpMain -c Dvp/Dvp.cpp -o /tmp/dvp-main.o
 g++ -std=c++20 Dvp/test_reporting.cpp /tmp/dvp-main.o Dvp/build/host/Timer/debug/FdDrv/libfd_drv.a -pthread -o /tmp/dvp-reporting
 /tmp/dvp-reporting
 ```
 
-The CLI test checks build command planning. The Python tests use simulated replies. The C++ checks use a substitute procedure and in-memory output to exercise reporting and progression. Run the [Host walkthrough](#run-the-timer-procedure-on-host) for actual socket exchanges. For Mc3p substitute `Mc3p` for `Timer` in the build command and executable path.
+The CLI test checks build command planning. DvpBench tests use simulated replies. The C++ checks use a substitute procedure and in-memory output to exercise reporting and progression. Run the [Host walkthrough](#run-the-timer-procedure-on-host) for actual socket exchanges. For Mc3p substitute `Mc3p` for `Timer` in the build command and executable path.
 
 ## Architecture decisions
 

@@ -50,6 +50,7 @@ python3 tools/fd.py ForgeTool build
 python3 tools/fd.py ForgeDriveMC build --device host
 python3 tools/fd.py ForgeDriveMC build --device stm32f401xc --release
 python3 tools/fd.py Dvp build --device host --procedure Timer
+python3 tools/fd.py DvpBench test
 python3 tools/fd.py Dvp build --device stm32f401xc --procedure Mc3p --release
 ```
 
@@ -57,6 +58,7 @@ Each firmware configuration uses an independent cache and generated drivers.
 Do not run simultaneous builds of the same build tree.
 For [Dvp](Dvp/index.md), run the selected procedure and check the
 [command and result sequence](Dvp/Protocol.md) separately from the build.
+[DvpBench](DvpBench/index.md) tests exercise the session with simulated lines. Run the Host walkthrough to check TCP and JUnit collection.
 
 ## Scenario and measurement guidance
 

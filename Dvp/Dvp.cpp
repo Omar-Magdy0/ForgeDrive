@@ -44,9 +44,11 @@ void OnCommand(unsigned int cmd) {
   case CMD_STATUS: return WriteStatus();
   case CMD_RESET: {
     Stop();
-    const uint32_t count = PcdInit();
+    const PcdInfo info = PcdInit();
     WriteChar('N');
-    WriteUint32(count);
+    WriteUint32(info.count);
+    WriteChar(' ');
+    WriteStr(info.id);
     return FinishLine();
   }
   case CMD_PING:

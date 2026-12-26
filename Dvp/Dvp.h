@@ -13,12 +13,16 @@ enum Command {
   CMD_RESET  = 3,
   CMD_PING   = 4,
 };
+struct PcdInfo {
+  const char* id;
+  uint32_t    count;
+};
 constexpr size_t rxBufSz = 64;
 constexpr size_t MaxArgs = 16;
 extern Arg       arg[MaxArgs];
 extern char      rxBuf[rxBufSz];
 extern size_t    argc;
-uint32_t         PcdInit();
+PcdInfo          PcdInit();
 void             PcdCommand(uint32_t num);
 void             PcdLoop(uint32_t idx);
 void             PcdDeinit();
@@ -30,7 +34,7 @@ bool             ParseFloat(const char* s, float& out);
 int32_t          GetInt32(char p, int32_t def = 0);
 uint32_t         GetUint32(char p, uint32_t def = 0);
 float            GetFloat(char p, float def = 0.0f);
-const char*      GetString(char p, const char* def = nullptr);
+const  char*     GetString(char p, const char* def = nullptr);
 void             WriteStatus();
 extern uint32_t  testIdx;
 extern uint32_t  testIdxLast;

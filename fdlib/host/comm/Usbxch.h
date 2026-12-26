@@ -43,7 +43,9 @@ public:
   static std::vector<UsbDeviceInfo>&       Scan();
   static bool                              Init(unsigned int timeout_ms);
   static bool                              DeInit();
-  static Usbxch*                           Connect(const UsbDeviceInfo& device, std::string& error);
+  static Usbxch*                           Connect(const UsbDeviceInfo& device, std::string& error, std::shared_ptr<const std::atomic_bool>* flag = nullptr);
+  // Keep the connection alive for one synchronous operation.
+  static bool WithConnection(Usbxch* device, const std::function<bool(IComm&)>& operation);
   static void                              Disconnect(Usbxch* device);
   static const std::vector<Usbxch*>&       GetConnectedDevices();
   static const std::vector<UsbDeviceInfo>& GetDiscoveredDevices();
@@ -56,7 +58,7 @@ public:
 private:
   static inline libusb_context*                context_ = nullptr;
   static inline std::mutex                     connected_devices_mutex_;
-  static inline bool                           running            = true;
+  static inline std::atomic_bool               running            = true;
   static inline std::vector<Usbxch*>           connected_devices_ = {};
   static inline std::vector<UsbDeviceInfo>     devices            = {};
   static inline std::thread                    event_thread_;

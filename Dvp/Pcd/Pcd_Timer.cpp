@@ -6,7 +6,7 @@ void FdTimerInst_Event(Dut, OnPeriod)() { FdAtomicU32_FetchAdd(&periods, 1); }
 void FdTimerInst_Event(Dut, OnChannel)(unsigned int) {}
 static uint32_t started;
 static uint32_t periodsIdx;
-uint32_t PcdInit() { return Terminal - 1; }
+PcdInfo PcdInit() { return {"Timer", Terminal - 1}; }
 void PcdDeinit() {
   if (periodsIdx) Fd::Dut::Enable(false);
   periodsIdx = 0;
