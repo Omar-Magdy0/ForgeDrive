@@ -31,7 +31,7 @@ set(IMGUI_SRC
     ${IMPLOT_DIR}/implot_demo.cpp
     ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
     ${IMGUI_DIR}/backends/imgui_impl_glfw.cpp
-    ${IMGUIFD_DIR}/ImGuiFileDialog.cpp
+
 )
 
 set(IMGUI_INCLUDES
@@ -51,6 +51,10 @@ find_package(Threads REQUIRED)
 pkg_check_modules(LIBUSB REQUIRED libusb-1.0)
 add_subdirectory(${THIRDPARTY_DIR}/etl etl)
 
+cmake_policy(SET CMP0077 NEW)
+set(FD_RTPLOT_IMGUI ON)
+set(FD_RTPLOT_HDF ON)
+add_subdirectory(${FDLIB_DIR}/util/rtplot rtplot)
 set(MIDDLEWARE_SRC    
     "${FDLIB_DIR}/middleware/Daq/DaqDecoder.cpp"
     "${FDLIB_DIR}/middleware/generated/Daq.npb.c"
@@ -65,6 +69,7 @@ set(MIDDLEWARE_SRC
 set_source_files_properties(Mcp.cpp PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Debug>:-g1>")
 add_executable(${PROJECT_NAME}
     ${CMAKE_SOURCE_DIR}/ForgeTool.cpp
+    DaqTool.cpp
     Mcp.cpp
     Comm.cpp
     ToolRegistration.cpp
@@ -94,6 +99,7 @@ endif()
 
 # Link libusb and threads
 target_link_libraries(${PROJECT_NAME}
+    rtplot_imgui hdfUtil
     ${LIBUSB_LIBRARIES}
     Threads::Threads
     OpenGL::GL 

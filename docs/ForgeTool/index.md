@@ -6,6 +6,7 @@
 |---|---|
 | [Program architecture](Architecture.md) | Connection ownership, device selection, launchable lifetime, GUI rendering and thread boundaries |
 | [FdrpcTool](FdrpcTool.md) | Runtime schema loading, automatic argument and return views, custom controls, request tracking and DAQ discovery |
+| [DaqTool](DaqTool.md) | Live signals, recording, capture and loss diagnostics |
 | [MCP integration](Mcp.md) | Local access, tool arguments, shared state, operation history and component registration |
 | [Verification](Verification.md) | Desktop build, lookup and registration checks, simulated peer and device-session checks |
 
@@ -18,7 +19,7 @@ Build the [desktop target](../Build.md) with `python3 tools/fd.py ForgeTool buil
 3. Search for a method or select a service and method. Check the argument fields, send the request and inspect the return pane. [Follow GetPid](FdrpcTool.md#follow-getpid) for a worked example.
 4. Close the dashboard to stop its tools. Disconnect separately to release the transport.
 
-The desktop currently imports local schemas when the dashboard starts. Device-provided schemas and automatic selection of different dashboards are [extension points](Architecture.md#device-specific-dashboards). Live DAQ display also requires [additional integration](FdrpcTool.md#daq-discovery).
+The desktop currently imports local schemas when the dashboard starts. Device-provided schemas and automatic selection of different dashboards are [extension points](Architecture.md#device-specific-dashboards). Open the DAQ tab for live acquisition and the RPC tab for device calls.
 
 ## Related decisions
 

@@ -17,7 +17,10 @@ public:
   // One outstanding discovery request. Returns an unframed RPC payload.
   size_t        Request(uint32_t now, unsigned char* data, size_t capacity);
   bool          Reply(const unsigned char* data, size_t size);
-  void          Receive(const unsigned char* data, size_t size);
+  uint16_t Method() const { return method; }
+  unsigned Address() const { return Daq::DaqMakeId(stream, channel); }
+  void Descriptor(const unsigned char* data, size_t size);
+  Daq::DecodeEvent Receive(const unsigned char* data, size_t size);
   void          Lost();
   void          Fail() { failed = true; }
   bool          Failed() const { return failed; }

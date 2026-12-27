@@ -19,7 +19,7 @@ The desktop shell manages connections and windows. A launchable owns the tools f
 The [connection page](@${fdBase}$@/ForgeTool/ConnectionPage.cpp) presents USB discovery and TCP setup above the active connections. The [MCP communication adapter](@${fdBase}$@/ForgeTool/CommMcp.cpp) calls the same operations. A successful connection makes a transport available. Starting a dashboard is a separate action.
 
 - **USB** uses `usb:<bus>:<address>`. [Usbxch](@${fdBase}$@/fdlib/host/comm/Usbxch.cpp) owns the device and transfer lifetime. `Snapshot` copies connection metadata under the registry lock. The launchable uses `WithConnection` for attachment and each read or write. A snapshot pointer alone gives no lifetime guarantee.
-- **TCP** uses `tcp:<address>:<port>`. [TcpClient](@${fdBase}$@/fdlib/host/comm/TcpClient.h) keeps shared clients in its registry. Connecting to the same address and port reuses the client. Writes queue on the I/O thread. The launchable polls nonblocking reads and a read can detect EOF.
+- **TCP** uses `tcp:<address>:<port>`. [TcpClient](@${fdBase}$@/fdlib/host/comm/TcpClient.h) keeps shared clients in its registry. Connecting to the same address and port reuses the client. Writes queue on the I/O thread. The launchable receiver thread polls nonblocking reads and can detect EOF.
 
 These IDs identify endpoints for the current session. A USB address can change on reconnection. Resolve the current connection before starting a tool. A launchable borrows its connection and retains a shared disconnect flag.
 
@@ -44,7 +44,7 @@ When adding a device family, apply these boundaries.
 
 Each iteration of the GUI loop follows this order.
 
-1. Poll open launchables. `LaunchFdmc::Poll` checks disconnection, advances the RPC timeout and feeds received bytes to the incremental ABF reader.
+1. Poll open launchables. `LaunchFdmc::Poll` checks disconnection, drains the bounded RPC reply queue, advances RPC timeouts and services DAQ discovery and recording transitions. The receiver owns the incremental ABF reader.
 2. Run a pending MCP handler on the GUI thread. Copy pending shell state to the current frame under `stateMutex`.
 3. Poll GLFW events and begin the ImGui frame. Draw the main menus, navigation, selected page and status area. The Connections page is active. The Launchables page currently has an empty renderer.
 4. Remove closed launchables and call `Launchable::Render` for the rest. The window wrapper calls `RenderImpl` only when ImGui returns a drawable window. Polling continues when the window is minimized.
@@ -52,4 +52,4 @@ Each iteration of the GUI loop follows this order.
 
 The ForgeDriveMC dashboard places request and return panes side by side when two 300-pixel panes plus spacing fit. Otherwise it stacks them. The resource ID identifies the connection. The window name also includes an internal ImGui identity suffix. The shell and launchables record focus and visibility while rendering. [MCP state](Mcp.md#state-history-and-diagnostics) exposes the last rendered context with stable titles.
 
-The GUI thread owns the launchable collection and RPC state. `Exec` queues background work on a separate worker. `SetStatus` publishes pending status under the state lock. That lock protects shell state only. Keep ImGui calls, launchable mutation and RPC operations on the GUI thread. The [MCP handoff](Mcp.md#dispatch-and-registration) follows this rule.
+The GUI thread owns the launchable collection and RPC state. See [DaqTool](DaqTool.md) for acquisition and plot worker ownership. `Exec` queues background work on a separate worker. `SetStatus` publishes pending status under the state lock. That lock protects shell state only. Keep ImGui calls, launchable mutation and RPC operations on the GUI thread. The [MCP handoff](Mcp.md#dispatch-and-registration) follows this rule.

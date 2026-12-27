@@ -337,6 +337,7 @@ void FdrpcTool::Finish(std::string status, std::string detail) {
     if (dispatchErr.size() == 64) dispatchErr.erase(dispatchErr.begin());
     dispatchErr.push_back(status + " " + detail);
   }
+  if (auto callback = std::move(active->completion)) callback(status == "ok" ? active->ret.get() : nullptr);
   active->complete = true;
   active           = nullptr;
 }

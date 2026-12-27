@@ -69,8 +69,4 @@ The request ID travels on the wire. The application operation ID identifies the 
 
 ## DAQ discovery
 
-The [standalone DaqReceiver](@${fdBase}$@/ForgeTool/Fdmc/DaqReceiver.cpp) is compiled and [tested in isolation](@${fdBase}$@/fdlib/test/middleware/test_daq.cpp). It requests the registry, streams and channels one descriptor at a time, configures per-stream decoders and tracks the latest samples. Its independent discovery timeout is 3000 ms when polled. See the [DAQ contract](../fdlib/middleware/Daq.md#discovery-and-wire-format).
-
-The current launchable routes only RPC frames. It has no live DAQ receiver or plot. The standalone receiver builds unframed discovery requests and matches replies using the high request-ID bit. Its assumption that interactive IDs stay in the lower half conflicts with `FdrpcTool::Call`, which increments a full 16-bit counter.
-
-Before connecting this receiver to a device session, route descriptor and synchronization RPCs through FdrpcTool. Give the receiver the resulting metadata and route sample frames separately to its decoder. The integration needs a way to deliver completed discovery results to the receiver and coordinate its sequence with interactive calls. Verify changing values and loss recovery before claiming live acquisition.
+[LaunchFdmc](@${fdBase}$@/ForgeTool/Fdmc/Fdmc.cpp) uses the direct RPC slot for GetRegistry, GetStream, GetChannel and StreamSync. The completion callback receives the parsed response during Finish. The descriptor adapter serializes it for the existing nanopb validation in DaqReceiver. Discovery walks the stream count and each channel count in order. The schema defines no page token. The isolated receiver's request encoder is used only by its standalone tests. See [DaqTool](DaqTool.md).

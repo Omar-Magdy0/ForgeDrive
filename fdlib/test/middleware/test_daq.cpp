@@ -845,3 +845,150 @@ TEST_CASE("DAQ mixes packing modes independently of predictors within one batch"
     }
   }
 }
+#ifdef TEST_DAQ_TOOL
+#include "DaqTool.h"
+#include <H5Cpp.h>
+#include <filesystem>
+namespace {
+void Discover(DaqTool& tool) {
+  auto descriptor = [&](const pb_msgdesc_t* message, const void* value) {
+    Byte data[254];
+    auto out = pb_ostream_from_buffer(data, sizeof data);
+    REQUIRE(pb_encode(&out, message, value));
+    tool.registry.Descriptor(data, out.bytes_written);
+  };
+  RegistryInfo info{2};
+  descriptor(&RegistryInfo_msg, &info);
+  for (unsigned i = 0; i < 2; ++i) {
+    StreamRet stream{DaqError_None, true, streams[i].desc};
+    descriptor(&StreamRet_msg, &stream);
+    for (unsigned j = 0; j < stream.stream.channelCount; ++j) {
+      ChannelRet channel{DaqError_None, true, streams[i].channels[j]};
+      descriptor(&ChannelRet_msg, &channel);
+    }
+  }
+  REQUIRE(tool.registry.Ready());
+  tool.Configure();
+}
+} // namespace
+TEST_CASE("DaqTool records independent physical streams without a plot consumer", "[daq]") {
+  DaqTool tool(1);
+  Discover(tool);
+  tool.streams[0].selected[1] = false;
+  const auto path             = std::filesystem::temp_directory_path() / ("daq-" + std::to_string(DaqTool::Clock::now().time_since_epoch().count()) + ".h5");
+  auto       wait             = [&] {
+    while (tool.Busy()) {
+      tool.UpdateRecording();
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+  };
+  REQUIRE(tool.Start(path.string()));
+  wait();
+  REQUIRE(tool.Recording());
+  Mixed pwm({1, 0, 0});
+  One   xmc({1, 0, 0});
+  REQUIRE(pwm.SetSampleRate(20000));
+  REQUIRE(xmc.SetSampleRate(4000));
+  Buffer buffer;
+  auto   send = [&](auto& codec, unsigned count) {
+    for (unsigned i = 0; i < count; ++i) {
+      buffer.Frame(codec);
+      tool.Receive(buffer.bytes, buffer.out.size());
+    }
+  };
+  REQUIRE(pwm.Push({-16384, 0, 1.25f}, UINT32_MAX));
+  REQUIRE(xmc.Push({0x80000000}));
+  send(pwm, 4);
+  send(xmc, 2);
+  REQUIRE(pwm.Push({16384, 0, 2.f}, 0));
+  send(pwm, 3);
+  REQUIRE(pwm.Push({0, 0, 3.f}, 3));
+  send(pwm, 4);
+  REQUIRE(tool.streams[0].missing == 2);
+  REQUIRE(tool.streams[0].skipped == 2);
+  REQUIRE(tool.Stop());
+  wait();
+  REQUIRE(tool.Stats().persistedRows == 4);
+  REQUIRE(tool.Stats().droppedRows == 0);
+  {
+    H5::H5File file(path.string(), H5F_ACC_RDONLY);
+    float      values[3]{};
+    int64_t    times[3]{};
+    uint8_t    gaps[3]{};
+    file.openDataSet("/groups/stream_0/time_ns").read(times, H5::PredType::NATIVE_INT64);
+    file.openDataSet("/groups/stream_0/signals/0_a").read(values, H5::PredType::NATIVE_FLOAT);
+    file.openDataSet("/groups/stream_0/signals/gap").read(gaps, H5::PredType::NATIVE_UINT8);
+    REQUIRE(times[0] == 0);
+    REQUIRE(times[1] == 50000);
+    REQUIRE(times[2] == 200000);
+    REQUIRE(values[0] == -0.5f);
+    REQUIRE(values[1] == 0.5f);
+    REQUIRE(gaps[2] == 1);
+    REQUIRE_FALSE(file.nameExists("/groups/stream_0/signals/1_b"));
+    file.openDataSet("/groups/stream_1/signals/0_d").read(values, H5::PredType::NATIVE_FLOAT);
+    REQUIRE(values[0] == 0.5f);
+  }
+  std::filesystem::remove(path);
+  REQUIRE(tool.Start((path / "missing").string()));
+  wait();
+  REQUIRE_FALSE(tool.Recording());
+  REQUIRE_FALSE(tool.error.empty());
+}
+TEST_CASE("DaqTool sustains concurrent plotting and recording across independent streams", "[daq]") {
+  DaqTool tool;
+  Discover(tool);
+  const auto path = std::filesystem::temp_directory_path() / ("daq-stress-" + std::to_string(DaqTool::Clock::now().time_since_epoch().count()) + ".h5");
+  REQUIRE(tool.Start(path.string(), 128));
+  while (tool.Busy()) {
+    tool.UpdateRecording();
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  REQUIRE(tool.Recording());
+  Mixed pwm({5, 0, 0});
+  One   xmc({1, 0, 0});
+  REQUIRE(pwm.SetSampleRate(20000));
+  REQUIRE(xmc.SetSampleRate(4000));
+  std::jthread display([&](std::stop_token stop) {
+    while (!stop.stop_requested()) {
+      tool.UpdatePlot();
+      std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+  });
+  Buffer       buffer;
+  auto         send = [&](auto& codec, unsigned count) {
+    for (unsigned i = 0; i < count; ++i) {
+      buffer.Frame(codec);
+      tool.Receive(buffer.bytes, buffer.out.size());
+    }
+  };
+  const auto start = DaqTool::Clock::now();
+  for (unsigned batch = 0; batch < 20000; ++batch) {
+    for (unsigned j = 0; j < 5; ++j) REQUIRE(pwm.Push({int16_t(j), batch, float(j)}));
+    REQUIRE(xmc.Push({batch}));
+    send(pwm, batch ? 3 : 4);
+    send(xmc, batch ? 1 : 2);
+    if (batch % 1000 == 0) {
+      RtPlot::Settings settings;
+      settings.decimation = 1 + batch / 1000;
+      tool.streams[0].plot->RequestConfigure(settings);
+      REQUIRE(tool.Stats().droppedRows == 0);
+    }
+  }
+  display.request_stop();
+  display.join();
+  REQUIRE(tool.Stop());
+  while (tool.Busy()) {
+    tool.UpdateRecording();
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  auto       stats   = tool.Stats();
+  const auto seconds = std::chrono::duration<double>(DaqTool::Clock::now() - start).count();
+  UNSCOPED_INFO("Rows/s including finalization " << stats.persistedRows / seconds << " peak " << stats.peakRows);
+  REQUIRE(tool.streams[0].rows == 100000);
+  REQUIRE(tool.streams[1].rows == 20000);
+  REQUIRE(tool.errors == 0);
+  REQUIRE(stats.persistedRows == 120000);
+  REQUIRE(stats.droppedRows == 0);
+  std::filesystem::remove(path);
+}
+#endif

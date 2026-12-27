@@ -54,7 +54,13 @@ bool DaqReceiver::Reply(const unsigned char* p, size_t len) {
     Fail();
     return true;
   }
-  auto  in = pb_istream_from_buffer(p + 4, len - 4);
+  Descriptor(p + 4, len - 4);
+  return true;
+}
+void DaqReceiver::Descriptor(const unsigned char* data, size_t size) {
+  if (!method || failed) return;
+  const auto id = method;
+  auto in = pb_istream_from_buffer(data, size);
   auto& s  = streams[stream];
   if (id == Registry) {
     RegistryInfo r{};
@@ -88,7 +94,6 @@ bool DaqReceiver::Reply(const unsigned char* p, size_t len) {
       }
     }
   }
-  return true;
 }
 void DaqReceiver::Lost() {
   for (size_t i = 0; i < stream; ++i) {
@@ -96,12 +101,12 @@ void DaqReceiver::Lost() {
     streams[i].hasLatest = false;
   }
 }
-void DaqReceiver::Receive(const unsigned char* data, size_t size) {
-  if (!data || !size) return Lost();
+Daq::DecodeEvent DaqReceiver::Receive(const unsigned char* data, size_t size) {
+  if (!data || !size) { Lost(); return Daq::DecodeEvent::Invalid; }
   const auto id = Daq::DaqGetStreamId(data[0]);
   if (id >= stream) {
     if (Ready()) Lost();
-    return;
+    return Daq::DecodeEvent::Invalid;
   }
   auto&      s     = streams[id];
   const auto event = s.decoder.Decode(data, size);
@@ -109,4 +114,5 @@ void DaqReceiver::Receive(const unsigned char* data, size_t size) {
     for (size_t i = 0; i < s.desc.channelCount; ++i) s.decoder.SampleBits(i, s.decoder.Count() - 1, s.latest[i]);
     s.hasLatest = true;
   } else if (!s.decoder.Synced() || event == Daq::DecodeEvent::Sync) s.hasLatest = false;
+  return event;
 }

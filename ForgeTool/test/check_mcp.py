@@ -17,6 +17,11 @@ def simulate(listener):
     with listener.accept()[0] as conn, conn.makefile("rb") as stream:
         header = stream.read(5)
         payload = stream.read(header[2])
+        # An empty registry leaves the interactive RPC slot available.
+        assert header[1] == 120 and payload[:2] == bytes([64, 31])
+        conn.sendall(header + payload)
+        header = stream.read(5)
+        payload = stream.read(header[2])
         assert header[1] == 120 and payload[0] == 13
         conn.sendall(header + payload)
         stream.read()
@@ -47,7 +52,7 @@ async def verify(listener):
                 assert bool(result.is_error) == fail
                 return text if fail else json.loads(text)
 
-            assert {t.name for t in tools} == {"comm", "launch", "rpc", "state", "logs", "history"}
+            assert {t.name for t in tools} == {"comm", "launch", "rpc", "state", "logs", "history", "daq"}
             schemas = {tool.name: tool.input_schema for tool in tools}
             assert set(schemas["comm"]["properties"]["action"]["enum"]) == {
                 "list", "usb/discover", "usb/connect", "usb/disconnect", "tcp/connect", "tcp/disconnect"
@@ -83,6 +88,7 @@ async def verify(listener):
             assert window["id"] == connection and window["title"] == "ForgeDriveMC:" + connection
             assert isinstance(window["visible"], bool)
             assert gui.get("focused") in (None, "ForgeDrive", window["title"])
+            assert (await call("daq", "status", id=connection))["discovery"] == "ready"
             query = {"id": connection, "name": "Pid"}
             matches = await call("rpc", "search", **query)
             assert matches["items"] == sorted(matches["items"])

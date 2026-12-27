@@ -112,8 +112,8 @@ void Scope::RecordingControls() {
     ImGui::EndCombo();
   }
   ImGui::BeginDisabled(!count || !destination[0]);
-  if (!active && ImGui::Button("Start recording")) recording->Start(destination, selected);
-  if (!active) ImGui::SameLine();
+  if (!captureOnly && !active && ImGui::Button("Start recording")) recording->Start(destination, selected);
+  if (!captureOnly && !active) ImGui::SameLine();
   ImGui::BeginDisabled(frame.traces.empty());
   if (ImGui::Button(frame.triggerUs ? "Export trigger" : "Export window")) ExportCapture(destination, selected, exportPanel);
   ImGui::EndDisabled();

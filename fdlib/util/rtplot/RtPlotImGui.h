@@ -18,6 +18,7 @@ public:
   explicit Scope(Plot& plot, std::size_t panels = 1, Settings settings = {});
 #ifdef FD_RTPLOT_HDF
   explicit Scope(Recording& recording, std::size_t panels = 1, Settings settings = {});
+  bool captureOnly = false;
   bool ExportCapture(const std::string& path, const std::vector<bool>& selected, std::size_t panel = 0);
 #endif
   void            Draw(ImVec2 size = {});

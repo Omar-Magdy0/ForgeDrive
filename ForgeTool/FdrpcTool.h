@@ -9,6 +9,7 @@
 #include <google/protobuf/descriptor.h>
 #include <google/protobuf/dynamic_message.h>
 #include <memory>
+#include <functional>
 #include <span>
 #include <string_view>
 #include <unordered_set>
@@ -46,6 +47,7 @@ public:
   using Field   = google::protobuf::FieldDescriptor;
   using Clock   = std::chrono::steady_clock;
   struct CallHandle {
+    std::function<void(const Message*)> completion;
     uint16_t                 rid;
     std::unique_ptr<Message> arg;
     std::unique_ptr<Message> ret;
@@ -125,6 +127,7 @@ public:
   const Method*              Selected() const;
   void                       Select(const Method* method);
   void                       Prepare(const Method* method, const std::string& args);
+  void OnReply(std::function<void(const Message*)> callback) { direct.completion = std::move(callback); }
   bool                       Busy() const { return active != nullptr; }
   unsigned long long         OperationId() const { return direct.operation; }
   void                       Cancel(std::string reason);
