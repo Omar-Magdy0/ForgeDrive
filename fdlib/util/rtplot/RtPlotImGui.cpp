@@ -1,0 +1,261 @@
+#include "RtPlotImGui.h"
+#include <algorithm>
+#include <cmath>
+#include <implot.h>
+#include <stdexcept>
+namespace RtPlot {
+namespace {
+bool        Valid(Range range) { return range.min < range.max && std::isfinite(range.max - range.min); }
+bool        Changed(Range a, Range b) { return a.min != b.min || a.max != b.max; }
+ImPlotPoint GetPoint(int index, void* data) {
+  const auto& point = static_cast<const Point*>(data)[index];
+  return {point.timeUs, point.value};
+}
+} // namespace
+Scope::Scope(Plot& plot, std::size_t count, Settings settings) : plot(plot), panels(count), channels(plot.Signals().size()), traces(channels.size()) {
+  if (!count) throw std::invalid_argument("empty panel list");
+  for (std::size_t id = 0; id < channels.size(); ++id) {
+    const auto& signal  = plot.Signals()[id];
+    auto&       channel = channels[id];
+    channel.visible     = signal.enabled;
+    channel.panel       = id % count;
+    channel.color       = ImColor::HSV(std::fmod(id * 0.618034f, 1.0f), 0.65f, 0.95f);
+    traces[id].label    = signal.name + (signal.unit.empty() ? "" : " (" + signal.unit + ")") + "##" + std::to_string(id);
+  }
+  SetTrigger(settings);
+  ResetLimits();
+}
+void Scope::SetTrigger(Settings settings) {
+  plot.RequestConfigure(settings);
+  draft = trigger = settings;
+  invalid         = false;
+}
+void Scope::SetChannel(std::size_t id, Channel channel) {
+  if (channel.panel >= panels.size() || channel.axis < 0 || channel.axis > 2 || (channel.visible && !plot.Signals().at(id).enabled))
+    throw std::invalid_argument("invalid channel");
+  auto& old = channels.at(id);
+  if (channel.visible && (!old.visible || old.panel != channel.panel || old.axis != channel.axis)) panels[channel.panel].fit[channel.axis] = true;
+  old = channel;
+}
+std::size_t Scope::TimePanel(std::size_t panel) const {
+  if (panel >= panels.size()) throw std::out_of_range("invalid panel");
+  return linked ? 0 : panel;
+}
+void Scope::SetLinked(bool enabled) {
+  if (linked == enabled) return;
+  if (!enabled) {
+    for (auto& panel : panels) {
+      panel.time   = panels.front().time;
+      panel.follow = panels.front().follow;
+    }
+  }
+  linked = enabled;
+}
+void Scope::SetTime(std::size_t panel, Range range) {
+  if (!Valid(range)) throw std::invalid_argument("invalid time range");
+  auto& view  = panels[TimePanel(panel)];
+  view.time   = range;
+  view.follow = false;
+}
+Range Scope::GetTime(std::size_t panel) const { return panels[TimePanel(panel)].time; }
+bool  Scope::Following(std::size_t panel) const { return panels[TimePanel(panel)].follow; }
+void  Scope::SetFollow(std::size_t panel, bool enabled) {
+  auto& view  = panels[TimePanel(panel)];
+  view.follow = enabled;
+  if (enabled) SetWindow(panel, view.time.max - view.time.min);
+}
+void Scope::SetWindow(std::size_t panel, double widthUs) {
+  auto&        view = panels[TimePanel(panel)];
+  const double end  = view.follow ? double(frame.endUs) : view.time.max;
+  const Range  range{end - widthUs, end};
+  if (!Valid(range)) throw std::invalid_argument("invalid window");
+  view.time = range;
+}
+void Scope::SetVertical(std::size_t panel, int axis, Range range) {
+  if (!Valid(range)) throw std::invalid_argument("invalid vertical range");
+  auto& view             = panels.at(panel);
+  view.vertical.at(axis) = range;
+  view.fit.at(axis)      = false;
+}
+Range Scope::GetVertical(std::size_t panel, int axis) const { return panels.at(panel).vertical.at(axis); }
+void  Scope::Autoscale() {
+  for (auto& panel : panels) panel.fit.fill(true);
+}
+void Scope::ResetLimits() {
+  const double width = std::max(1.0, double(trigger.preUs) + trigger.postUs);
+  for (auto& panel : panels) {
+    panel      = Panel{};
+    panel.time = {double(frame.endUs) - width, double(frame.endUs)};
+  }
+}
+void Scope::TriggerControls() {
+  if (!ImGui::CollapsingHeader("Trigger")) return;
+  int mode = int(draft.mode);
+  if (ImGui::Combo("Mode", &mode, "Free\0Auto\0Normal\0Single\0")) draft.mode = Mode(mode);
+  const auto& signals = plot.Signals();
+  if (ImGui::BeginCombo("Source", signals[draft.source].name.c_str())) {
+    for (std::size_t id = 0; id < signals.size(); ++id) {
+      if (!signals[id].enabled) continue;
+      ImGui::PushID(int(id));
+      if (ImGui::Selectable(signals[id].name.c_str(), id == draft.source)) draft.source = id;
+      ImGui::PopID();
+    }
+    ImGui::EndCombo();
+  }
+  int edge = int(draft.edge);
+  if (ImGui::Combo("Edge", &edge, "Rising\0Falling\0")) draft.edge = Edge(edge);
+  ImGui::InputDouble("Level", &draft.level);
+  ImGui::InputDouble("Hysteresis", &draft.hysteresis);
+  ImGui::InputScalar("Pre-trigger (us)", ImGuiDataType_S64, &draft.preUs);
+  ImGui::InputScalar("Post-trigger (us)", ImGuiDataType_S64, &draft.postUs);
+  ImGui::InputScalar("Holdoff (us)", ImGuiDataType_S64, &draft.holdoffUs);
+  auto timeout    = draft.timeout.count();
+  auto completion = draft.completionTimeout.count();
+  if (ImGui::InputScalar("Auto timeout (ms)", ImGuiDataType_S64, &timeout)) draft.timeout = std::chrono::milliseconds(timeout);
+  if (ImGui::InputScalar("Completion timeout (ms)", ImGuiDataType_S64, &completion)) draft.completionTimeout = std::chrono::milliseconds(completion);
+  if (ImGui::Button("Apply / rearm")) {
+    try {
+      SetTrigger(draft);
+      ResetLimits();
+    } catch (const std::invalid_argument&) { invalid = true; }
+  }
+  if (invalid) ImGui::TextUnformatted("Check trigger source, levels, durations and timeouts.");
+}
+void Scope::Controls() {
+  if (ImGui::Button(running ? "Pause" : "Run")) SetRunning(!running);
+  ImGui::SameLine();
+  if (ImGui::Button("Live")) {
+    SetRunning(true);
+    for (std::size_t i = 0; i < panels.size(); ++i) SetFollow(i, true);
+  }
+  ImGui::SameLine();
+  if (ImGui::Button("Autoscale")) Autoscale();
+  ImGui::SameLine();
+  if (ImGui::Button("Reset limits")) ResetLimits();
+  if (panels.size() > 1) {
+    bool link = linked;
+    if (ImGui::Checkbox("Link time axes", &link)) SetLinked(link);
+    ImGui::SameLine();
+    int arrangement = int(layout);
+    ImGui::SetNextItemWidth(140);
+    if (ImGui::Combo("Layout", &arrangement, "Stacked\0Side by side\0")) SetLayout(Layout(arrangement));
+  }
+  if (frame.timedOut) ImGui::TextUnformatted("Capture timed out");
+  for (auto id : frame.incomplete) ImGui::Text("Incomplete: %s", plot.Signals()[id].name.c_str());
+  if (ImGui::CollapsingHeader("Time range")) {
+    for (std::size_t i = 0; i < (linked ? 1 : panels.size()); ++i) {
+      ImGui::PushID(int(i));
+      if (!linked) ImGui::Text("Plot %zu", i + 1);
+      bool follow = Following(i);
+      if (ImGui::Checkbox("Follow", &follow)) SetFollow(i, follow);
+      auto   range = GetTime(i);
+      double width = range.max - range.min;
+      if (ImGui::InputDouble("Window (us)", &width, 0, 0, "%.6g", ImGuiInputTextFlags_EnterReturnsTrue) && Valid({range.max - width, range.max}))
+        SetWindow(i, width);
+      double limits[] = {range.min, range.max};
+      if (ImGui::InputScalarN("Limits (us)", ImGuiDataType_Double, limits, 2, nullptr, nullptr, "%.6f", ImGuiInputTextFlags_EnterReturnsTrue) &&
+          Valid({limits[0], limits[1]}))
+        SetTime(i, {limits[0], limits[1]});
+      ImGui::PopID();
+    }
+  }
+  if (ImGui::CollapsingHeader("Signals")) {
+    for (std::size_t id = 0; id < channels.size(); ++id) {
+      if (!plot.Signals()[id].enabled) continue;
+      ImGui::PushID(int(id));
+      auto channel = channels[id];
+      ImGui::Checkbox(traces[id].label.c_str(), &channel.visible);
+      ImGui::SameLine();
+      ImGui::ColorEdit3("##color", &channel.color.x, ImGuiColorEditFlags_NoInputs);
+      ImGui::SameLine();
+      int panel = int(channel.panel) + 1;
+      ImGui::SetNextItemWidth(90);
+      if (ImGui::InputInt("Plot", &panel)) channel.panel = std::clamp(panel, 1, int(panels.size())) - 1;
+      ImGui::SameLine();
+      ImGui::SetNextItemWidth(70);
+      ImGui::Combo("Axis", &channel.axis, "Y1\0Y2\0Y3\0");
+      SetChannel(id, channel);
+      ImGui::PopID();
+    }
+  }
+  TriggerControls();
+}
+void Scope::DrawPanel(std::size_t panel, ImVec2 size) {
+  auto&               view   = panels[panel];
+  auto&               time   = panels[TimePanel(panel)];
+  const auto          before = time.time;
+  std::array<bool, 3> used{};
+  for (const auto& channel : channels) {
+    if (channel.visible && channel.panel == panel) used[channel.axis] = true;
+  }
+  for (int axis = 0; axis < 3; ++axis) {
+    if (used[axis] && view.fit[axis] && !frame.traces.empty()) ImPlot::SetNextAxisToFit(ImAxis_Y1 + axis);
+  }
+  if (!ImPlot::BeginPlot("##scope", size)) return;
+  ImPlot::SetupAxis(ImAxis_X1, "Time (us)");
+  ImPlot::SetupAxisLinks(ImAxis_X1, &time.time.min, &time.time.max);
+  ImPlot::SetupLegend(ImPlotLocation_NorthWest, ImPlotLegendFlags_NoButtons);
+  for (int axis = 0; axis < 3; ++axis) {
+    if (!used[axis] && axis != 0) continue;
+    const auto flags = axis ? ImPlotAxisFlags_AuxDefault : ImPlotAxisFlags_None;
+    ImPlot::SetupAxis(ImAxis_Y1 + axis, nullptr, flags | ImPlotAxisFlags_RangeFit);
+    auto& range = view.vertical[axis];
+    ImPlot::SetupAxisLinks(ImAxis_Y1 + axis, &range.min, &range.max);
+  }
+  const auto  limits = ImPlot::GetPlotLimits().X;
+  const Range window{limits.Min, limits.Max};
+  const auto  pixels = std::size_t(std::max(1.0f, ImPlot::GetPlotSize().x));
+  for (std::size_t id = 0; id < channels.size(); ++id) {
+    const auto& channel = channels[id];
+    if (!channel.visible || channel.panel != panel || frame.traces.empty()) continue;
+    auto& trace = traces[id];
+    if (trace.pixels != pixels || Changed(trace.window, window)) {
+      Reduce(frame.traces[id], window, pixels, trace.points);
+      trace.window = window;
+      trace.pixels = pixels;
+    }
+    ImPlot::SetAxis(ImAxis_Y1 + channel.axis);
+    ImPlotSpec spec;
+    spec.LineColor  = channel.color;
+    spec.LineWeight = 1.5f;
+    if (trace.points.size() <= pixels / 4) {
+      spec.Marker     = ImPlotMarker_Circle;
+      spec.MarkerSize = 2;
+    }
+    ImPlot::PlotLineG(trace.label.c_str(), GetPoint, trace.points.data(), int(trace.points.size()), spec);
+    if (!trace.points.empty()) view.fit[channel.axis] = false;
+  }
+  if (frame.triggerUs) {
+    const double crossing = *frame.triggerUs;
+    ImPlot::PlotInfLines("##trigger", &crossing, 1, {ImPlotProp_Flags, ImPlotItemFlags_NoFit | ImPlotItemFlags_NoLegend});
+  }
+  ImPlot::EndPlot();
+  if (Changed(before, time.time)) time.follow = false;
+}
+void Scope::Draw(ImVec2 size) {
+  ImGui::PushID(this);
+  if (running && plot.TryTake(frame)) {
+    for (auto& trace : traces) trace.pixels = 0;
+    for (std::size_t i = 0; i < panels.size(); ++i) {
+      if (Following(i)) SetFollow(i, true);
+    }
+  }
+  Controls();
+  const auto available = ImGui::GetContentRegionAvail();
+  if (size.x <= 0) size.x = available.x;
+  if (size.y <= 0) size.y = available.y;
+  const auto spacing = ImGui::GetStyle().ItemSpacing;
+  const auto count   = float(panels.size());
+  if (layout == Layout::Stacked) size.y = (size.y - spacing.y * (count - 1)) / count;
+  else size.x = (size.x - spacing.x * (count - 1)) / count;
+  size.x = std::max(160.0f, size.x);
+  size.y = std::max(120.0f, size.y);
+  for (std::size_t i = 0; i < panels.size(); ++i) {
+    if (i && layout == Layout::SideBySide) ImGui::SameLine();
+    ImGui::PushID(int(i));
+    DrawPanel(i, size);
+    ImGui::PopID();
+  }
+  ImGui::PopID();
+}
+} // namespace RtPlot

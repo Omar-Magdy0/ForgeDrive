@@ -108,3 +108,19 @@ foreach(target atomic_tests atomic_fallback_tests)
     target_include_directories(${target} SYSTEM PRIVATE "${FDLIB_DIR}/driver")
 endforeach()
 target_compile_definitions(atomic_fallback_tests PRIVATE FD_USE_NATIVE_ATOMICS=0 FD_HAS_STD_ATOMIC=0)
+
+add_subdirectory(util/rtplot)
+add_fd_test(rtplot_tests test/util/test_rtplot.cpp)
+target_link_libraries(rtplot_tests PRIVATE rtplot)
+if(FD_RTPLOT_IMGUI)
+    set(RTPLOT_GUI_DIR "${FDLIB_DIR}/../thirdparty")
+    add_fd_test(rtplot_imgui_tests
+        test/util/test_rtplot_imgui.cpp
+        ${RTPLOT_GUI_DIR}/imgui/imgui.cpp
+        ${RTPLOT_GUI_DIR}/imgui/imgui_draw.cpp
+        ${RTPLOT_GUI_DIR}/imgui/imgui_tables.cpp
+        ${RTPLOT_GUI_DIR}/imgui/imgui_widgets.cpp
+        ${RTPLOT_GUI_DIR}/implot/implot.cpp
+        ${RTPLOT_GUI_DIR}/implot/implot_items.cpp)
+    target_link_libraries(rtplot_imgui_tests PRIVATE rtplot_imgui)
+endif()
