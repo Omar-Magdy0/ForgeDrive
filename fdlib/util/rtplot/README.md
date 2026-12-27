@@ -32,6 +32,29 @@ independent timebases or acquisition groups. Each has its own trigger, deadlines
 locks and publication slot. Schedule each independently. No resampling or clock
 alignment is performed.
 
+## Acquisition time
+
+The consumer supplies a nonnegative microsecond timeline for each group.
+`Push` and `PushRow` advance acquisition time to the newest input timestamp,
+including skipped samples. A batch progresses one timestamp at a time.
+Independent streams may arrive behind the group time. Their ordering is checked
+per stream and they cannot move group time backwards.
+
+Use `group.AdvanceTime(nowUs)` to report progress without a sample. It accepts
+equal timestamps and rejects negative or backward values without mutation.
+For an arbitrary time origin, call it before configuring the group or supply
+the first sample. A paused source can stop advancing or repeat the same time.
+To restart the timeline, call `Reset()` before supplying the new origin.
+
+A real-time producer can convert a monotonic clock to microseconds. SIL uses
+the motor model's simulation time. A device or playback producer can use its
+own timestamps, advancing between samples when appropriate. All time values
+within a group must share the same origin. Each group progresses independently.
+
+`Update(frame)` and `Publish()` take no time arguments. Neither reads a clock
+nor advances acquisition time. Host scheduling determines when frames are copied
+and rendered. It cannot expire a timeout or change the accepted trigger sequence.
+
 ## Ingestion and timestamps
 
 Use nonnegative microseconds on a common timeline within a group. The default
@@ -48,7 +71,7 @@ borrowed only during the call. Invalid IDs, wrong delivery methods, null nonempt
 inputs, incorrect row widths, nonfinite values, negative timestamps and backward
 timestamps reject the entire call. Trigger source timestamps must leave room for
 the configured post interval. Ordering is checked per independent signal or
-shared row stream. Equal timestamps are retained in arrival order. A forward
+shared row stream. Equal timestamps are accepted in arrival order. A forward
 jump preserves history. Set `gapBefore` on the first sample or row after a known
 gap to mark a segment boundary and prevent a trigger crossing that gap.
 
@@ -56,9 +79,28 @@ Call `Reset()` for a known clock restart. It clears this group’s histories,
 pending capture, trigger arming, holdoff and unpublished frame. Caller-owned
 frames remain valid. A completed Single remains held until `Configure`.
 
+## Acquisition decimation
+
+Set `Settings::decimation` or edit **Decimation (1:N)** under Trigger and click
+**Apply / rearm**. The default is 1. Each independent stream or shared row group
+stores its first sample and then every Nth input. A gap or reset restarts the
+count. Changing N clears retained history and cancels the pending capture.
+Allow the pre-trigger window to refill before relying on a complete capture.
+A factor of zero is invalid.
+
+Ordering, trigger detection and capture completion use every input timestamp.
+A crossing can fall between stored samples. Decimation can omit short pulses
+and alias high-frequency content. Use it for slow signals. Display reduction
+runs separately on retained samples.
+
+At 20 kHz, a factor of 5 stores 4 kHz (250 us per row). A 200000 us pre-trigger
+and 800000 us post-trigger window needs at most 4001 rows, including endpoints.
+Use a completion timeout longer than the post-trigger interval, for example
+1500 ms of acquisition time. Simulation speed does not change this setting.
+
 ## Capture
 
-`Configure` preserves history, cancels pending work and rearms from subsequent
+`Configure` preserves history when decimation is unchanged, cancels pending work and rearms from subsequent
 samples. Invalid source IDs, disabled trigger sources, negative durations,
 overflowing window widths, nonpositive timeouts, nonfinite levels or invalid
 hysteresis throw `std::invalid_argument`.
@@ -66,31 +108,31 @@ hysteresis throw `std::invalid_argument`.
 Rising arms strictly below the level at or below level minus hysteresis and fires
 at or above the level. Falling reverses the comparisons. The crossing sample
 supplies the trigger timestamp. Holdoff measures sample time since the last
-published trigger. Detection runs during ingestion, including inside batches.
+accepted trigger. Detection runs during ingestion, including inside batches.
 
-- Free ends at the newest timestamp in the group.
+- Free ends at the newest stored timestamp in the group.
 - Normal selects the first eligible crossing. The inclusive window spans
   `triggerUs - preUs` through `triggerUs + postUs`.
 - Single captures once and holds. Ingestion continues.
 - Auto follows Normal. Without a pending trigger, `timeout` allows a rolling
-  update after the interval since configuration or the last update.
+  view after the interval since configuration or the last completed capture.
+  If time is unknown at configuration, the first time input starts the interval.
+  Once eligible, the rolling view follows new data until the next trigger.
 
 A capture completes when every enabled stream reaches or passes the end of
 the window. Otherwise `completionTimeout` expires relative to trigger arrival.
-Both timeouts default to 500 ms. Use the same steady clock for ingestion and
-visualization calls. A batch has one arrival time. Polling `Update` or `Publish`
-checks deadlines even when acquisition stops. Samples arriving at or after the
-completion deadline cannot extend a timed-out capture. `Frame::timedOut` indicates
-expiry and `incomplete` lists signal IDs that missed the boundary or lost rows
-to capacity limits. A gap is represented by its sample marker.
+Both timeouts default to 500 ms of acquisition time. Completion is measured
+from the crossing timestamp. A sample at or beyond the deadline cannot extend
+an expired capture. Time advancement alone can expire a pending capture but
+cannot supply missing samples. `Frame::timedOut` indicates expiry and
+`incomplete` lists signals missing the boundary or rows lost to capacity limits.
 
-Only one capture is retained. Further crossings are ignored until the capture
-is consumed by `Update` or `Publish`. Each rolling history reserves another
-capacity of storage for capture rows displaced by wraparound. This protects
-available pre-trigger data without copying the window at trigger time. If the
-window exceeds capacity, the earliest selected rows take priority. Size histories
-for the full window and any delivery skew. Data already overwritten before the
-trigger cannot be recovered.
+Normal and Auto rearm on acquisition completion. Crossings during an active
+capture are ignored. A newer completed capture replaces the previous unread
+one. One active, one unread and one being copied can coexist. Each history
+reserves three additional capacities for capture data displaced by wraparound.
+When a window exceeds capacity the earliest selected rows take priority.
+Size histories for the full window and delivery skew.
 
 ## Visualization and ownership
 
@@ -152,6 +194,12 @@ Pause holds the displayed frame. Run resumes consuming snapshots. Live also
 resumes following the newest frame end. ImPlot drag, wheel zoom and box selection
 operate on the plot or individual axes. Horizontal navigation disables follow
 for the affected time range. Vertical navigation leaves it enabled.
+
+The horizontal axis shows elapsed time from the visible left edge. Its scale
+stays fixed as live frames advance. The display chooses microseconds, milliseconds
+or seconds from the window width. Start shows the absolute left edge in seconds
+once for linked plots or above each independent plot. Numeric time controls and
+the API use absolute microseconds.
 `SetTime` selects absolute microsecond limits and disables follow.
 `SetWindow` changes width while keeping the right edge fixed. Press Enter to
 commit numeric time edits. Linked panels share the first panel's time and follow
@@ -162,7 +210,12 @@ panel reaches previously drawn panels on the next render pass.
 live follow and the configured capture width. Trigger edits are staged until
 Apply / rearm. Construction and `SetTrigger` use `Plot::RequestConfigure`.
 This validates immediately and queues the latest settings for the next
-`Publish` or `Update`. The worker applies them before producing a frame.
+`Publish` or `Update`. The next acquisition operation or visualization pass applies them between batches.
+When an acquisition owner resets its timebase, call `Scope::Clear()` on the GUI
+thread to discard the displayed frame, restore live limits and request a Single
+rearm if needed. This also clears a paused frame. The acquisition owner calls
+`Plot::Reset()` separately.
+
 The GUI uses only the short publication lock and holds no acquisition locks
 during drawing. Keep scope state on the GUI thread. Use `Publish` even during
 pause so acquisition and configuration continue.

@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <mutex>
@@ -41,6 +42,7 @@ struct Settings {
   Time                      holdoffUs  = 0;
   std::chrono::milliseconds timeout{500};
   std::chrono::milliseconds completionTimeout{500};
+  std::uint32_t             decimation = 1;
 };
 struct Frame {
   Time                             beginUs = 0;
@@ -52,65 +54,79 @@ struct Frame {
 };
 class Plot {
 public:
-  using Clock = std::chrono::steady_clock;
   explicit Plot(std::vector<Signal> signals, Delivery delivery = Delivery::Independent);
   const std::vector<Signal>& Signals() const { return signals; }
-  bool                       Push(std::size_t id, Sample sample, Clock::time_point now = Clock::now()) { return Push(id, &sample, 1, now); }
-  bool                       Push(std::size_t id, const Sample* samples, std::size_t count, Clock::time_point now = Clock::now());
-  bool                       PushRow(Time timeUs, const double* values, std::size_t count, bool gapBefore = false, Clock::time_point now = Clock::now());
+  bool                       Push(std::size_t id, Sample sample) { return Push(id, &sample, 1); }
+  bool                       Push(std::size_t id, const Sample* samples, std::size_t count);
+  bool                       PushRow(Time timeUs, const double* values, std::size_t count, bool gapBefore = false);
+  bool                       AdvanceTime(Time nowUs);
   void                       Reset();
-  void                       Configure(Settings config, Clock::time_point now = Clock::now());
+  void                       Configure(Settings config);
   void                       RequestConfigure(Settings settings);
   void                       Read(std::size_t id, Time beginUs, Time endUs, std::vector<Sample>& output) const;
-  bool                       Update(Frame& output, Clock::time_point now = Clock::now());
-  bool                       Publish(Clock::time_point now = Clock::now());
+  bool                       Update(Frame& output);
+  bool                       Publish();
   bool                       TryTake(Frame& output);
 private:
+  // One active capture, one unread capture and one being copied by the consumer.
+  static constexpr std::size_t CaptureSlots = 3;
+  struct Capture {
+    std::size_t slot;
+    Time        triggerUs;
+    bool        timedOut = false;
+  };
+  struct Window {
+    std::size_t first      = 0;
+    std::size_t end        = 0;
+    bool        incomplete = false;
+  };
   struct History {
-    std::vector<Time>   times;
-    std::vector<double> values;
-    std::vector<bool>   gaps;
-    std::size_t         width;
-    std::size_t         capacity;
-    std::size_t         next         = 0;
-    std::size_t         first        = 0;
-    std::size_t         viewFirst    = 0;
-    std::size_t         viewEnd      = 0;
-    std::size_t         captureFirst = 0;
-    std::size_t         captureEnd   = 0;
-    bool                incomplete   = false;
+    std::vector<Time>                times;
+    std::vector<double>              values;
+    std::vector<bool>                gaps;
+    std::size_t                      width;
+    std::size_t                      capacity;
+    std::optional<Time>              latest;
+    std::uint32_t                    skip      = 0;
+    std::size_t                      next      = 0;
+    std::size_t                      first     = 0;
+    std::size_t                      viewFirst = 0;
+    std::size_t                      viewEnd   = 0;
+    std::array<Window, CaptureSlots> captures;
     History(std::size_t capacity, std::size_t width);
     std::size_t Slot(std::size_t index) const;
     std::size_t Bound(Time timeUs, bool upper) const;
-    bool        Ready(Time endUs) const;
+    void        SaveEvicted(std::size_t captureSlot);
   };
-  void                      Validate(const Settings& settings) const;
-  void                      Apply(Settings settings, Clock::time_point now);
-  void                      Append(std::size_t id, Time timeUs, const double* values, bool gapBefore, Clock::time_point now);
-  void                      Observe(Sample sample, Clock::time_point now);
-  void                      Complete(Clock::time_point now);
-  bool                      Build(Frame& output, Clock::time_point now);
-  const std::vector<Signal> signals;
-  const Delivery            delivery;
-  std::vector<History>      histories;
-  mutable std::mutex        mutex;
-  std::mutex                producer;
-  std::mutex                processing;
-  std::mutex                publication;
-  std::optional<Settings>   requested;
-  Frame                     scratch;
-  Frame                     published;
-  bool                      available = false;
-  Settings                  config;
-  Clock::time_point         lastUpdate = Clock::now();
-  Clock::time_point         started;
-  bool                      armed    = false;
-  bool                      held     = false;
-  bool                      complete = false;
-  bool                      timedOut = false;
-  std::optional<Time>       trigger;
-  std::optional<Time>       previous;
-  std::size_t               revision  = 0;
-  std::size_t               displayed = 0;
+  void                       Validate(const Settings& settings) const;
+  void                       Apply(Settings settings);
+  void                       ApplyPending();
+  void                       Progress(Time nowUs);
+  void                       Append(std::size_t id, Time timeUs, const double* values, bool gapBefore);
+  void                       Observe(Sample sample);
+  void                       Complete();
+  bool                       Build(Frame& output);
+  const std::vector<Signal>  signals;
+  const Delivery             delivery;
+  std::vector<History>       histories;
+  mutable std::mutex         mutex;
+  std::mutex                 producer;
+  std::mutex                 processing;
+  std::mutex                 publication;
+  std::optional<Settings>    requested;
+  Frame                      scratch;
+  Frame                      published;
+  bool                       available = false;
+  Settings                   config;
+  std::optional<Time>        nowUs;
+  std::optional<Time>        autoSince;
+  std::optional<Capture>     active;
+  std::optional<Capture>     ready;
+  std::optional<std::size_t> reading;
+  bool                       armed = false;
+  bool                       held  = false;
+  std::optional<Time>        previous;
+  std::size_t                revision  = 0;
+  std::size_t                displayed = 0;
 };
 } // namespace RtPlot

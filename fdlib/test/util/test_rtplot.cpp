@@ -59,12 +59,12 @@ TEST_CASE("Auto timeout and single hold") {
   Plot     plot({{"dc", "V", 4}});
   Settings settings;
   settings.mode = Mode::Auto;
-  Plot::Clock::time_point start{};
-  plot.Configure(settings, start);
+  plot.Configure(settings);
   plot.Push(0, {1, 0});
   Frame frame;
-  CHECK_FALSE(plot.Update(frame, start));
-  REQUIRE(plot.Update(frame, start + settings.timeout));
+  CHECK_FALSE(plot.Update(frame));
+  REQUIRE(plot.AdvanceTime(500001));
+  REQUIRE(plot.Update(frame));
   CHECK_FALSE(frame.triggerUs);
   settings.mode = Mode::Single;
   plot.Configure(settings);
@@ -118,20 +118,21 @@ TEST_CASE("Auto uses a separate completion deadline") {
   settings.mode              = Mode::Auto;
   settings.postUs            = 10;
   settings.completionTimeout = std::chrono::milliseconds(900);
-  Plot::Clock::time_point start{};
-  plot.Configure(settings, start);
+  plot.Configure(settings);
   plot.Push(0, {1, -1});
-  plot.Push(0, {2, 1}, start);
+  plot.Push(0, {2, 1});
   Frame frame;
-  CHECK_FALSE(plot.Update(frame, start));
-  CHECK_FALSE(plot.Update(frame, start + settings.timeout));
-  REQUIRE(plot.Update(frame, start + settings.completionTimeout));
+  CHECK_FALSE(plot.Update(frame));
+  REQUIRE(plot.AdvanceTime(500002));
+  CHECK_FALSE(plot.Update(frame));
+  REQUIRE(plot.AdvanceTime(900002));
+  REQUIRE(plot.Update(frame));
   CHECK(frame.triggerUs == 2);
   CHECK(frame.timedOut);
   CHECK(frame.incomplete == std::vector<std::size_t>{0});
   CHECK(frame.endUs == 12);
   plot.Push(0, {12, 1});
-  CHECK_FALSE(plot.Update(frame, start + settings.timeout));
+  CHECK_FALSE(plot.Update(frame));
 }
 TEST_CASE("Completion freezes the available window through wrap and late delivery") {
   Plot     plot({{"fast", "V", 4}, {"late", "A", 8}, {"disabled", "", 1, false}});
@@ -139,19 +140,19 @@ TEST_CASE("Completion freezes the available window through wrap and late deliver
   settings.mode   = Mode::Normal;
   settings.preUs  = 2;
   settings.postUs = 1;
-  const Plot::Clock::time_point start{};
-  plot.Configure(settings, start);
+  plot.Configure(settings);
   REQUIRE_FALSE(plot.Push(2, {1, 1}));
-  plot.Push(0, {1, -1}, start);
-  plot.Push(0, {2, -1}, start);
-  plot.Push(0, {3, 1}, start);
-  for (int i = 4; i < 20; ++i) plot.Push(0, {i, 1}, start);
-  plot.Push(1, {0, 1}, start);
-  plot.Push(1, {2, 2}, start);
+  plot.Push(0, {1, -1});
+  plot.Push(0, {2, -1});
+  plot.Push(0, {3, 1});
+  for (int i = 4; i < 20; ++i) plot.Push(0, {i, 1});
+  plot.Push(1, {0, 1});
+  plot.Push(1, {2, 2});
   Frame frame;
-  CHECK_FALSE(plot.Update(frame, start));
-  plot.Push(1, {4, 4}, start + settings.completionTimeout);
-  REQUIRE(plot.Update(frame, start + settings.completionTimeout));
+  CHECK_FALSE(plot.Update(frame));
+  REQUIRE(plot.AdvanceTime(500003));
+  plot.Push(1, {4, 4});
+  REQUIRE(plot.Update(frame));
   CHECK(frame.timedOut);
   CHECK(frame.incomplete == std::vector<std::size_t>{1});
   REQUIRE(frame.traces[0].size() == 4);
@@ -346,4 +347,179 @@ TEST_CASE("Queued trigger edits coalesce and apply on the visualization worker")
   Frame frame;
   REQUIRE(plot.TryTake(frame));
   CHECK(frame.triggerUs == 3);
+}
+TEST_CASE("Acquisition decimation preserves raw trigger and completion timestamps") {
+  Plot     plot({{"source", "V", 8}, {"slow", "A", 8}});
+  Settings settings;
+  settings.mode       = Mode::Normal;
+  settings.decimation = 4;
+  settings.postUs     = 4;
+  plot.Configure(settings);
+  Sample batch[] = {{0, -1}, {1, -1}, {2, 1}, {3, -1}, {4, -1}, {5, -1}, {6, -1}};
+  REQUIRE(plot.Push(0, batch, std::size(batch)));
+  REQUIRE(plot.Push(1, {0, 2}));
+  REQUIRE(plot.Push(1, {5, 3}));
+  CHECK_FALSE(plot.Push(1, {4, 4}));
+  Frame frame;
+  CHECK_FALSE(plot.Update(frame));
+  REQUIRE(plot.Push(1, {6, 5}));
+  REQUIRE(plot.Update(frame));
+  CHECK(frame.triggerUs == 2);
+  CHECK(frame.endUs == 6);
+  CHECK(frame.incomplete.empty());
+  REQUIRE(frame.traces[0].size() == 2);
+  CHECK(frame.traces[0][1].timeUs == 4);
+  CHECK(frame.traces[1].size() == 1);
+}
+TEST_CASE("Acquisition decimation restarts on gaps, reset and factor changes") {
+  Plot     plot({{"a", "V", 4}});
+  Settings settings;
+  settings.decimation = 3;
+  plot.Configure(settings);
+  Sample batch[] = {{0, 0}, {1, 1}, {2, 2}, {3, 3}, {4, 4, true}, {5, 5}};
+  REQUIRE(plot.Push(0, batch, std::size(batch)));
+  REQUIRE(plot.Push(0, {6, 6}));
+  REQUIRE(plot.Push(0, {7, 7}));
+  std::vector<Sample> history;
+  plot.Read(0, 0, 10, history);
+  REQUIRE(history.size() == 4);
+  CHECK(history[1].timeUs == 3);
+  CHECK(history[2].gapBefore);
+  CHECK(history.back().timeUs == 7);
+  settings.decimation = 0;
+  REQUIRE_THROWS_AS(plot.Configure(settings), std::invalid_argument);
+  settings.decimation = 2;
+  plot.RequestConfigure(settings);
+  Frame frame;
+  REQUIRE(plot.Update(frame));
+  CHECK(frame.traces[0].empty());
+  CHECK_FALSE(plot.Push(0, {6, 6}));
+  REQUIRE(plot.Push(0, {8, 8}));
+  REQUIRE(plot.Push(0, {9, 9}));
+  REQUIRE(plot.Push(0, {10, 10}));
+  REQUIRE(plot.Update(frame));
+  CHECK(frame.traces[0].size() == 2);
+  plot.Reset();
+  REQUIRE(plot.Push(0, {1, 1}));
+  REQUIRE(plot.Update(frame));
+  REQUIRE(frame.traces[0].size() == 1);
+  CHECK(frame.traces[0].front().timeUs == 1);
+}
+TEST_CASE("Acquisition decimation fits a one-second 20 kHz capture into 4096 shared rows") {
+  Plot     plot({{"a", "V", 4096}, {"b", "A", 4096}}, Delivery::Shared);
+  Settings settings;
+  settings.mode              = Mode::Normal;
+  settings.preUs             = 200000;
+  settings.postUs            = 800000;
+  settings.decimation        = 5;
+  settings.completionTimeout = std::chrono::milliseconds(1500);
+  plot.Configure(settings);
+  bool accepted = true;
+  for (int i = 0; i <= 20000; ++i) {
+    const double row[]  = {i < 4000 ? -1.0 : 1.0, double(i)};
+    accepted           &= plot.PushRow(i * 50, row, 2);
+  }
+  REQUIRE(accepted);
+  Frame frame;
+  REQUIRE(plot.Update(frame));
+  CHECK_FALSE(frame.timedOut);
+  CHECK(frame.incomplete.empty());
+  CHECK(frame.triggerUs == 200000);
+  CHECK(frame.beginUs == 0);
+  CHECK(frame.endUs == 1000000);
+  REQUIRE(frame.traces[0].size() == 4001);
+  REQUIRE(frame.traces[1].size() == 4001);
+  CHECK(frame.traces[1][1].timeUs == 250);
+  CHECK(frame.traces[1].back().value == 20000);
+}
+TEST_CASE("External time controls Auto independently of polling and group origin") {
+  Plot     paused({{"a", "V", 8}});
+  Plot     running({{"b", "A", 8}});
+  Settings settings;
+  settings.mode    = Mode::Auto;
+  settings.timeout = std::chrono::milliseconds(10);
+  paused.Configure(settings);
+  running.Configure(settings);
+  constexpr Time origin = 9000000000;
+  REQUIRE(paused.Push(0, {origin, 1}));
+  REQUIRE(running.Push(0, {3, 1}));
+  Frame frame;
+  for (int i = 0; i < 100; ++i) {
+    CHECK_FALSE(paused.Publish());
+    CHECK_FALSE(paused.Update(frame));
+  }
+  REQUIRE(running.AdvanceTime(10003));
+  REQUIRE(running.Update(frame));
+  CHECK(frame.endUs == 3);
+  CHECK_FALSE(paused.Update(frame));
+  REQUIRE(paused.AdvanceTime(origin + 9999));
+  CHECK_FALSE(paused.AdvanceTime(origin + 9998));
+  CHECK_FALSE(paused.Update(frame));
+  REQUIRE(paused.AdvanceTime(origin + 10000));
+  REQUIRE(paused.Update(frame));
+  CHECK(frame.endUs == origin);
+  CHECK_FALSE(paused.Update(frame));
+  REQUIRE(paused.Push(0, {origin + 10001, 2}));
+  REQUIRE(paused.Update(frame));
+  CHECK(frame.endUs == origin + 10001);
+  paused.Reset();
+  CHECK_FALSE(paused.AdvanceTime(-1));
+  REQUIRE(paused.AdvanceTime(0));
+  REQUIRE(paused.Push(0, {1, 1}));
+  CHECK_FALSE(paused.Update(frame));
+  REQUIRE(paused.AdvanceTime(10000));
+  REQUIRE(paused.Update(frame));
+  CHECK(frame.endUs == 1);
+}
+TEST_CASE("External time jumps freeze partial captures before late samples") {
+  Plot     plot({{"a", "V", 16}, {"b", "A", 16}});
+  Settings settings;
+  settings.mode              = Mode::Normal;
+  settings.postUs            = 5000;
+  settings.completionTimeout = std::chrono::milliseconds(10);
+  plot.Configure(settings);
+  plot.Push(0, {1000, -1});
+  plot.Push(0, {2000, 1});
+  plot.Push(0, {7000, 1});
+  for (int i = 0; i < 100; ++i) CHECK_FALSE(plot.Publish());
+  REQUIRE(plot.AdvanceTime(11999));
+  CHECK_FALSE(plot.Publish());
+  REQUIRE(plot.AdvanceTime(50000));
+  REQUIRE(plot.Push(1, {7000, 9}));
+  REQUIRE(plot.Publish());
+  Frame frame;
+  REQUIRE(plot.TryTake(frame));
+  CHECK(frame.timedOut);
+  CHECK(frame.incomplete == std::vector<std::size_t>{1});
+  CHECK(frame.traces[1].empty());
+  CHECK(frame.triggerUs == 2000);
+  CHECK(frame.endUs == 7000);
+}
+TEST_CASE("External time and holdoff are independent of publication cadence") {
+  Plot     fast({{"a", "V", 4}});
+  Plot     slow({{"a", "V", 4}});
+  Settings settings;
+  settings.mode      = Mode::Normal;
+  settings.holdoffUs = 5;
+  settings.preUs     = 1;
+  settings.postUs    = 1;
+  fast.Configure(settings);
+  slow.Configure(settings);
+  Sample batch[] = {{1, -1}, {2, 1}, {3, -1}, {4, 1}, {5, -1}, {7, 1}, {8, -1}, {9, 1}, {10, -1}, {11, 1}};
+  REQUIRE(slow.Push(0, batch, std::size(batch)));
+  Frame frame;
+  for (const auto& sample : batch) {
+    REQUIRE(fast.Push(0, sample));
+    fast.Update(frame);
+  }
+  REQUIRE(frame.triggerUs == 7);
+  Frame delayed;
+  REQUIRE(slow.Update(delayed));
+  CHECK(delayed.triggerUs == frame.triggerUs);
+  CHECK(delayed.beginUs == 6);
+  CHECK(delayed.endUs == 8);
+  REQUIRE(delayed.traces[0].size() == 2);
+  CHECK(delayed.traces[0][0].timeUs == 7);
+  CHECK(delayed.traces[0][1].timeUs == 8);
+  CHECK_FALSE(slow.Update(delayed));
 }

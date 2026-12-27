@@ -1,9 +1,11 @@
 #include "platform.h"
 #include "FreeRTOS.h"
 #include "IconsFontAwesome7.h"
-#include "silgui.h"
+#include "SilGui.h"
+#include "SilScope.h"
 #include "task.h"
 #include <GLFW/glfw3.h>
+#include <chrono>
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_opengl3.h>
@@ -83,7 +85,7 @@ void gui_init() {
   glfwSwapInterval(1);
   // Create ImGui context and configure resources
   imgui_init();
-  silgui_init();
+  SilGuiInit();
   // Initialize backends
   ImGui_ImplGlfw_InitForOpenGL(window, true);
   ImGui_ImplOpenGL3_Init(glsl_version);
@@ -105,7 +107,7 @@ static void gui_loop() {
     ImGui_ImplGlfw_NewFrame();
     ImGui::NewFrame();
     glfwGetFramebufferSize(window, &display_w, &display_h);
-    silgui_render();
+    SilGuiRender();
     ImGui::Render();
     glViewport(0, 0, display_w, display_h);
     glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
@@ -118,7 +120,15 @@ static void gui_loop() {
 void platform_init() { gui_init(); }
 void platform_run() {
   std::thread scheduler_thread([] { vTaskStartScheduler(); });
+  std::jthread publisher([](std::stop_token stop) {
+    while (!stop.stop_requested()) {
+      silScope.plot.Publish();
+      std::this_thread::sleep_for(std::chrono::milliseconds(16));
+    }
+  });
   gui_loop();
+  publisher.request_stop();
+  publisher.join();
   vTaskEndScheduler();
   scheduler_thread.join();
 }

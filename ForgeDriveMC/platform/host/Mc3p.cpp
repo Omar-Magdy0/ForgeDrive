@@ -2,17 +2,15 @@
 #include "SilTick.h"
 #include "platform.h"
 #include "sil.h"
-#include "silgui.h"
+#include "SilScope.h"
 #define SIL_DEFAULT_VCC 36.0f
-// Number of SIL steps to run for each PWM update
-//(for better resolution in the scope plots, better simulation quality and for marginally low time constants)
 FdMc3pPhaseState MC3P1_phase_state[3];
 FdMc3pHandle     MC3P1;
 void             postScanMethod() {
   FdMc3p_MC3P1_OnSyncScan();
   sil_input.load_torque = (dummy_load.K * sil.state.omega + dummy_load.B) * sil.state.omega + dummy_load.Tc;
   sil.step(sil_input);
-  silgui_updateData();
+  silScope.Capture(sil, sil_input.dt);
   silLogger.log(sil, sil_input);
   SilTick::Instance().RegisterEvent((uint64_t)(1e9 / MC3P1.config.pwm_hz), postScanMethod);
 }

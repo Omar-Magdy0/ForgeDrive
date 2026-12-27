@@ -28,7 +28,15 @@ flowchart LR
 
 The initial configuration uses 20 kHz PWM and 4 kHz XMC. Check the applied configuration for runtime rates. The requested task periods are 1 ms for communication and 5 ms for control. DrainDaq budgets up to 12 processing attempts per pass. A call may return None while waiting for samples. Two consecutive idle results, a pending write or an error end the pass early.
 
-Both targets call FdDrv_Init and FdDrv_CCntInit before application setup. The generated drivers resolve device behavior. The application calls platform_init before Sys::init and platform_run afterward. The [Host launcher](@${fdBase}$@/ForgeDriveMC/platform/HOST/platform.cpp) keeps the simulation UI on the main thread and runs FreeRTOS on a worker. The [STM32 launcher](@${fdBase}$@/ForgeDriveMC/platform/STM32/platform.c) starts FreeRTOS directly.
+Both targets call FdDrv_Init and FdDrv_CCntInit before application setup. The generated drivers resolve device behavior. The application calls platform_init before Sys::init and platform_run afterward. The [Host launcher](@${fdBase}$@/ForgeDriveMC/platform/host/platform.cpp) keeps the simulation UI on the main thread and runs FreeRTOS on a worker. The [STM32 launcher](@${fdBase}$@/ForgeDriveMC/platform/STM32/platform.c) starts FreeRTOS directly.
+
+### SIL visualization
+
+The [host MC3P provider](@${fdBase}$@/ForgeDriveMC/platform/host/Mc3p.cpp) captures one row after each motor step. [SilScope](@${fdBase}$@/ForgeDriveMC/platform/host/SilScope.cpp) rounds simulation seconds to microseconds and supplies all 27 signals to a shared [rtplot group](../../fdlib/util/rtplot/README.md). Simulation timestamps advance trigger deadlines. Pausing the simulation stops both timeouts. A separate publisher runs approximately every 16 ms of host time. The main thread draws the [dashboard](@${fdBase}$@/ForgeDriveMC/platform/host/SilGui.cpp) from published frames. Pause holds the waveform while simulation, acquisition and the 1,000-step dashboard summary continue.
+
+The initial view shows phase currents, line-to-neutral voltages and torque. Use Signals to select ground, line-to-line, filtered neutral, EMF, alpha/beta or d/q traces. Auto starts on rising Ia at 2 A with 1 A hysteresis and a 10 ms pre-trigger plus 40 ms post-trigger window. A clock rewind or step-size change clears history and pending captures. The next GUI pass clears the old display and restores live limits.
+
+For the host Debug regression check, build the host application, then run `cmake --build ForgeDriveMC/build/host/debug --target SilScopeTests` and `ForgeDriveMC/build/host/debug/SilScopeTests`. The test steps the real motor model with controlled inputs and uses headless ImGui and ImPlot contexts.
 
 On both targets the communication task initializes USB once after scheduling starts. The shared FdDrv_Delay polls the [driver clock](../fdlib/driver/Drv.md#millisecond-clock). STM32 USB mode selection can therefore defer the lower-priority control task during startup. Keep scheduler interrupts enabled.
 

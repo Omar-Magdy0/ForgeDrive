@@ -39,8 +39,8 @@ void Reduce(const std::vector<Sample>& samples, Range window, std::size_t pixels
   }
 }
 Plot::History::History(std::size_t capacity, std::size_t width) : width(width), capacity(capacity) {
-  if (!capacity || capacity > values.max_size() / width / 2) throw std::invalid_argument("invalid capacity");
-  times.resize(2 * capacity);
+  if (!capacity || capacity > values.max_size() / width / (1 + CaptureSlots)) throw std::invalid_argument("invalid capacity");
+  times.resize((1 + CaptureSlots) * capacity);
   gaps.resize(times.size());
   values.resize(times.size() * width);
 }
@@ -53,7 +53,7 @@ Plot::Plot(std::vector<Signal> definitions, Delivery delivery) : signals(std::mo
   }
   if (delivery == Delivery::Shared) histories.emplace_back(signals.front().capacity, signals.size());
 }
-std::size_t Plot::History::Slot(std::size_t index) const { return index % capacity + (index < first ? capacity : 0); }
+std::size_t Plot::History::Slot(std::size_t index) const { return index % capacity; }
 std::size_t Plot::History::Bound(Time timeUs, bool upper) const {
   auto low  = first;
   auto high = next;
@@ -65,7 +65,6 @@ std::size_t Plot::History::Bound(Time timeUs, bool upper) const {
   }
   return low;
 }
-bool Plot::History::Ready(Time endUs) const { return next != first && times[Slot(next - 1)] >= endUs; }
 void Plot::Read(std::size_t id, Time beginUs, Time endUs, std::vector<Sample>& output) const {
   if (id >= signals.size()) throw std::out_of_range("invalid signal ID");
   const auto& history = histories[delivery == Delivery::Shared ? 0 : id];
@@ -91,167 +90,215 @@ void Plot::Reset() {
   std::lock_guard work(processing);
   std::lock_guard writer(producer);
   std::lock_guard lock(mutex);
-  for (auto& history : histories) history.first = history.next;
+  for (auto& history : histories) {
+    history.first = history.next;
+    history.latest.reset();
+    history.skip = 0;
+  }
   armed = false;
-  trigger.reset();
+  nowUs.reset();
+  autoSince.reset();
+  active.reset();
+  ready.reset();
   previous.reset();
   ++revision;
   std::lock_guard publish(publication);
   available = false;
 }
 void Plot::Validate(const Settings& settings) const {
-  if (settings.source >= signals.size() || (settings.mode != Mode::Free && !signals[settings.source].enabled) || settings.preUs < 0 || settings.postUs < 0 ||
-      settings.holdoffUs < 0 || settings.preUs > std::numeric_limits<Time>::max() - settings.postUs || settings.timeout.count() <= 0 ||
+  if (!settings.decimation || settings.source >= signals.size() || (settings.mode != Mode::Free && !signals[settings.source].enabled) || settings.preUs < 0 ||
+      settings.postUs < 0 || settings.holdoffUs < 0 || settings.preUs > std::numeric_limits<Time>::max() - settings.postUs || settings.timeout.count() <= 0 ||
       settings.completionTimeout.count() <= 0 || !std::isfinite(settings.level) || !std::isfinite(settings.hysteresis) || settings.hysteresis < 0)
     throw std::invalid_argument("invalid plot settings");
 }
 void Plot::RequestConfigure(Settings settings) {
   Validate(settings);
-  std::lock_guard lock(publication);
+  std::lock_guard lock(mutex);
   requested = settings;
 }
-void Plot::Configure(Settings settings, Clock::time_point now) {
+void Plot::Configure(Settings settings) {
   Validate(settings);
   std::lock_guard work(processing);
-  {
-    std::lock_guard lock(publication);
-    requested.reset();
-  }
-  Apply(settings, now);
-}
-void Plot::Apply(Settings settings, Clock::time_point now) {
   std::lock_guard writer(producer);
   std::lock_guard lock(mutex);
-  config     = settings;
-  lastUpdate = now;
+  requested.reset();
+  Apply(settings);
+}
+void Plot::ApplyPending() {
+  if (!requested) return;
+  Apply(*requested);
+  requested.reset();
+}
+void Plot::Apply(Settings settings) {
+  if (config.decimation != settings.decimation) {
+    for (auto& history : histories) {
+      history.first = history.next;
+      history.skip  = 0;
+    }
+  }
+  config    = settings;
+  autoSince = nowUs;
   held = armed = false;
-  trigger.reset();
+  active.reset();
+  ready.reset();
   previous.reset();
   ++revision;
   std::lock_guard publish(publication);
   available = false;
 }
-void Plot::Observe(Sample sample, Clock::time_point now) {
-  if (held || trigger || config.mode == Mode::Free) return;
+bool Plot::AdvanceTime(Time timeUs) {
+  std::lock_guard writer(producer);
+  std::lock_guard lock(mutex);
+  if (timeUs < 0 || (nowUs && timeUs < *nowUs)) return false;
+  ApplyPending();
+  Progress(timeUs);
+  return true;
+}
+void Plot::Progress(Time timeUs) {
+  if (nowUs && timeUs <= *nowUs) return;
+  nowUs = timeUs;
+  if (!autoSince) autoSince = timeUs;
+  if (active && (*nowUs - active->triggerUs) / 1000 >= config.completionTimeout.count()) Complete();
+}
+void Plot::Observe(Sample sample) {
+  if (held || active || config.mode == Mode::Free) return;
   if (sample.gapBefore) armed = false;
   const double delta = config.edge == Edge::Rising ? sample.value - config.level : config.level - sample.value;
   if (delta < 0 && delta <= -config.hysteresis) armed = true;
   if (!armed || delta < 0) return;
   armed = false;
   if (previous && sample.timeUs - *previous < config.holdoffUs) return;
-  trigger  = sample.timeUs;
-  started  = now;
-  complete = timedOut = false;
+  previous         = sample.timeUs;
+  std::size_t slot = 0;
+  while ((ready && ready->slot == slot) || reading == slot) ++slot;
+  active = Capture{slot, sample.timeUs};
   for (auto& history : histories) {
-    history.captureFirst = history.Bound(*trigger - config.preUs, false);
-    history.captureEnd   = history.Bound(*trigger + config.postUs, true);
-    history.incomplete   = false;
+    history.captures[slot] = {history.Bound(sample.timeUs - config.preUs, false), history.Bound(sample.timeUs + config.postUs, true)};
   }
 }
-void Plot::Complete(Clock::time_point now) {
-  if (!trigger || complete) return;
-  const auto endUs   = *trigger + config.postUs;
-  const bool expired = now - started >= config.completionTimeout;
+void Plot::Complete() {
+  if (!active) return;
+  const auto endUs   = active->triggerUs + config.postUs;
+  const bool expired = (*nowUs - active->triggerUs) / 1000 >= config.completionTimeout.count();
   for (std::size_t id = 0; id < histories.size(); ++id) {
-    if (!signals[id].enabled || histories[id].Ready(endUs)) continue;
+    if (!signals[id].enabled || histories[id].latest >= endUs) continue;
     if (!expired) return;
-    timedOut                 = true;
-    histories[id].incomplete = true;
+    active->timedOut                                = true;
+    histories[id].captures[active->slot].incomplete = true;
   }
-  complete = true;
+  ready = active;
+  active.reset();
+  held      = config.mode == Mode::Single;
+  autoSince = nowUs;
 }
-void Plot::Append(std::size_t id, Time timeUs, const double* values, bool gapBefore, Clock::time_point now) {
+void Plot::History::SaveEvicted(std::size_t captureSlot) {
+  const auto& window  = captures[captureSlot];
+  const auto  evicted = next - capacity;
+  if (evicted < window.first || evicted >= window.end) return;
+  const auto slot  = evicted % capacity;
+  const auto saved = slot + (captureSlot + 1) * capacity;
+  times[saved]     = times[slot];
+  gaps[saved]      = gaps[slot];
+  std::copy_n(values.data() + slot * width, width, values.data() + saved * width);
+}
+void Plot::Append(std::size_t id, Time timeUs, const double* values, bool gapBefore) {
   auto& history = histories[id];
-  if (trigger && !complete && now - started >= config.completionTimeout) Complete(now);
-  const auto slot = history.next % history.capacity;
-  if (history.next - history.first == history.capacity) {
-    // Preserve only capture rows that would otherwise be overwritten.
-    if (trigger && history.first >= history.captureFirst && history.first < history.captureEnd) {
-      const auto saved     = slot + history.capacity;
-      history.times[saved] = history.times[slot];
-      history.gaps[saved]  = history.gaps[slot];
-      std::copy_n(history.values.data() + slot * history.width, history.width, history.values.data() + saved * history.width);
+  Progress(timeUs);
+  history.latest = timeUs;
+  if (gapBefore) history.skip = 0;
+  if (history.skip) {
+    --history.skip;
+  } else {
+    history.skip    = config.decimation - 1;
+    const auto slot = history.next % history.capacity;
+    if (history.next >= history.capacity) {
+      if (active) history.SaveEvicted(active->slot);
+      if (ready) history.SaveEvicted(ready->slot);
+      if (reading) history.SaveEvicted(*reading);
     }
-    ++history.first;
-  }
-  history.times[slot] = timeUs;
-  history.gaps[slot]  = gapBefore;
-  std::copy_n(values, history.width, history.values.data() + slot * history.width);
-  ++history.next;
-  ++revision;
-  if (trigger && !complete && timeUs <= *trigger + config.postUs) {
-    if (timeUs < *trigger - config.preUs) {
-      history.captureFirst = history.captureEnd = history.next;
-    } else if (history.captureEnd - history.captureFirst < history.capacity) {
-      ++history.captureEnd;
-    } else {
-      history.incomplete = true;
+    if (history.next - history.first == history.capacity) ++history.first;
+    history.times[slot] = timeUs;
+    history.gaps[slot]  = gapBefore;
+    std::copy_n(values, history.width, history.values.data() + slot * history.width);
+    ++history.next;
+    ++revision;
+    if (active && timeUs <= active->triggerUs + config.postUs) {
+      auto& window = history.captures[active->slot];
+      if (timeUs < active->triggerUs - config.preUs) {
+        window.first = window.end = history.next;
+      } else if (window.end - window.first < history.capacity) {
+        ++window.end;
+      } else {
+        window.incomplete = true;
+      }
     }
   }
-  if (delivery == Delivery::Shared || id == config.source) Observe({timeUs, values[delivery == Delivery::Shared ? config.source : 0], gapBefore}, now);
-  if (trigger && !complete && timeUs >= *trigger + config.postUs) Complete(now);
+  if (delivery == Delivery::Shared || id == config.source) Observe({timeUs, values[delivery == Delivery::Shared ? config.source : 0], gapBefore});
+  if (active) Complete();
 }
-bool Plot::Push(std::size_t id, const Sample* samples, std::size_t count, Clock::time_point now) {
+bool Plot::Push(std::size_t id, const Sample* samples, std::size_t count) {
   if (delivery != Delivery::Independent || id >= signals.size() || !signals[id].enabled || (!samples && count)) return false;
   for (std::size_t i = 0; i < count; ++i)
     if (samples[i].timeUs < 0 || !std::isfinite(samples[i].value) || (i && samples[i].timeUs < samples[i - 1].timeUs)) return false;
   std::lock_guard  writer(producer);
   std::unique_lock lock(mutex);
-  const auto&      history = histories[id];
+  ApplyPending();
+  const auto& history = histories[id];
   if (count && id == config.source && samples[count - 1].timeUs > std::numeric_limits<Time>::max() - config.postUs) return false;
-  if (count && history.next != history.first && samples[0].timeUs < history.times[history.Slot(history.next - 1)]) return false;
+  if (count && history.latest && samples[0].timeUs < *history.latest) return false;
   for (std::size_t i = 0; i < count; ++i) {
     if (i && i % 128 == 0) {
       lock.unlock();
       lock.lock();
     }
-    Append(id, samples[i].timeUs, &samples[i].value, samples[i].gapBefore, now);
+    Append(id, samples[i].timeUs, &samples[i].value, samples[i].gapBefore);
   }
   return true;
 }
-bool Plot::PushRow(Time timeUs, const double* values, std::size_t count, bool gapBefore, Clock::time_point now) {
+bool Plot::PushRow(Time timeUs, const double* values, std::size_t count, bool gapBefore) {
   if (delivery != Delivery::Shared || count != signals.size() || !values || timeUs < 0 ||
       !std::all_of(values, values + count, [](double value) { return std::isfinite(value); }))
     return false;
   std::lock_guard writer(producer);
   std::lock_guard lock(mutex);
-  const auto&     history = histories.front();
-  if (timeUs > std::numeric_limits<Time>::max() - config.postUs || (history.next != history.first && timeUs < history.times[history.Slot(history.next - 1)]))
-    return false;
-  Append(0, timeUs, values, gapBefore, now);
+  ApplyPending();
+  const auto& history = histories.front();
+  if (timeUs > std::numeric_limits<Time>::max() - config.postUs || (history.latest && timeUs < *history.latest)) return false;
+  Append(0, timeUs, values, gapBefore);
   return true;
 }
-bool Plot::Build(Frame& output, Clock::time_point now) {
-  std::optional<Settings> pending;
-  {
-    std::lock_guard lock(publication);
-    pending.swap(requested);
-  }
-  if (pending) Apply(*pending, now);
+bool Plot::Build(Frame& output) {
   std::unique_lock lock(mutex);
-  if (held) return false;
-  Complete(now);
-  if (trigger && !complete) return false;
-  if (!trigger) {
-    if (revision == displayed) return false;
-    if (config.mode != Mode::Free && (config.mode != Mode::Auto || now - lastUpdate < config.timeout)) return false;
+  if (requested) {
+    // Never change the configuration partway through a producer batch.
+    std::unique_lock writer(producer, std::try_to_lock);
+    if (writer) ApplyPending();
+  }
+  if (!ready) {
+    if (active || held || revision == displayed) return false;
+    if (config.mode != Mode::Free && (config.mode != Mode::Auto || !autoSince || (*nowUs - *autoSince) / 1000 < config.timeout.count())) return false;
+  }
+  const auto capture = ready;
+  if (capture) {
+    reading = capture->slot;
+    ready.reset();
   }
   const auto version = revision;
   Time       endUs   = 0;
-  if (trigger) endUs = *trigger + config.postUs;
+  if (capture) endUs = capture->triggerUs + config.postUs;
   else {
     for (const auto& history : histories)
       if (history.first != history.next) endUs = std::max(endUs, history.times[history.Slot(history.next - 1)]);
   }
   const Time beginUs = endUs - config.postUs - config.preUs;
-  if (!trigger) {
+  if (!capture) {
     for (auto& history : histories) {
       history.viewFirst = history.Bound(beginUs, false);
       history.viewEnd   = history.Bound(endUs, true);
     }
   }
-  output.triggerUs = trigger;
-  output.timedOut  = trigger && timedOut;
+  output.triggerUs = capture ? std::optional<Time>(capture->triggerUs) : std::nullopt;
+  output.timedOut  = capture && capture->timedOut;
   output.beginUs   = beginUs;
   output.endUs     = endUs;
   lock.unlock();
@@ -261,11 +308,12 @@ bool Plot::Build(Frame& output, Clock::time_point now) {
     auto& trace = output.traces[id];
     trace.clear();
     if (!signals[id].enabled) continue;
-    const auto& history    = histories[delivery == Delivery::Shared ? 0 : id];
-    const auto  column     = delivery == Delivery::Shared ? id : 0;
-    auto        index      = output.triggerUs ? history.captureFirst : history.viewFirst;
-    const auto  end        = output.triggerUs ? history.captureEnd : history.viewEnd;
-    bool        incomplete = output.triggerUs && history.incomplete;
+    const auto&  history    = histories[delivery == Delivery::Shared ? 0 : id];
+    const auto   column     = delivery == Delivery::Shared ? id : 0;
+    const Window window     = capture ? history.captures[capture->slot] : Window{history.viewFirst, history.viewEnd};
+    auto         index      = window.first;
+    const auto   end        = window.end;
+    bool         incomplete = window.incomplete;
     trace.resize(end - index);
     std::size_t copied = 0;
     while (index < end) {
@@ -276,7 +324,9 @@ bool Plot::Build(Frame& output, Clock::time_point now) {
       }
       const auto limit = index + std::min<std::size_t>(128, end - index);
       while (index < limit) {
-        const auto slot = history.Slot(index++);
+        auto slot = index % history.capacity;
+        if (capture && history.next - index > history.capacity) slot += (capture->slot + 1) * history.capacity;
+        ++index;
         trace[copied++] = {history.times[slot], history.values[slot * history.width + column], history.gaps[slot]};
       }
       lock.unlock();
@@ -285,22 +335,17 @@ bool Plot::Build(Frame& output, Clock::time_point now) {
     if (incomplete) output.incomplete.push_back(id);
   }
   lock.lock();
-  if (output.triggerUs) {
-    previous = trigger;
-    trigger.reset();
-    held = config.mode == Mode::Single;
-  }
-  if (!output.triggerUs) displayed = version;
-  lastUpdate = now;
+  reading.reset();
+  if (!capture) displayed = version;
   return true;
 }
-bool Plot::Update(Frame& output, Clock::time_point now) {
+bool Plot::Update(Frame& output) {
   std::lock_guard work(processing);
-  return Build(output, now);
+  return Build(output);
 }
-bool Plot::Publish(Clock::time_point now) {
+bool Plot::Publish() {
   std::lock_guard work(processing);
-  if (!Build(scratch, now)) return false;
+  if (!Build(scratch)) return false;
   std::lock_guard lock(publication);
   std::swap(scratch, published);
   available = true;

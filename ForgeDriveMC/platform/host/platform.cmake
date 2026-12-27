@@ -16,15 +16,13 @@ set(HOST_COMMON_INCLUDES
     ${FDDRV_DIR}
 )
 
-set(IMGUI_SRC  
+set(IMGUI_SRC
     ${IMGUI_DIR}/imgui_draw.cpp
     ${IMGUI_DIR}/imgui_tables.cpp
     ${IMGUI_DIR}/imgui_widgets.cpp
     ${IMGUI_DIR}/imgui.cpp
-    ${IMGUI_DIR}/imgui_demo.cpp
     ${IMPLOT_DIR}/implot_items.cpp
     ${IMPLOT_DIR}/implot.cpp
-    ${IMPLOT_DIR}/implot_demo.cpp
     ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
     ${IMGUI_DIR}/backends/imgui_impl_glfw.cpp
     ${IMGUIFD_DIR}/ImGuiFileDialog.cpp
@@ -33,6 +31,8 @@ set(IMGUI_SRC
 set(platform_src
     ${CMAKE_CURRENT_LIST_DIR}/platform.cpp
     ${CMAKE_CURRENT_LIST_DIR}/Mc3p.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/SilScope.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/SilGui.cpp
 )
 
 find_package(Threads REQUIRED)
@@ -51,6 +51,8 @@ target_include_directories(fd_freertos PUBLIC
     ${FREERTOS_DIR}/portable/ThirdParty/GCC/Posix/utils
 )
 
+set(FD_RTPLOT_IMGUI ON)
+add_subdirectory(${FDLIB_DIR}/util/rtplot ${CMAKE_CURRENT_BINARY_DIR}/rtplot)
 add_library(imgui STATIC ${IMGUI_SRC})
 target_include_directories(imgui PUBLIC ${IMGUI_DIR} ${IMGUI_DIR}/backends) 
 
@@ -73,8 +75,14 @@ set(PLATFORM_LIBRARIES
     Threads::Threads
     OpenGL::GL
     glfw
+    rtplot_imgui
     imgui
 )
 
 
 
+add_executable(SilScopeTests EXCLUDE_FROM_ALL
+    ${CMAKE_CURRENT_LIST_DIR}/test_SilScope.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/SilScope.cpp)
+target_include_directories(SilScopeTests PRIVATE ${HDF5_INCLUDE_DIRS})
+target_link_libraries(SilScopeTests PRIVATE rtplot_imgui imgui ${HDF5_CXX_LIBRARIES})

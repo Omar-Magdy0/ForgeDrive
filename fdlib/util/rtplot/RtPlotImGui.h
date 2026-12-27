@@ -32,6 +32,7 @@ public:
   Range           GetVertical(std::size_t panel, int axis) const;
   void            Autoscale();
   void            ResetLimits();
+  void            Clear();
   const Frame&    Snapshot() const { return frame; }
 private:
   struct Panel {

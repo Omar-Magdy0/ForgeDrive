@@ -1,15 +1,31 @@
 #include "RtPlotImGui.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <implot.h>
 #include <stdexcept>
 namespace RtPlot {
 namespace {
-bool        Valid(Range range) { return range.min < range.max && std::isfinite(range.max - range.min); }
-bool        Changed(Range a, Range b) { return a.min != b.min || a.max != b.max; }
+bool Valid(Range range) { return range.min < range.max && std::isfinite(range.max - range.min); }
+bool Changed(Range a, Range b) { return a.min != b.min || a.max != b.max; }
+struct DisplayTrace {
+  const Point* points;
+  double       originUs;
+  double       unitUs;
+};
 ImPlotPoint GetPoint(int index, void* data) {
-  const auto& point = static_cast<const Point*>(data)[index];
-  return {point.timeUs, point.value};
+  const auto& trace = *static_cast<const DisplayTrace*>(data);
+  const auto& point = trace.points[index];
+  return {(point.timeUs - trace.originUs) / trace.unitUs, point.value};
+}
+int FormatElapsed(double value, char* buffer, int size, void*) {
+  const int length = std::snprintf(buffer, size, "%.6f", value);
+  if (length < 0 || length >= size) return 0;
+  int end = length;
+  while (end && buffer[end - 1] == '0') --end;
+  if (end && buffer[end - 1] == '.') --end;
+  buffer[end] = 0;
+  return end;
 }
 } // namespace
 Scope::Scope(Plot& plot, std::size_t count, Settings settings) : plot(plot), panels(count), channels(plot.Signals().size()), traces(channels.size()) {
@@ -81,6 +97,12 @@ Range Scope::GetVertical(std::size_t panel, int axis) const { return panels.at(p
 void  Scope::Autoscale() {
   for (auto& panel : panels) panel.fit.fill(true);
 }
+void Scope::Clear() {
+  frame = {};
+  for (auto& trace : traces) trace.pixels = 0;
+  ResetLimits();
+  if (trigger.mode == Mode::Single) plot.RequestConfigure(trigger);
+}
 void Scope::ResetLimits() {
   const double width = std::max(1.0, double(trigger.preUs) + trigger.postUs);
   for (auto& panel : panels) {
@@ -106,6 +128,8 @@ void Scope::TriggerControls() {
   if (ImGui::Combo("Edge", &edge, "Rising\0Falling\0")) draft.edge = Edge(edge);
   ImGui::InputDouble("Level", &draft.level);
   ImGui::InputDouble("Hysteresis", &draft.hysteresis);
+  ImGui::InputScalar("Decimation (1:N)", ImGuiDataType_U32, &draft.decimation);
+  if (ImGui::IsItemHovered()) ImGui::SetTooltip("Store one sample in N. Trigger detection uses every sample.");
   ImGui::InputScalar("Pre-trigger (us)", ImGuiDataType_S64, &draft.preUs);
   ImGui::InputScalar("Post-trigger (us)", ImGuiDataType_S64, &draft.postUs);
   ImGui::InputScalar("Holdoff (us)", ImGuiDataType_S64, &draft.holdoffUs);
@@ -119,7 +143,7 @@ void Scope::TriggerControls() {
       ResetLimits();
     } catch (const std::invalid_argument&) { invalid = true; }
   }
-  if (invalid) ImGui::TextUnformatted("Check trigger source, levels, durations and timeouts.");
+  if (invalid) ImGui::TextUnformatted("Check trigger settings and use a decimation of at least 1.");
 }
 void Scope::Controls() {
   if (ImGui::Button(running ? "Pause" : "Run")) SetRunning(!running);
@@ -132,6 +156,10 @@ void Scope::Controls() {
   if (ImGui::Button("Autoscale")) Autoscale();
   ImGui::SameLine();
   if (ImGui::Button("Reset limits")) ResetLimits();
+  if (linked || panels.size() == 1) {
+    ImGui::SameLine();
+    ImGui::Text("Start %.6f s", GetTime(0).min / 1e6);
+  }
   if (panels.size() > 1) {
     bool link = linked;
     if (ImGui::Checkbox("Link time axes", &link)) SetLinked(link);
@@ -191,9 +219,18 @@ void Scope::DrawPanel(std::size_t panel, ImVec2 size) {
   for (int axis = 0; axis < 3; ++axis) {
     if (used[axis] && view.fit[axis] && !frame.traces.empty()) ImPlot::SetNextAxisToFit(ImAxis_Y1 + axis);
   }
-  if (!ImPlot::BeginPlot("##scope", size)) return;
-  ImPlot::SetupAxis(ImAxis_X1, "Time (us)");
-  ImPlot::SetupAxisLinks(ImAxis_X1, &time.time.min, &time.time.max);
+  // Keep ImPlot coordinates relative to the visible left edge, including during navigation.
+  const double widthUs = before.max - before.min;
+  const double unitUs  = widthUs >= 1e6 ? 1e6 : widthUs >= 1000 ? 1000 : 1;
+  const char*  label   = unitUs == 1e6 ? "Elapsed (s)" : unitUs == 1000 ? "Elapsed (ms)" : "Elapsed (us)";
+  const double width   = widthUs / unitUs;
+  Range        elapsed{0, width};
+  char         title[80] = "###scope";
+  if (!linked && panels.size() > 1) std::snprintf(title, sizeof(title), "Start %.6f s###scope", before.min / 1e6);
+  if (!ImPlot::BeginPlot(title, size)) return;
+  ImPlot::SetupAxis(ImAxis_X1, label);
+  ImPlot::SetupAxisFormat(ImAxis_X1, FormatElapsed);
+  ImPlot::SetupAxisLinks(ImAxis_X1, &elapsed.min, &elapsed.max);
   ImPlot::SetupLegend(ImPlotLocation_NorthWest, ImPlotLegendFlags_NoButtons);
   for (int axis = 0; axis < 3; ++axis) {
     if (!used[axis] && axis != 0) continue;
@@ -203,7 +240,7 @@ void Scope::DrawPanel(std::size_t panel, ImVec2 size) {
     ImPlot::SetupAxisLinks(ImAxis_Y1 + axis, &range.min, &range.max);
   }
   const auto  limits = ImPlot::GetPlotLimits().X;
-  const Range window{limits.Min, limits.Max};
+  const Range window{before.min + limits.Min * unitUs, before.min + limits.Max * unitUs};
   const auto  pixels = std::size_t(std::max(1.0f, ImPlot::GetPlotSize().x));
   for (std::size_t id = 0; id < channels.size(); ++id) {
     const auto& channel = channels[id];
@@ -222,15 +259,19 @@ void Scope::DrawPanel(std::size_t panel, ImVec2 size) {
       spec.Marker     = ImPlotMarker_Circle;
       spec.MarkerSize = 2;
     }
-    ImPlot::PlotLineG(trace.label.c_str(), GetPoint, trace.points.data(), int(trace.points.size()), spec);
+    DisplayTrace display{trace.points.data(), before.min, unitUs};
+    ImPlot::PlotLineG(trace.label.c_str(), GetPoint, &display, int(trace.points.size()), spec);
     if (!trace.points.empty()) view.fit[channel.axis] = false;
   }
   if (frame.triggerUs) {
-    const double crossing = *frame.triggerUs;
+    const double crossing = (*frame.triggerUs - before.min) / unitUs;
     ImPlot::PlotInfLines("##trigger", &crossing, 1, {ImPlotProp_Flags, ImPlotItemFlags_NoFit | ImPlotItemFlags_NoLegend});
   }
   ImPlot::EndPlot();
-  if (Changed(before, time.time)) time.follow = false;
+  if (Changed(elapsed, {0, width})) {
+    time.time   = {before.min + elapsed.min * unitUs, before.min + elapsed.max * unitUs};
+    time.follow = false;
+  }
 }
 void Scope::Draw(ImVec2 size) {
   ImGui::PushID(this);
