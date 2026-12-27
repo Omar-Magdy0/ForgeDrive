@@ -102,6 +102,42 @@ static uint8_t *USBD_XCH_GetDeviceQualifierDesc(uint16_t *length);
   * @{
   */
 
+#if USBD_SUPPORT_USER_STRING_DESC == 1U
+/* Microsoft OS 1.0 descriptors for the single XCH interface. */
+#define XCH_MS_VENDOR_CODE 0x20U
+static uint8_t XCH_MsString[] =
+{
+  18, USB_DESC_TYPE_STRING, 'M', 0, 'S', 0, 'F', 0, 'T', 0, '1', 0, '0', 0, '0', 0, XCH_MS_VENDOR_CODE, 0
+};
+
+static uint8_t XCH_MsCompatibleId[] =
+{
+  40, 0, 0, 0, 0, 1, 4, 0, 1, 0, 0, 0, 0, 0, 0, 0,
+  0, 1, 'W', 'I', 'N', 'U', 'S', 'B', 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+};
+
+static uint8_t XCH_MsProperties[] =
+{
+  142, 0, 0, 0, 0, 1, 5, 0, 1, 0,
+  132, 0, 0, 0, 1, 0, 0, 0, 40, 0, /* REG_SZ */
+  'D', 0, 'e', 0, 'v', 0, 'i', 0, 'c', 0, 'e', 0, 'I', 0, 'n', 0, 't', 0, 'e', 0, 'r', 0, 'f', 0, 'a', 0, 'c', 0, 'e', 0, 'G', 0, 'U', 0, 'I', 0, 'D', 0, 0, 0,
+  78, 0, 0, 0,
+  '{', 0, 'F', 0, '8', 0, '5', 0, '2', 0, '4', 0, 'F', 0, 'E', 0, '9', 0, '-', 0, 'E', 0, '3', 0, '3', 0, '8', 0, '-', 0, '4', 0, '9', 0, 'B', 0, '2', 0, '-', 0, 'B', 0, '5', 0, 'F', 0, 'B', 0, '-', 0, '7', 0, 'B', 0, '8', 0, 'E', 0, '5', 0, 'F', 0, '4', 0, '6', 0, 'E', 0, 'F', 0, 'F', 0, 'B', 0, '}', 0, 0, 0,
+};
+
+static uint8_t *USBD_XCH_GetUserString(USBD_HandleTypeDef *pdev, uint8_t index, uint16_t *length)
+{
+  *length = 0;
+  if ((index != 0xEEU) || (pdev->request.bmRequest != 0x80U) || (pdev->request.wIndex != 0U))
+  {
+    return NULL;
+  }
+  *length = sizeof(XCH_MsString);
+  return XCH_MsString;
+}
+#endif
+
 USBD_ClassTypeDef USBD_XCH =
 {
   USBD_XCH_Init,
@@ -118,6 +154,9 @@ USBD_ClassTypeDef USBD_XCH =
   USBD_XCH_GetCfgDesc,
   USBD_XCH_GetCfgDesc,
   USBD_XCH_GetDeviceQualifierDesc,
+#if USBD_SUPPORT_USER_STRING_DESC == 1U
+  USBD_XCH_GetUserString,
+#endif
 };
 
 #if defined ( __ICCARM__ ) /*!< IAR Compiler */
@@ -244,6 +283,24 @@ static uint8_t USBD_XCH_Setup(USBD_HandleTypeDef *pdev,
 
   switch (req->bmRequest & USB_REQ_TYPE_MASK)
   {
+#if USBD_SUPPORT_USER_STRING_DESC == 1U
+    case USB_REQ_TYPE_VENDOR:
+      if ((req->bRequest == XCH_MS_VENDOR_CODE) && (req->wValue == 0U) && (req->wLength != 0U))
+      {
+        if ((req->bmRequest == 0xC0U) && (req->wIndex == 4U))
+        {
+          return (uint8_t)USBD_CtlSendData(pdev, XCH_MsCompatibleId, MIN(req->wLength, sizeof(XCH_MsCompatibleId)));
+        }
+        if ((req->bmRequest == 0xC1U) && (req->wIndex == 5U))
+        {
+          return (uint8_t)USBD_CtlSendData(pdev, XCH_MsProperties, MIN(req->wLength, sizeof(XCH_MsProperties)));
+        }
+      }
+      USBD_CtlError(pdev, req);
+      ret = USBD_FAIL;
+      break;
+#endif
+
     case USB_REQ_TYPE_CLASS :
       switch (req->bRequest)
       {

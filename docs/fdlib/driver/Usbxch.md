@@ -56,6 +56,27 @@ The caller advances its pointer by the result and continues servicing Update aft
 
 Treat Clear and Flush as backend-specific operations. Clear cannot retract bytes already delivered. On loss, decide whether to resume, discard or reestablish protocol state. If delivery is uncertain, avoid assuming exactly-once semantics. Serialize reset with both readers and writers.
 
+## USB host and STM32 WinUSB binding
+
+The desktop libusb client requests automatic kernel-driver detachment. If libusb returns `LIBUSB_ERROR_NOT_SUPPORTED`, the client proceeds to claim the interface. Other detach errors and claim failures close the handle and fail the connection. [libusb device API](https://libusb.sourceforge.io/api-1.0/group__libusb__dev.html)
+
+FDGEN enables user strings in the STM32 USB configuration. The XCH class supplies static Microsoft OS 1.0 descriptors for interface 0. The USB core limits the string response to `wLength` and the class applies the same limit to vendor reads. [Microsoft WinUSB installation](https://learn.microsoft.com/en-us/windows-hardware/drivers/usbcon/automatic-installation-of-winusb)
+
+| bmRequestType | bRequest | wValue | wIndex | Full response |
+|---|---|---|---|---|
+| 0x80 | 0x06 | 0x03EE | 0 | 18 bytes with `MSFT100` and vendor code 0x20 |
+| 0xC0 | 0x20 | 0 | 4 | 40 bytes with compatible ID `WINUSB` |
+| 0xC1 | 0x20 | 0 | 5 | 142 bytes with one `DeviceInterfaceGUID` property |
+
+The property is a UTF-16LE REG_SZ with a 40-byte name and a 78-byte value, each including its terminator. The stable interface GUID is `{F8524FE9-E338-49B2-B5FB-7B8E5F46EFFB}`.
+
+### Windows hardware verification
+
+1. Connect a board running USBXCH firmware to a clean Windows 10 or 11 system with no prior installation for its USB identity. Skip Zadig and manual driver installation.
+2. In Device Manager, match the configured VID and PID. Check that the service is `WinUSB` and Driver Details lists `winusb.sys`.
+3. Open the device with libusb and claim interface 0. Send a known request over bulk OUT 0x01 and compare the response on bulk IN 0x81 with the expected bytes for the running firmware.
+4. Unplug the board, close the stale handle and reconnect. Rediscover the device, reopen it, claim interface 0 and repeat the exchange. Record the Windows build, firmware revision, driver and transfer results.
+
 ## Verification
 
 Exercise short writes, zero progress, split input with either span empty, invalid commit lengths, full receive buffers, Clear during transmission and reconnect with unconfirmed bytes. Compare exact stream order. [C ring tests](@${fdBase}$@/fdlib/test/fd/test_cring.cpp) cover the underlying container separately from endpoint and socket behavior.

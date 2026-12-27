@@ -153,7 +153,10 @@ Usbxch* Usbxch::Connect(const UsbDeviceInfo& device, std::string& error, std::sh
     if (ec != LIBUSB_SUCCESS) break;
     // 2. Enable automatic kernel driver detachment (where supported)
     ec = libusb_set_auto_detach_kernel_driver(ret->handle_, 1);
-    if (ec != LIBUSB_SUCCESS) break;
+    if (ec != LIBUSB_SUCCESS && ec != LIBUSB_ERROR_NOT_SUPPORTED) {
+      libusb_close(ret->handle_);
+      break;
+    }
     // 3. Claim interface
     ret->interface_number_ = device.interfaces.at(0).number;
     ec                     = libusb_claim_interface(ret->handle_, ret->interface_number_);
