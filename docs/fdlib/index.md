@@ -4,7 +4,7 @@ fdlib provides reusable embedded building blocks. Choose the component that owns
 
 | Domain | Start here | What to establish before use |
 |---|---|---|
-| Host recording | [HDF5 signals](HdfUtil.md) | Acquisition clocks, typed batches and queue capacity |
+| Host utilities | [RtPlot](../middleware/utils/RtPlot.md), [Dear ImGui frontend](../middleware/utils/RtPlotImGui.md), [HDF5 signals](../middleware/utils/HdfUtil.md) | Acquisition clocks, signal history, display controls and recording capacity |
 | Core | [C ring](@${fdBase}$@/fdlib/fd/CRing.h), [C++ ring](@${fdBase}$@/fdlib/fd/Ring.h), [atomics](@${fdBase}$@/fdlib/fd/Atomic.h) | Storage lifetime, capacity, reservation ownership, publication order and platform synchronization |
 | Mathematics | [Fixed point](@${fdBase}$@/fdlib/math/qmath.h), [trigonometry](@${fdBase}$@/fdlib/math/trig.h), [control](@${fdBase}$@/fdlib/math/control.h) | Units, fractional bits, phase encoding, input range and saturation |
 | [Middleware](middleware/index.md) | [ABF](middleware/Abf.md), [FDRPC](middleware/Rpc.md), [DAQ](middleware/Daq.md) | Frame boundaries, buffer lifetime, schema compatibility and recovery after loss |

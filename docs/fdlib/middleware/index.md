@@ -10,6 +10,14 @@ A transport delivers a byte stream. ABF identifies frame boundaries and the serv
 
 For DAQ, use RPC over ABF service 120 to discover streams and channels. Route sample and synchronization blocks on service 127 to the decoder for the corresponding stream.
 
+## Host utilities
+
+| Module | Use it to | Start here |
+|---|---|---|
+| [RtPlot](../../middleware/utils/RtPlot.md) | Capture timestamped signals and publish display frames | [Acquisition time](../../middleware/utils/RtPlot.md#acquisition-time) |
+| [RtPlot with Dear ImGui](../../middleware/utils/RtPlotImGui.md) | Display and navigate waveforms | [Integration](../../middleware/utils/RtPlotImGui.md#integration) |
+| [HdfUtil](../../middleware/utils/HdfUtil.md) | Record typed signal batches | [Recording contract](../../middleware/utils/HdfUtil.md#recording-contract) |
+
 ## Architecture decisions
 
 - [ABF framing and multiplexing](adr/Abf.md)

@@ -1,5 +1,9 @@
 # HDF5 signal recording
 
+The [recorder API](@${fdBase}$@/fdlib/util/HdfUtil/HdfUtil.h) writes typed signal
+batches to HDF5. For interactive recording and capture exports, see the
+[RtPlot recording controls](RtPlotImGui.md#optional-hdf5-recording).
+
 Link the host-only `hdfUtil` target after defining `etl::etl` and adding
 `fdlib/util/HdfUtil` with CMake. It requires C++17, lock-free host atomics,
 threads and HDF5 C++. The fdlib Debug tests discover HDF5 automatically.

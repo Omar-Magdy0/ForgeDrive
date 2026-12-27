@@ -32,7 +32,7 @@ Both targets call FdDrv_Init and FdDrv_CCntInit before application setup. The ge
 
 ### SIL visualization
 
-The [host MC3P provider](@${fdBase}$@/ForgeDriveMC/platform/host/Mc3p.cpp) captures one row after each motor step. [SilScope](@${fdBase}$@/ForgeDriveMC/platform/host/SilScope.cpp) rounds simulation seconds to microseconds and supplies all 27 signals to a shared [rtplot group](../../fdlib/util/rtplot/README.md). Simulation timestamps advance trigger deadlines. Pausing the simulation stops both timeouts. A separate publisher runs approximately every 16 ms of host time. The main thread draws the [dashboard](@${fdBase}$@/ForgeDriveMC/platform/host/SilGui.cpp) from published frames. Pause holds the waveform while simulation, acquisition and the 1,000-step dashboard summary continue.
+The [host MC3P provider](@${fdBase}$@/ForgeDriveMC/platform/host/Mc3p.cpp) captures one row after each motor step. [SilScope](@${fdBase}$@/ForgeDriveMC/platform/host/SilScope.cpp) rounds simulation seconds to microseconds and supplies all 27 signals to a shared [rtplot group](../middleware/utils/RtPlot.md). Simulation timestamps advance trigger deadlines. Pausing the simulation stops both timeouts. A separate publisher runs approximately every 16 ms of host time. The main thread draws the [dashboard](@${fdBase}$@/ForgeDriveMC/platform/host/SilGui.cpp) from published frames. Pause holds the waveform while simulation, acquisition and the 1,000-step dashboard summary continue.
 
 The initial view shows phase currents, line-to-neutral voltages and torque. Use Signals to select ground, line-to-line, filtered neutral, EMF, alpha/beta or d/q traces. Auto starts on rising Ia at 2 A with 1 A hysteresis and a 10 ms pre-trigger plus 40 ms post-trigger window. A clock rewind or step-size change clears history and pending captures. The next GUI pass clears the old display and restores live limits.
 
@@ -40,7 +40,7 @@ For the host Debug regression check, build the host application, then run `cmake
 
 ### SIL recording
 
-The SIL dashboard uses the [rtplot recording controls](../../fdlib/util/rtplot/README.md#optional-hdf5-recording). Host builds discover HDF5 C++ by default. Set `FD_SIL_HDF=OFF` to disable recording. The motor model and scope tests build without HDF5.
+The SIL dashboard uses the [rtplot recording controls](../middleware/utils/RtPlotImGui.md#optional-hdf5-recording). Host builds discover HDF5 C++ by default. Set `FD_SIL_HDF=OFF` to disable recording. The motor model and scope tests build without HDF5.
 
 The dashboard now records the 27 selectable SIL scope signals. The former motor-state and parameter snapshot files are replaced by `/groups/shared` with one time axis. The values are the float64 rows supplied by SilScope, and `time_ns` is simulation time rounded to microseconds and expressed in nanoseconds. A clock rewind remains visible in the continuous file. Scope reset clears the displayed capture while recording continues.
 
