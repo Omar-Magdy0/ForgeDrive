@@ -76,6 +76,10 @@ private:
   std::string              err;
   std::vector<std::string> dispatchErr;
   char                     search[128]{};
+public:
+  // Destroy dynamic messages before the factory and imported descriptors.
+  CallHandle callHdl;
+private:
   CallHandle               direct;
   CallHandle*              active      = nullptr;
   uint16_t                 nextRequest = 0;
@@ -83,10 +87,6 @@ private:
   size_t                   selectedService_ = 0;
   int                      selectedMethod_  = 0;
 public:
-  // Members are destroyed in reverse order. Dynamic messages need the factory,
-  // and the factory needs the importer's descriptors until it is destroyed.
-  CallHandle callHdl;
-
   FdrpcTool(ForgeTool& fg_, std::vector<std::filesystem::path> paths, const std::filesystem::path file) : fg(fg_) {
     for (const auto& path : paths) source_tree.MapPath("", path.string());
     importer = std::make_unique<google::protobuf::compiler::Importer>(&source_tree, &error_collector);

@@ -3,6 +3,7 @@
 #include "Ring.h"
 #include <atomic>
 #include <cstdint>
+#include <condition_variable>
 #include <deque>
 #include <functional>
 #include <libusb-1.0/libusb.h>
@@ -47,7 +48,6 @@ public:
   // Keep the connection alive for one synchronous operation.
   static bool WithConnection(Usbxch* device, const std::function<bool(IComm&)>& operation);
   static void                              Disconnect(Usbxch* device);
-  static const std::vector<Usbxch*>&       GetConnectedDevices();
   static std::vector<std::pair<Usbxch*, UsbDeviceInfo>> Snapshot();
   static const std::vector<UsbDeviceInfo>& GetDiscoveredDevices();
   static Usbxch*                           FindConnection(const UsbDeviceInfo& device);
@@ -59,6 +59,9 @@ public:
 private:
   static inline libusb_context*                context_ = nullptr;
   static inline std::mutex                     connected_devices_mutex_;
+  static inline std::condition_variable       drained_;
+  std::mutex transfer_mutex_;
+  int error_ = 0;
   static inline std::atomic_bool               running            = true;
   static inline std::vector<Usbxch*>           connected_devices_ = {};
   static inline std::vector<UsbDeviceInfo>     devices            = {};
@@ -73,11 +76,10 @@ private:
   libusb_transfer*                             rx_transfer = nullptr;
   libusb_transfer*                             tx_transfer = nullptr;
   std::atomic<bool>                            disconnect_req{false};
-  std::atomic<bool>                            rx_active_{false};
-  std::atomic<bool>                            tx_active_{false};
+  bool rx_active_ = false;
+  bool tx_active_ = false;
   std::unique_ptr<uint8_t[]>                   rxbuf_;
   Fd::RingFast<uint8_t>                        rx_stream;
-  std::atomic<bool>                            rx_paused_{false};
   std::unique_ptr<uint8_t[]>                   txbuf_;
   Fd::RingFast<uint8_t>                        tx_stream;
   int                                          interface_number_ = 0;

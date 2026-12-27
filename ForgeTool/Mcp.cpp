@@ -8,6 +8,7 @@ struct Mcp::Impl {
   Json::array_t                  tools;
   std::mutex                     mutex;
   std::function<void()>          pending;
+  bool stopping = false;
   glz::http_server<>             server;
   Json                           Call(const std::string& name, Json args) {
     if (!handlers.contains(name)) throw std::invalid_argument("Unknown tool. Use tools/list");
@@ -15,6 +16,7 @@ struct Mcp::Impl {
     auto future = task->get_future();
     {
       std::lock_guard lock(mutex);
+      if (stopping) throw std::runtime_error("GUI unavailable");
       pending = [task] { (*task)(); };
     }
     if (future.wait_for(std::chrono::seconds(5)) != std::future_status::ready) {
@@ -118,7 +120,14 @@ struct Mcp::Impl {
   }
 };
 Mcp::Mcp() : impl(std::make_unique<Impl>()) {}
-Mcp::~Mcp() { impl->server.stop(); }
+Mcp::~Mcp() {
+  {
+    std::lock_guard lock(impl->mutex);
+    impl->stopping = true;
+    impl->pending = {};
+  }
+  impl->server.stop();
+}
 void Mcp::Add(std::string name, std::string description, Json schema, Handler handler) {
   if (!impl->handlers.emplace(name, std::move(handler)).second) throw std::logic_error("Duplicate tool");
   Json tool;

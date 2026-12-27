@@ -9,12 +9,13 @@ void LaunchFdmc::FrameHdl(uint8_t id, std::span<uint8_t> data) {
 bool LaunchFdmc::Attach(IComm* connection) {
   for (auto& client : TcpClient::GetConnections())
     if (client.get() == connection) {
+      tcpClient = client;
       SetComm(connection);
       return true;
     }
   for (auto& [device, info] : Usbxch::Snapshot())
     if (device == connection) {
-      usb = true;
+      usb = device;
       return Usbxch::WithConnection(device, [this](IComm& current) {
         SetComm(&current);
         return true;
@@ -30,7 +31,7 @@ void LaunchFdmc::Poll() {
   rpctool.Update();
   size_t length = 0;
   if (usb) {
-    if (!Usbxch::WithConnection(static_cast<Usbxch*>(comm), [&](IComm& current) {
+    if (!Usbxch::WithConnection(usb, [&](IComm& current) {
           length = current.Read(rx_buf);
           return true;
         })) {
@@ -65,7 +66,7 @@ void LaunchFdmc::Send(bool byName) {
   }
   packet.insert(packet.end(), tx_buf.begin(), tx_buf.end());
   auto write = [&](IComm& current) { return current.Write(packet); };
-  if (!comm || CheckDisconnected() || !(usb ? Usbxch::WithConnection(static_cast<Usbxch*>(comm), write) : write(*comm))) {
+  if (!comm || CheckDisconnected() || !(usb ? Usbxch::WithConnection(usb, write) : write(*comm))) {
     rpctool.Cancel("Write failed");
     throw std::runtime_error("Transport write failed");
   }

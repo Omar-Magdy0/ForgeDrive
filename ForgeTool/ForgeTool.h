@@ -65,7 +65,7 @@ private:
   std::vector<std::unique_ptr<Launchable>> launchables;
   ImGuiContext*                            guiCtx;
   ImPlotContext*                           pltCtx;
-  GLFWwindow*                              window;
+  GLFWwindow*                              window = nullptr;
   ForgeStyle                               style;
   int                                      displayWidth  = 1200;
   int                                      displayHeight = 720;

@@ -7,7 +7,8 @@ extern "C" {
 }
 class LaunchFdmc : public Launchable {
   FdrpcTool            rpctool;
-  bool                                    usb  = false;
+  Usbxch* usb = nullptr;
+  std::shared_ptr<TcpClient> tcpClient;
   IComm*               comm = nullptr;
   std::shared_ptr<const std::atomic_bool> disconnected;
   AbfReader            frame_reader;
@@ -34,6 +35,8 @@ public:
   bool CheckDisconnected() {
     if (!disconnected || !disconnected->load()) return false;
     comm = nullptr;
+    tcpClient.reset();
+    usb = nullptr;
     open = false;
     return true;
   }

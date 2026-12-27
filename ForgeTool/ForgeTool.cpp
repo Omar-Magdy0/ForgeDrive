@@ -50,7 +50,7 @@ ForgeTool::ForgeTool() : connectionPage(*this) {
   pState      = cState;
   execRunning = true;
   execThread  = std::thread([this]() {
-    while (execRunning) {
+    while (true) {
       std::function<void()> task;
       {
         std::unique_lock lock(execMutex);
@@ -122,6 +122,7 @@ ForgeTool::~ForgeTool() {
   }
   execCv.notify_one();
   if (execThread.joinable()) execThread.join();
+  if (!window) return;
   launchables.clear();
   ImGui_ImplOpenGL3_Shutdown();
   ImGui_ImplGlfw_Shutdown();
@@ -138,6 +139,7 @@ void ForgeTool::SetStatus(const ImVec4& statusCol, const std::string& statusTxt)
 void ForgeTool::Exec(std::function<void()> task) {
   {
     std::lock_guard lock(execMutex);
+    if (!execRunning) return;
     execQueue.push(std::move(task));
   }
   execCv.notify_one();
