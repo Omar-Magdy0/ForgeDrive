@@ -25,7 +25,6 @@ set(IMGUI_SRC
     ${IMPLOT_DIR}/implot.cpp
     ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
     ${IMGUI_DIR}/backends/imgui_impl_glfw.cpp
-    ${IMGUIFD_DIR}/ImGuiFileDialog.cpp
 )
 
 set(platform_src
@@ -39,7 +38,18 @@ find_package(Threads REQUIRED)
 find_package(PkgConfig REQUIRED)
 find_package(OpenGL REQUIRED)
 find_package(glfw3 REQUIRED)
-find_package(HDF5 REQUIRED COMPONENTS C CXX)
+option(FD_SIL_HDF "Enable SIL HDF5 recording when HDF5 is available" ON)
+if(FD_SIL_HDF)
+    find_package(HDF5 QUIET COMPONENTS CXX)
+    if(HDF5_FOUND)
+        add_subdirectory(${FDLIB_DIR}/util/HdfUtil ${CMAKE_CURRENT_BINARY_DIR}/HdfUtil)
+        list(APPEND platform_src ${CMAKE_CURRENT_LIST_DIR}/SilLogger.cpp)
+        list(APPEND IMGUI_SRC ${IMGUIFD_DIR}/ImGuiFileDialog.cpp)
+        set(SIL_RECORDING hdfUtil)
+    else()
+        message(STATUS "HDF5 C++ unavailable, SIL recording disabled")
+    endif()
+endif()
 
 target_sources(fd_freertos PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/port.cpp
@@ -59,7 +69,6 @@ target_include_directories(imgui PUBLIC ${IMGUI_DIR} ${IMGUI_DIR}/backends)
 set(PLATFORM_SRC ${platform_src} )
 set(PLATFORM_DIR  
     ${HOST_COMMON_INCLUDES}
-    ${HDF5_INCLUDE_DIRS}
     ${CMSISCORE}/Include
 )
 set(PLATFORM_DEFINITIONS
@@ -69,9 +78,15 @@ set(PLATFORM_DEFINITIONS
     ETL_VERBOSE_ERRORS
     ETL_CHECK_PUSH_POP
 )
+if(SIL_RECORDING)
+    list(APPEND PLATFORM_DEFINITIONS FD_SIL_HDF)
+    add_executable(SilRecordingTests EXCLUDE_FROM_ALL
+        ${CMAKE_CURRENT_LIST_DIR}/test_SilRecording.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/SilLogger.cpp)
+    target_link_libraries(SilRecordingTests PRIVATE hdfUtil)
+endif()
 set(PLATFORM_LIBRARIES
-    ${HDF5_LIBRARIES}
-    ${HDF5_CXX_LIBRARIES}
+    ${SIL_RECORDING}
     Threads::Threads
     OpenGL::GL
     glfw
@@ -84,5 +99,4 @@ set(PLATFORM_LIBRARIES
 add_executable(SilScopeTests EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_LIST_DIR}/test_SilScope.cpp
     ${CMAKE_CURRENT_LIST_DIR}/SilScope.cpp)
-target_include_directories(SilScopeTests PRIVATE ${HDF5_INCLUDE_DIRS})
-target_link_libraries(SilScopeTests PRIVATE rtplot_imgui imgui ${HDF5_CXX_LIBRARIES})
+target_link_libraries(SilScopeTests PRIVATE rtplot_imgui imgui)

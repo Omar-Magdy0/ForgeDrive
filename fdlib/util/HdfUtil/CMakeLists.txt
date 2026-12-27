@@ -1,0 +1,7 @@
+find_package(HDF5 REQUIRED COMPONENTS CXX)
+find_package(Threads REQUIRED)
+add_library(hdfUtil HdfUtil.cpp)
+target_compile_features(hdfUtil PUBLIC cxx_std_17)
+target_include_directories(hdfUtil PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} PRIVATE ../../fd ${HDF5_INCLUDE_DIRS})
+target_include_directories(hdfUtil SYSTEM PRIVATE ../../driver)
+target_link_libraries(hdfUtil PRIVATE etl::etl Threads::Threads ${HDF5_CXX_LIBRARIES})

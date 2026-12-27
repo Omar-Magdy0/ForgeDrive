@@ -38,6 +38,27 @@ The initial view shows phase currents, line-to-neutral voltages and torque. Use 
 
 For the host Debug regression check, build the host application, then run `cmake --build ForgeDriveMC/build/host/debug --target SilScopeTests` and `ForgeDriveMC/build/host/debug/SilScopeTests`. The test steps the real motor model with controlled inputs and uses headless ImGui and ImPlot contexts.
 
+### SIL recording
+
+The [host recorder](@${fdBase}$@/ForgeDriveMC/platform/host/SilLogger.cpp) uses [HdfUtil](../fdlib/HdfUtil.md) independently of the plot. Host builds discover HDF5 C++ by default. Set `FD_SIL_HDF=OFF` to disable recording. When HDF5 is unavailable the dashboard indicates that recording is disabled. The motor model and scope tests build without HDF5.
+
+Save opens a recording after overwrite confirmation. The simulation producer captures the first completed step and a matching parameter snapshot. Each subsequent step contributes one raw state row. A paused simulation produces no samples. Pausing the plot or changing its decimation leaves acquisition running. A reset preserves the clock rewind in the file, and a change in step size appears directly in the timestamp differences.
+
+The previous matrices are now groups under `/groups/sil_state` and `/groups/sil_param`. Each has a signed 64-bit `time_ns` dataset rounded from simulation seconds. The 27 state and 15 parameter signals retain their names and float32 values under `signals/`. The `/metadata` attributes `sil_state_column_names` and `sil_param_column_names` list the column order. Signal attributes specify units and identity scaling. Both groups use gzip level 3.
+
+The producer stages up to 1,024 rows per batch. HdfUtil queues up to 32 batches and writes on its worker. A full queue rejects a whole batch. The dashboard displays dropped state rows and errors. Stop and GUI shutdown first prevent new captures, then wait for any in-flight capture, submit the pending tail and finalize the file. A session stopped before its first step has two empty groups.
+
+For headless verification with Python, NumPy and h5py, run these commands from the repository root.
+
+```sh
+cmake --build ForgeDriveMC/build/host/debug --target SilRecordingTests
+python3 ForgeDriveMC/platform/host/test_SilRecording.py ForgeDriveMC/build/host/debug/SilRecordingTests
+```
+
+The test uses a temporary directory and compares the recorded channels with direct motor-model output. It exercises a pause, a clock reset, a step-size change, repeated sessions, invalid input and shutdown during acquisition.
+
+### Scheduling and communication
+
 On both targets the communication task initializes USB once after scheduling starts. The shared FdDrv_Delay polls the [driver clock](../fdlib/driver/Drv.md#millisecond-clock). STM32 USB mode selection can therefore defer the lower-priority control task during startup. Keep scheduler interrupts enabled.
 
 The [FreeRTOS configuration](@${fdBase}$@/ForgeDriveMC/FreeRTOSConfig.h) enables the tick hook on both targets. Each hook passes 1 ms through `portTICK_PERIOD_MS` to FdDrv_IncTick. The [Host port](@${fdBase}$@/ForgeDriveMC/platform/HOST/port.cpp) processes scheduler ticks in a signal handler, so tick updates must remain lock-free. Revisit elapsed time accounting if the scheduler rate changes or tickless idle is enabled.

@@ -2,6 +2,9 @@
 #include "FreeRTOS.h"
 #include "IconsFontAwesome7.h"
 #include "SilGui.h"
+#ifdef FD_SIL_HDF
+#include "SilLogger.h"
+#endif
 #include "SilScope.h"
 #include "task.h"
 #include <GLFW/glfw3.h>
@@ -115,6 +118,9 @@ static void gui_loop() {
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     glfwSwapBuffers(window);
   }
+#ifdef FD_SIL_HDF
+  SilLogger::Stop();
+#endif
   gui_deinit();
 }
 void platform_init() { gui_init(); }
