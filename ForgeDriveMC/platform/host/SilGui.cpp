@@ -1,60 +1,23 @@
 #include "SilGui.h"
 #include "SilScope.h"
-
 #include "util/rtplot/RtPlotImGui.h"
-#ifdef FD_SIL_HDF
-#include "SilLogger.h"
-#include <ImGuiFileDialog.h>
-#endif
 #include <cmath>
 #include <cstdio>
-
 namespace {
+#ifdef FD_RTPLOT_HDF
+RtPlot::Recording& DashboardRecording() {
+  static RtPlot::Recording recording(silScope.plot);
+  return recording;
+}
+#endif
 RtPlot::Scope& DashboardScope() {
+#ifdef FD_RTPLOT_HDF
+  static RtPlot::Scope scope(DashboardRecording(), 3,
+#else
   static RtPlot::Scope scope(silScope.plot, 3,
+#endif
                              {.mode = RtPlot::Mode::Auto, .source = SilScope::Ia, .level = 2, .hysteresis = 1, .preUs = 10000, .postUs = 40000});
   return scope;
-}
-void DrawLogger() {
-#ifndef FD_SIL_HDF
-  ImGui::TextDisabled("HDF5 recording unavailable");
-#else
-  SilLogger::Poll();
-  static ImGuiFileDialog fileDialog;
-  ImGui::Text("Logger");
-  static char log_path[512] = "./sil_log.h5";
-  ImGui::InputText("##path", log_path, sizeof(log_path));
-  ImGui::BeginDisabled(SilLogger::Active());
-  if (ImGui::Button("Save")) {
-    IGFD::FileDialogConfig config;
-    config.path          = ".";       // Start directory
-    config.fileName      = "sil_log"; // Default filename
-    config.flags         = ImGuiFileDialogFlags_Modal | ImGuiFileDialogFlags_ConfirmOverwrite;
-    config.sidePaneWidth = 600;
-    // Set dialog size
-    fileDialog.OpenDialog("ChooseFileDlgKey", "Choose HDF5 Save Location",
-                          ".h5", // Filter for .h5 files
-                          config);
-  }
-  ImGui::EndDisabled();
-  ImGui::SameLine();
-  if (ImGui::Button("Stop")) SilLogger::Stop();
-  ImGui::SameLine();
-  ImGui::ColorButton("##log_status", SilLogger::Active() ? ImVec4(0, 1, 0, 1) : ImVec4(1, 0, 0, 1),
-                     ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoDragDrop);
-  if (ImGui::IsItemHovered()) { ImGui::SetTooltip(SilLogger::Active() ? "Logging active" : "Logging stopped"); }
-  // Display dialog
-  if (fileDialog.Display("ChooseFileDlgKey")) {
-    if (fileDialog.IsOk()) {
-      std::string filePathName = fileDialog.GetFilePathName();
-      if (SilLogger::Start(filePathName, true)) std::snprintf(log_path, sizeof(log_path), "%s", filePathName.c_str());
-    }
-    fileDialog.Close();
-  }
-  ImGui::Text("Dropped rows: %llu", static_cast<unsigned long long>(SilLogger::Dropped()));
-  const auto& error = SilLogger::Error();
-  if (!error.empty()) ImGui::TextWrapped("%s", error.c_str());
-#endif
 }
 inline void DrawRotationIndicator(ImDrawList* draw_list, float omega_rad_s, const ImVec2& pos, float size = 80.0f) {
   static float  angle     = 0;
@@ -138,11 +101,20 @@ void SilGuiRender() {
   ImGui::Separator();
   DrawSummary(summary);
   ImGui::Separator();
-  DrawLogger();
+#ifndef FD_RTPLOT_HDF
+  ImGui::TextDisabled("HDF5 recording unavailable");
+#endif
   ImGui::EndChild();
   ImGui::SameLine();
   ImGui::BeginChild("Plots");
   scope.Draw();
   ImGui::EndChild();
   ImGui::End();
+}
+void SilGuiShutdown() {
+#ifdef FD_RTPLOT_HDF
+  auto& recording = DashboardRecording();
+  if (!recording.Stop()) std::fprintf(stderr, "SIL recording: %s\n", recording.Error().c_str());
+  if (recording.Dropped()) std::fprintf(stderr, "SIL recording dropped %llu rows\n", static_cast<unsigned long long>(recording.Dropped()));
+#endif
 }

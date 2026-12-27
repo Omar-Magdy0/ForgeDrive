@@ -201,8 +201,19 @@ void Plot::History::SaveEvicted(std::size_t captureSlot) {
   gaps[saved]      = gaps[slot];
   std::copy_n(values.data() + slot * width, width, values.data() + saved * width);
 }
+bool Plot::AttachRaw(RawSink sink) {
+  std::lock_guard lock(producer);
+  if (!sink || rawSink) return false;
+  rawSink = std::move(sink);
+  return true;
+}
+void Plot::DetachRaw() {
+  std::lock_guard lock(producer);
+  rawSink = {};
+}
 void Plot::Append(std::size_t id, Time timeUs, const double* values, bool gapBefore) {
   auto& history = histories[id];
+  if (rawSink) rawSink(id, timeUs, values, gapBefore);
   Progress(timeUs);
   history.latest = timeUs;
   if (gapBefore) history.skip = 0;
@@ -297,10 +308,11 @@ bool Plot::Build(Frame& output) {
       history.viewEnd   = history.Bound(endUs, true);
     }
   }
-  output.triggerUs = capture ? std::optional<Time>(capture->triggerUs) : std::nullopt;
-  output.timedOut  = capture && capture->timedOut;
-  output.beginUs   = beginUs;
-  output.endUs     = endUs;
+  output.triggerUs  = capture ? std::optional<Time>(capture->triggerUs) : std::nullopt;
+  output.timedOut   = capture && capture->timedOut;
+  output.decimation = config.decimation;
+  output.beginUs    = beginUs;
+  output.endUs      = endUs;
   lock.unlock();
   output.traces.resize(signals.size());
   output.incomplete.clear();

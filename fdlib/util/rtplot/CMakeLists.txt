@@ -5,6 +5,7 @@ target_include_directories(rtplot PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/../..")
 target_link_libraries(rtplot PUBLIC Threads::Threads)
 
 option(FD_RTPLOT_IMGUI "Build the Dear ImGui and ImPlot frontend" OFF)
+option(FD_RTPLOT_HDF "Enable HDF5 recording in the ImGui frontend" OFF)
 if(FD_RTPLOT_IMGUI)
     set(RTPLOT_THIRDPARTY "${CMAKE_CURRENT_SOURCE_DIR}/../../../thirdparty")
     add_library(rtplot_imgui RtPlotImGui.cpp)
@@ -12,4 +13,14 @@ if(FD_RTPLOT_IMGUI)
     target_include_directories(rtplot_imgui PUBLIC
         "${RTPLOT_THIRDPARTY}/imgui"
         "${RTPLOT_THIRDPARTY}/implot")
+    if(FD_RTPLOT_HDF)
+        if(NOT TARGET hdfUtil)
+            add_subdirectory(../HdfUtil HdfUtil)
+        endif()
+        target_sources(rtplot_imgui PRIVATE RtPlotRecording.cpp
+            "${RTPLOT_THIRDPARTY}/ImGuiFileDialog/ImGuiFileDialog.cpp")
+        target_include_directories(rtplot_imgui PRIVATE "${RTPLOT_THIRDPARTY}/ImGuiFileDialog")
+        target_compile_definitions(rtplot_imgui PUBLIC FD_RTPLOT_HDF)
+        target_link_libraries(rtplot_imgui PRIVATE hdfUtil)
+    endif()
 endif()

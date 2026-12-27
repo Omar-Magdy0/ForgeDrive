@@ -60,3 +60,4 @@ site/
 CMakeUserPresets.json
 /.fd/
 /.clangd
+*.h5

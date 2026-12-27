@@ -1,5 +1,8 @@
 #pragma once
 #include "RtPlot.h"
+#ifdef FD_RTPLOT_HDF
+#include "RtPlotRecording.h"
+#endif
 #include <array>
 #include <imgui.h>
 namespace RtPlot {
@@ -13,6 +16,10 @@ struct Channel {
 class Scope {
 public:
   explicit Scope(Plot& plot, std::size_t panels = 1, Settings settings = {});
+#ifdef FD_RTPLOT_HDF
+  explicit Scope(Recording& recording, std::size_t panels = 1, Settings settings = {});
+  bool ExportCapture(const std::string& path, const std::vector<bool>& selected, std::size_t panel = 0);
+#endif
   void            Draw(ImVec2 size = {});
   void            SetRunning(bool enabled) { running = enabled; }
   bool            Running() const { return running; }
@@ -47,7 +54,15 @@ private:
     Range              window{};
     std::size_t        pixels = 0;
   };
-  std::size_t          TimePanel(std::size_t panel) const;
+  std::size_t TimePanel(std::size_t panel) const;
+#ifdef FD_RTPLOT_HDF
+  void              RecordingControls();
+  Recording*        recording = nullptr;
+  std::vector<bool> selected;
+  char              destination[1024] = "signals.h5";
+  std::string       lastExport;
+  int               exportPanel = 0;
+#endif
   void                 Controls();
   void                 TriggerControls();
   void                 DrawPanel(std::size_t panel, ImVec2 size);

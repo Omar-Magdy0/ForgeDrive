@@ -3,14 +3,12 @@ cmake_minimum_required(VERSION 3.20)
 # Host platform module used by top-level CMake via add_subdirectory(platform/host).
 set(IMGUI_DIR ${THIRDPARTY_DIR}/imgui)
 set(IMPLOT_DIR ${THIRDPARTY_DIR}/implot)
-set(IMGUIFD_DIR ${THIRDPARTY_DIR}/ImGuiFileDialog)
 
 set(HOST_COMMON_INCLUDES
     ${CMAKE_CURRENT_LIST_DIR}
     ${IMGUI_DIR}
     ${IMGUI_DIR}/backends
     ${IMPLOT_DIR}
-    ${IMGUIFD_DIR}
     ${FDLIB_DIR}/fd
     ${FDLIB_DIR}/middleware
     ${FDDRV_DIR}
@@ -42,10 +40,7 @@ option(FD_SIL_HDF "Enable SIL HDF5 recording when HDF5 is available" ON)
 if(FD_SIL_HDF)
     find_package(HDF5 QUIET COMPONENTS CXX)
     if(HDF5_FOUND)
-        add_subdirectory(${FDLIB_DIR}/util/HdfUtil ${CMAKE_CURRENT_BINARY_DIR}/HdfUtil)
-        list(APPEND platform_src ${CMAKE_CURRENT_LIST_DIR}/SilLogger.cpp)
-        list(APPEND IMGUI_SRC ${IMGUIFD_DIR}/ImGuiFileDialog.cpp)
-        set(SIL_RECORDING hdfUtil)
+        set(FD_RTPLOT_HDF ON)
     else()
         message(STATUS "HDF5 C++ unavailable, SIL recording disabled")
     endif()
@@ -78,15 +73,14 @@ set(PLATFORM_DEFINITIONS
     ETL_VERBOSE_ERRORS
     ETL_CHECK_PUSH_POP
 )
-if(SIL_RECORDING)
-    list(APPEND PLATFORM_DEFINITIONS FD_SIL_HDF)
+if(FD_RTPLOT_HDF)
     add_executable(SilRecordingTests EXCLUDE_FROM_ALL
         ${CMAKE_CURRENT_LIST_DIR}/test_SilRecording.cpp
-        ${CMAKE_CURRENT_LIST_DIR}/SilLogger.cpp)
-    target_link_libraries(SilRecordingTests PRIVATE hdfUtil)
+        ${CMAKE_CURRENT_LIST_DIR}/SilGui.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/SilScope.cpp)
+    target_link_libraries(SilRecordingTests PRIVATE rtplot_imgui imgui)
 endif()
 set(PLATFORM_LIBRARIES
-    ${SIL_RECORDING}
     Threads::Threads
     OpenGL::GL
     glfw

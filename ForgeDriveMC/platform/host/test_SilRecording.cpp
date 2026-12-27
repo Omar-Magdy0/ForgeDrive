@@ -1,9 +1,13 @@
-#include "SilLogger.h"
+#include "SilGui.h"
+#include "SilScope.h"
+#include "sil.h"
+#include "util/rtplot/RtPlotImGui.h"
 #include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
+#include <implot.h>
 #include <iomanip>
 #include <thread>
 namespace {
@@ -32,69 +36,154 @@ int main() {
     for (int i = 0; i < 3; ++i) derivative[i] = -0.025 * std::sin(theta - i * 2 * M_PI / 3);
   };
   Sil::Input input{.dt = 0.00005, .duty = {0.6, 0.4, 0.5}, .drive = {1, 1, 1}, .vcc = 36, .load_torque = 0.01};
-  Check(!SilLogger::Start("missing-directory/invalid.h5"));
-  Check(!SilLogger::Error().empty());
-  for (int session = 0; session < 2; ++session) {
-    const auto name = std::to_string(session);
-    Check(SilLogger::Start(name + ".h5"));
-    Check(SilLogger::Active());
-    Check(!SilLogger::Start("unexpected.h5"));
-    std::ofstream reference(name + ".csv");
-    Check(reference.good());
-    reference << std::setprecision(17);
-    const int count = session == 0 ? 2053 : 7;
+  ImGui::CreateContext();
+  ImPlot::CreateContext();
+  auto& io       = ImGui::GetIO();
+  io.IniFilename = nullptr;
+  io.BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset;
+  io.DisplaySize = {1200, 1000};
+  unsigned char* pixels;
+  int            width, height;
+  io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+  SilScope          source;
+  RtPlot::Recording recording(source.plot);
+  RtPlot::Scope     scope(recording, 3, {.preUs = 100000, .decimation = 4});
+  const auto        draw = [&] {
+    ImGui::NewFrame();
+    ImGui::SetNextWindowSize({1200, 1000});
+    ImGui::Begin("SIL");
+    ImGui::PushID(&scope);
+    ImGui::GetStateStorage()->SetBool(ImGui::GetID("Recording"), true);
+    ImGui::PopID();
+    scope.Draw();
+    ImGui::End();
+    ImGui::Render();
+  };
+  std::vector<bool> selected(SilScope::Count);
+  selected[SilScope::Ia] = selected[SilScope::Va] = selected[SilScope::Torque] = true;
+  Check(!recording.Start("none.h5", std::vector<bool>(SilScope::Count)));
+  Check(!recording.Start("missing-directory/invalid.h5", selected));
+  Check(!recording.Error().empty());
+  Check(recording.Start("continuous.h5", selected));
+  Check(!recording.Start("unexpected.h5", selected));
+  std::ofstream reference("reference.csv");
+  Check(reference.good());
+  reference << std::setprecision(17);
+  const auto step = [&](int count) {
     for (int i = 0; i < count; ++i) {
-      if (i == 512) std::this_thread::sleep_for(std::chrono::milliseconds(10));
-      if (i == 1100) model.state = {};
-      if (i == 1500) input.dt = 0.000025;
       model.step(input);
-      SilLogger::Capture(model, input);
+      source.Capture(model, input.dt);
       const auto& s = model.state;
-      reference << std::llround(s.time * 1e9);
-      const auto triple = [&](const double* v) {
-        for (int j = 0; j < 3; ++j) reference << ',' << v[j];
-      };
-      triple(s.ip);
-      triple(s.vp);
-      reference << ',' << s.vn;
-      triple(s.vinv);
-      triple(s.rinv);
-      triple(s.Lself);
-      triple(s.Lmut);
-      triple(s.dPsim_dTheta);
-      reference << ',' << s.theta << ',' << s.omega << ',' << s.alignment_torque << ',' << s.reluctance_torque << ',' << input.load_torque << '\n';
+      reference << std::llround(s.time * 1e6) << ',' << s.ip[0] << ',' << s.vp[0] << ',' << s.torque_sp << '\n';
     }
-    Check(SilLogger::Stop());
-    Check(SilLogger::Stop());
-    Check(!SilLogger::Active());
-    Check(SilLogger::Dropped() == 0);
-    Check(SilLogger::Error().empty());
-    input.vcc = 24;
-  }
-  Check(!SilLogger::Start("0.h5"));
-  Check(SilLogger::Start("invalid.h5"));
-  SilLogger::Capture(model, input);
-  model.state.time = NAN;
-  SilLogger::Capture(model, input);
-  SilLogger::Poll();
-  Check(!SilLogger::Active());
-  Check(!SilLogger::Stop());
-  Check(!SilLogger::Error().empty());
-  Check(SilLogger::Start("shutdown.h5"));
+  };
+  step(1000);
+  Check(source.plot.Publish());
+  draw();
+  scope.SetRunning(false);
+  scope.SetTime(0, {1000, 5000});
+  step(1053);
+  Check(source.plot.Publish());
+  draw();
+  Check(scope.Snapshot().traces[0].size() == 250);
+  Check(scope.ExportCapture("window.h5", selected));
+  scope.SetTime(0, {200000, 300000});
+  Check(!scope.ExportCapture("outside.h5", selected));
+  Check(!std::ifstream("outside.h5").good());
+  Check(recording.Active() && recording.Duration() > 0);
+  scope.SetRunning(true);
+  draw();
+  Check(scope.Snapshot().endUs > 50000);
   model.state = {};
+  step(7);
+  Check(recording.Stop() && recording.Dropped() == 0);
+  Check(!recording.Start("continuous.h5", selected));
+  Check(recording.Start("second.h5", selected));
+  step(3);
+  Check(recording.Stop());
+  Check(recording.Stop());
+  reference.close();
+  RtPlot::Plot      trigger({{"A", "V", 8}, {"B", "A", 8}}, RtPlot::Delivery::Shared);
+  RtPlot::Recording capture(trigger);
+  RtPlot::Scope     held(capture, 1, {.mode = RtPlot::Mode::Single, .level = 1, .preUs = 2, .postUs = 2});
+  for (int i = 0; i < 20; ++i) {
+    double row[] = {i < 3 ? 0. : 2., double(i)};
+    Check(trigger.PushRow(i, row, 2));
+  }
+  Check(trigger.Publish());
+  ImGui::NewFrame();
+  ImGui::Begin("Held");
+  held.Draw();
+  ImGui::End();
+  ImGui::Render();
+  Check(held.Snapshot().triggerUs == 3);
+  held.SetTime(0, {3, 4});
+  Check(held.ExportCapture("trigger.h5", {false, true}));
+  Check(held.ExportCapture("trigger.h5", {true, false}));
+  Check(capture.Start("live.h5", {true, true}));
+  Check(held.ExportCapture("live.h5", {false, true}));
+  Check(capture.Stop());
+  // Exercise the actual button with an occupied default destination.
+  Check(capture.Start("signals.h5", {true, true}));
+  Check(capture.Stop());
+  const auto drawHeld = [&] {
+    ImGui::NewFrame();
+    ImGui::SetNextWindowPos({0, 0});
+    ImGui::SetNextWindowSize({900, 600});
+    ImGui::Begin("Trigger export", nullptr, ImGuiWindowFlags_NoTitleBar);
+    ImGui::PushID(&held);
+    ImGui::GetStateStorage()->SetBool(ImGui::GetID("Recording"), true);
+    ImGui::PopID();
+    const auto origin = ImGui::GetCursorScreenPos();
+    held.Draw();
+    ImGui::End();
+    ImGui::Render();
+    return origin;
+  };
+  const auto origin = drawHeld();
+  const float x = origin.x + ImGui::CalcTextSize("Start recording").x + 2 * ImGui::GetStyle().FramePadding.x + ImGui::GetStyle().ItemSpacing.x + 15;
+  const float y = origin.y + 3.5f * ImGui::GetFrameHeightWithSpacing() + 2 * ImGui::GetTextLineHeightWithSpacing();
+  io.AddMousePosEvent(x, y);
+  drawHeld();
+  io.AddMouseButtonEvent(0, true);
+  drawHeld();
+  io.AddMouseButtonEvent(0, false);
+  drawHeld();
+  Check(std::ifstream("signals-1.h5").good());
+  RtPlot::Plot      independent({{"voltage/1", "V", 8}, {"current", "A", 8}});
+  RtPlot::Recording streams(independent);
+  Check(streams.Start("independent.h5", {true, true}));
+  RtPlot::Sample samples[] = {{2, 1}, {3, 2, true}, {5, 3}};
+  Check(independent.Push(0, samples, 3));
+  Check(!independent.Push(0, {4, 10}));
+  Check(independent.Push(1, {7, 8}));
+  Check(streams.Stop());
+  Check(streams.Start("overflow.h5", {true, false}));
+  Check(independent.Push(0, {INT64_MAX, 10}));
+  streams.Poll();
+  Check(!streams.Active() && !streams.Error().empty());
+  Check(recording.Start("shutdown.h5", selected));
   std::atomic<bool>     running{true};
   std::atomic<unsigned> steps{0};
   std::thread           producer([&] {
     while (running) {
       model.step(input);
-      SilLogger::Capture(model, input);
+      source.Capture(model, input.dt);
       ++steps;
     }
   });
   while (steps < 1025) std::this_thread::yield();
-  Check(SilLogger::Stop());
+  Check(recording.Stop());
   running = false;
   producer.join();
-  Check(SilLogger::Start("empty.h5"));
-  Check(SilLogger::Stop());
+  // Exercise the application's dashboard and shutdown path in the same headless context.
+  SilGuiInit();
+  silScope.Capture(model, input.dt);
+  silScope.plot.Publish();
+  ImGui::NewFrame();
+  SilGuiRender();
+  ImGui::Render();
+  SilGuiShutdown();
+  ImPlot::DestroyContext();
+  ImGui::DestroyContext();
 }

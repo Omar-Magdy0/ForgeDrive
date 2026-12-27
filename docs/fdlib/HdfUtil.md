@@ -33,12 +33,34 @@ type, pointer, count or batch size returns `Invalid`. A full queue rejects the
 entire incoming batch with `Full` and increments the group's `Dropped` count.
 Include any upstream gaps in the actual timestamps.
 
-The queue holds eight batches by default. Each of the nine physical slots
-reserves `batchRows` times the widest group's row size including eight bytes
-for time. The default limit is 1024 rows per batch. A worker polls the queue
-at idle intervals of 1 ms. Append performs bounded copies and ring publication.
-The recorder serializes its HDF5 operations across instances. Coordinate
-external HDF5 access separately when using a non-thread-safe library.
+Each group has a preallocated column buffer. The timestamp ring publishes
+the corresponding signal columns together. One `Append` can submit one row
+or up to `batchRows` rows. A full queue rejects the complete submission.
+The default capacity is `queueBatches * batchRows`, or 8,192 rows per group.
+The default maximum submission and chunk size are both 1,024 rows.
+
+Set `queueBytes` to use a shared storage budget instead of `queueBatches`.
+Divide this budget by the sum of group row widths, including eight bytes
+per timestamp. Each group receives that many physical rows, with one reserved
+for ring bookkeeping. The usable capacity must cover at least one maximum
+submission. This budget covers the column arrays, including the spare slots.
+It excludes allocator overhead, stream descriptors and HDF5 caches.
+
+The writer gathers contiguous rows without a second staging copy. It writes
+full chunks or multiples of chunks when available and splits a wrap into
+two contiguous writes. A partial group becomes eligible after 50 ms even
+if other groups are idle. The worker checks idle queues every millisecond.
+Flush and close drain partial chunks immediately. HDF5 calls are serialized
+across recorders. Coordinate external HDF5 access separately when using a
+non-thread-safe library.
+
+`Stats()` exposes aggregate queued, peak, accepted, persisted and dropped rows,
+per-group capacity and allocated column bytes. These counters are safe to
+sample during acquisition and remain available after Close. A live sample
+reads individual counters independently. Use the final snapshot for exact
+accounting. Persisted means all columns were written through HDF5, with final
+flush and close errors reported separately. Synchronize Open and Close with
+all readers.
 
 Stop acquisition and synchronize with the producer before calling Flush or
 Close. Flush waits for queued writes and flushes HDF5 buffers. Close drains,
@@ -86,3 +108,22 @@ with h5py.File("run.h5", "r") as f:
 
 MATLAB can read the same paths with `h5read` and attributes with `h5readatt`.
 Inspect the hierarchy with `h5dump -H run.h5`.
+
+## Performance check
+
+Build the optional `hdf_benchmark` target in a host Release build with
+`FD_TEST_HDF=ON`. The arguments are rows per second, rows per submission,
+duration in seconds, gzip level and a new destination path.
+
+```sh
+cmake --build fdlib/build/release --target hdf_benchmark
+fdlib/build/release/hdf_benchmark 40000 1 30 0 run.h5
+```
+
+The benchmark generates 27 float64 channels and a shared timestamp. It paces
+single-row calls in groups of 32 and uses a 32,768-row queue. Set `UNPACED=1`
+for an overload run. Output fields in order are target rate, batch size, gzip
+level, accepted rows, dropped rows, submitted rows/s, persisted rows/s through
+close, sampled submission median and p99 in nanoseconds, file bytes, peak queued
+rows, column buffer bytes and persisted rows. The latency sample is bounded
+to 65,536 entries. Multiply persisted rows/s by 224 for raw bytes/s.

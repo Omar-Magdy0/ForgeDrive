@@ -1,7 +1,9 @@
 #include "HdfUtil.h"
 #include "Ring.h"
 #include <H5Cpp.h>
+#include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstring>
 #include <mutex>
 #include <stdexcept>
@@ -31,45 +33,59 @@ void StringAttr(H5::H5Object& object, const std::string& name, const std::string
 void NumberAttr(H5::H5Object& object, const char* name, double value) {
   object.createAttribute(name, PredType::IEEE_F64LE, H5::DataSpace(H5S_SCALAR)).write(PredType::NATIVE_DOUBLE, &value);
 }
-struct Batch {
-  size_t                     group, rows;
-  std::vector<unsigned char> data;
-};
 struct Stream {
-  std::vector<size_t>      types;
-  std::vector<H5::DataSet> datasets;
-  H5::Attribute            dropped;
-  uint64_t                 lost   = 0;
-  hsize_t                  length = 0;
-  void                     Write(const Batch& batch) {
-    hsize_t count = batch.rows, end = length + count;
+  std::vector<size_t>                     types;
+  std::vector<H5::DataSet>                datasets;
+  H5::Attribute                           dropped;
+  std::atomic<uint64_t>                   lost{0};
+  hsize_t                                 length = 0;
+  std::vector<int64_t>                    times;
+  std::unique_ptr<Fd::Ring<int64_t>>      queue;
+  std::vector<std::vector<unsigned char>> columns;
+  std::chrono::steady_clock::time_point   pendingSince{};
+  void                                    Allocate(size_t slots) {
+    times.resize(slots);
+    queue = std::make_unique<Fd::Ring<int64_t>>(times);
+    for (size_t i = 1; i < types.size(); ++i) columns.emplace_back(slots * widths[types[i]]);
+  }
+  void Copy(int64_t* dest, size_t rows, const int64_t* timeNs, const Column* input, size_t offset) {
+    const size_t index = dest - times.data();
+    std::memcpy(dest, timeNs + offset, rows * sizeof(int64_t));
+    for (size_t i = 0; i < columns.size(); ++i) {
+      const size_t width = widths[types[i + 1]];
+      std::visit([&](auto ptr) { std::memcpy(columns[i].data() + index * width, ptr + offset, rows * width); }, input[i]);
+    }
+  }
+  void Write(const int64_t* start, size_t rows) {
+    const size_t index = start - times.data();
+    hsize_t      count = rows, end = length + count;
     if (end <= length || end == H5S_UNLIMITED) throw std::overflow_error("dataset length");
     H5::DataSpace memory(1, &count);
-    const auto*   source = batch.data.data();
     for (size_t i = 0; i < types.size(); ++i) {
       auto& dataset = datasets[i];
       dataset.extend(&end);
       auto space = dataset.getSpace();
       space.selectHyperslab(H5S_SELECT_SET, &count, &length);
-      dataset.write(source, *native[types[i]], memory, space);
-      source += count * widths[types[i]];
+      const void* data = i ? static_cast<const void*>(columns[i - 1].data() + index * widths[types[i]]) : static_cast<const void*>(start);
+      dataset.write(data, *native[types[i]], memory, space);
     }
     length = end;
   }
 };
 } // namespace
 struct Recorder::State {
-  std::vector<Batch>  slots;
-  Fd::Ring<Batch>     queue;
-  std::vector<Stream> streams;
-  H5::H5File          file;
-  std::thread         worker;
-  std::atomic<bool>   stop{false}, flush{false}, failed{false};
-  std::string         message;
-  size_t              limit;
+  std::atomic<uint64_t> queued{0}, peak{0}, accepted{0}, persisted{0};
+  size_t                bufferBytes = 0, capacity = 0;
+  size_t                writeRows;
+  std::vector<Stream>   streams;
+  H5::H5File            file;
+  std::thread           worker;
+  std::atomic<bool>     stop{false}, flush{false}, failed{false};
+  std::string           message;
+  size_t                limit;
   State(const std::string& path, const std::vector<Group>& groups, const Options& options)
-      : slots(options.queueBatches + 1), queue(slots), streams(groups.size()), limit(options.batchRows) {
-    size_t maxWidth = 0;
+      : writeRows(options.chunkRows), streams(groups.size()), limit(options.batchRows) {
+    size_t totalWidth = 0;
     for (const auto& group : groups) {
       CheckName(group.name);
       if (group.signals.empty()) throw std::invalid_argument("empty group");
@@ -78,10 +94,20 @@ struct Recorder::State {
         CheckName(signal.name);
         width += widths[signal.type.index()];
       }
-      maxWidth = std::max(maxWidth, width);
+      if (width > SIZE_MAX - totalWidth) throw std::invalid_argument("row width overflow");
+      totalWidth += width;
     }
-    if (limit > SIZE_MAX / maxWidth) throw std::invalid_argument("batch too large");
-    for (auto& slot : slots) slot.data.resize(limit * maxWidth);
+    if (options.queueBytes) {
+      const size_t slots = options.queueBytes / totalWidth;
+      if (slots <= limit) throw std::invalid_argument("queue budget too small");
+      capacity = slots - 1;
+    } else {
+      if (options.queueBatches > (SIZE_MAX / totalWidth - 1) / limit) throw std::invalid_argument("queue too large");
+      capacity = options.queueBatches * limit;
+    }
+    bufferBytes = (capacity + 1) * totalWidth;
+    writeRows   = std::min(capacity, options.chunkRows);
+    if (options.chunkRows <= capacity && limit > options.chunkRows) writeRows = (limit / options.chunkRows) * options.chunkRows;
     file = H5::H5File(path, options.overwrite ? H5F_ACC_TRUNC : H5F_ACC_EXCL);
     NumberAttr(file, "schema_version", 1);
     auto metadata = file.createGroup("metadata");
@@ -93,11 +119,12 @@ struct Recorder::State {
     properties.setChunk(1, &chunk);
     if (options.deflate) properties.setDeflate(options.deflate);
     for (size_t i = 0; i < groups.size(); ++i) {
-      const auto& group  = groups[i];
-      auto&       stream = streams[i];
-      auto        node   = root.createGroup(group.name);
-      stream.dropped     = node.createAttribute("dropped_rows", PredType::STD_U64LE, H5::DataSpace(H5S_SCALAR));
-      stream.dropped.write(PredType::NATIVE_UINT64, &stream.lost);
+      const auto& group       = groups[i];
+      auto&       stream      = streams[i];
+      auto        node        = root.createGroup(group.name);
+      stream.dropped          = node.createAttribute("dropped_rows", PredType::STD_U64LE, H5::DataSpace(H5S_SCALAR));
+      const uint64_t zeroLost = 0;
+      stream.dropped.write(PredType::NATIVE_UINT64, &zeroLost);
       stream.types.push_back(6);
       stream.datasets.push_back(node.createDataSet("time_ns", *disk[6], space, properties));
       auto signals = node.createGroup("signals");
@@ -110,6 +137,7 @@ struct Recorder::State {
         NumberAttr(dataset, "offset", signal.offset);
         stream.datasets.push_back(dataset);
       }
+      stream.Allocate(capacity + 1);
     }
     worker = std::thread(&State::Run, this);
   }
@@ -118,23 +146,42 @@ struct Recorder::State {
       operation();
     } catch (const H5::Exception& e) {
       if (!failed) message = std::string(stage) + e.getDetailMsg();
-      failed  = true;
+      failed = true;
     } catch (const std::exception& e) {
       if (!failed) message = std::string(stage) + e.what();
-      failed  = true;
+      failed = true;
     }
   }
   void Run() {
     while (!failed) {
-      Batch *batch, *next;
-      size_t count, remaining;
-      if (queue.ReadReserve(&batch, &count, &next, &remaining)) {
-        std::lock_guard lock(hdfMutex);
-        Attempt("write: ", [&] { streams[batch->group].Write(*batch); });
-        queue.ReadCommit(1);
-      } else if (stop) {
-        if (queue.Empty()) break;
-      } else if (flush && queue.Empty()) {
+      const bool draining = stop || flush;
+      bool       wrote    = false;
+      for (auto& stream : streams) {
+        int64_t *first, *second;
+        size_t   count, remaining;
+        if (!stream.queue->ReadReserve(&first, &count, &second, &remaining)) continue;
+        const auto now = std::chrono::steady_clock::now();
+        if (stream.pendingSince == std::chrono::steady_clock::time_point{}) stream.pendingSince = now;
+        if (!draining && count + remaining < writeRows && now - stream.pendingSince < std::chrono::milliseconds(50)) continue;
+        const size_t rows       = std::min(writeRows, count + remaining);
+        const size_t contiguous = std::min(rows, count);
+        {
+          std::lock_guard lock(hdfMutex);
+          Attempt("write: ", [&] {
+            stream.Write(first, contiguous);
+            if (rows > contiguous) stream.Write(second, rows - contiguous);
+          });
+        }
+        if (failed) break;
+        queued.fetch_sub(rows);
+        stream.queue->ReadCommit(rows);
+        persisted.fetch_add(rows);
+        stream.pendingSince = {};
+        wrote               = true;
+      }
+      if (wrote) continue;
+      if (draining && !queued) {
+        if (stop) break;
         std::lock_guard lock(hdfMutex);
         Attempt("flush: ", [&] { file.flush(H5F_SCOPE_GLOBAL); });
         flush = false;
@@ -144,7 +191,8 @@ struct Recorder::State {
     while (!stop) std::this_thread::sleep_for(std::chrono::milliseconds(1));
     std::lock_guard lock(hdfMutex);
     for (auto& stream : streams) {
-      Attempt("finalize: ", [&] { stream.dropped.write(PredType::NATIVE_UINT64, &stream.lost); });
+      const uint64_t lost = stream.lost.load();
+      Attempt("finalize: ", [&] { stream.dropped.write(PredType::NATIVE_UINT64, &lost); });
       Attempt("close: ", [&] { stream.dropped.close(); });
       for (auto& dataset : stream.datasets) Attempt("close: ", [&] { dataset.close(); });
     }
@@ -157,8 +205,9 @@ Recorder::~Recorder() { Close(); }
 bool Recorder::Open(const std::string& path, const std::vector<Group>& groups, const Options& options) {
   if (state) return false;
   error.clear();
-  if (groups.empty() || !options.batchRows || !options.queueBatches || options.queueBatches == SIZE_MAX || !options.chunkRows || options.deflate > 9 ||
-      path.empty() || path.find('\0') != std::string::npos) {
+  finalStats = {};
+  if (groups.empty() || !options.batchRows || (!options.queueBytes && !options.queueBatches) || !options.chunkRows || options.deflate > 9 || path.empty() ||
+      path.find('\0') != std::string::npos) {
     error = "invalid recording configuration";
     return false;
   }
@@ -178,23 +227,18 @@ Result Recorder::Append(size_t group, const int64_t* timeNs, size_t rows, const 
   if (count != stream.types.size() - 1) return Result::Invalid;
   for (size_t i = 0; i < count; ++i)
     if (columns[i].index() != stream.types[i + 1] || !std::visit([](auto ptr) { return ptr != nullptr; }, columns[i])) return Result::Invalid;
-  Batch *batch, *next;
-  size_t available, remaining;
-  if (!state->queue.WriteReserve(1, &batch, &available, &next, &remaining)) {
+  int64_t *first, *second;
+  size_t   available, remaining;
+  if (!stream.queue->WriteReserve(rows, &first, &available, &second, &remaining)) {
     stream.lost += rows;
     return Result::Full;
   }
-  batch->group = group;
-  batch->rows  = rows;
-  auto* dest   = batch->data.data();
-  std::memcpy(dest, timeNs, rows * sizeof(int64_t));
-  dest += rows * sizeof(int64_t);
-  for (size_t i = 0; i < count; ++i) {
-    size_t bytes = rows * widths[stream.types[i + 1]];
-    std::visit([&](auto ptr) { std::memcpy(dest, ptr, bytes); }, columns[i]);
-    dest += bytes;
-  }
-  state->queue.WriteCommit(1);
+  stream.Copy(first, available, timeNs, columns, 0);
+  if (remaining) stream.Copy(second, remaining, timeNs, columns, available);
+  const auto occupancy = state->queued.fetch_add(rows) + rows;
+  if (occupancy > state->peak.load()) state->peak.store(occupancy);
+  state->accepted.fetch_add(rows);
+  stream.queue->WriteCommit(rows);
   return Result::Accepted;
 }
 bool Recorder::Flush() {
@@ -207,12 +251,25 @@ bool Recorder::Close() {
   if (state) {
     state->stop = true;
     state->worker.join();
-    error = std::move(state->message);
+    finalStats = Stats();
+    error      = std::move(state->message);
     std::lock_guard lock(hdfMutex);
     state.reset();
   }
   return error.empty();
 }
 std::string Recorder::Error() const { return error; }
-uint64_t    Recorder::Dropped(size_t group) const { return state && group < state->streams.size() ? state->streams[group].lost : 0; }
+Statistics  Recorder::Stats() const {
+  if (!state) return finalStats;
+  Statistics result;
+  result.queuedRows    = state->queued.load();
+  result.peakRows      = state->peak.load();
+  result.acceptedRows  = state->accepted.load();
+  result.persistedRows = state->persisted.load();
+  for (const auto& stream : state->streams) result.droppedRows += stream.lost.load();
+  result.bufferBytes          = state->bufferBytes;
+  result.capacityRowsPerGroup = state->capacity;
+  return result;
+}
+uint64_t Recorder::Dropped(size_t group) const { return state && group < state->streams.size() ? state->streams[group].lost.load() : 0; }
 } // namespace HdfUtil

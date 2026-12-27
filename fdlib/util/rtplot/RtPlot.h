@@ -2,6 +2,7 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -50,10 +51,17 @@ struct Frame {
   std::optional<Time>              triggerUs;
   std::vector<std::vector<Sample>> traces;
   std::vector<std::size_t>         incomplete;
-  bool                             timedOut = false;
+  bool                             timedOut   = false;
+  std::uint32_t                    decimation = 1;
 };
 class Plot {
 public:
+  // Called synchronously for accepted rows before acquisition decimation.
+  // Shared rows use ID zero and contain all values. Independent rows contain one value.
+  using RawSink = std::function<void(std::size_t, Time, const double*, bool)>;
+  bool     AttachRaw(RawSink sink);
+  void     DetachRaw();
+  Delivery DeliveryMode() const { return delivery; }
   explicit Plot(std::vector<Signal> signals, Delivery delivery = Delivery::Independent);
   const std::vector<Signal>& Signals() const { return signals; }
   bool                       Push(std::size_t id, Sample sample) { return Push(id, &sample, 1); }
@@ -111,6 +119,7 @@ private:
   std::vector<History>       histories;
   mutable std::mutex         mutex;
   std::mutex                 producer;
+  RawSink                    rawSink;
   std::mutex                 processing;
   std::mutex                 publication;
   std::optional<Settings>    requested;

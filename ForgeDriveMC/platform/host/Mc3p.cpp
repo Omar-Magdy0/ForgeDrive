@@ -3,9 +3,6 @@
 #include "platform.h"
 #include "sil.h"
 #include "SilScope.h"
-#ifdef FD_SIL_HDF
-#include "SilLogger.h"
-#endif
 #define SIL_DEFAULT_VCC 36.0f
 FdMc3pPhaseState MC3P1_phase_state[3];
 FdMc3pHandle     MC3P1;
@@ -13,9 +10,6 @@ void             postScanMethod() {
   FdMc3p_MC3P1_OnSyncScan();
   sil_input.load_torque = (dummy_load.K * sil.state.omega + dummy_load.B) * sil.state.omega + dummy_load.Tc;
   sil.step(sil_input);
-#ifdef FD_SIL_HDF
-  SilLogger::Capture(sil, sil_input);
-#endif
   silScope.Capture(sil, sil_input.dt);
   SilTick::Instance().RegisterEvent((uint64_t)(1e9 / MC3P1.config.pwm_hz), postScanMethod);
 }

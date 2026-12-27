@@ -25,9 +25,19 @@ struct Options {
   size_t                             batchRows    = 1024;
   size_t                             queueBatches = 8;
   std::map<std::string, std::string> metadata;
-  bool                               overwrite = false;
+  bool                               overwrite  = false;
+  size_t                             queueBytes = 0;
 };
 enum class Result { Accepted, Invalid, Full, Failed, Closed };
+struct Statistics {
+  uint64_t queuedRows           = 0;
+  uint64_t peakRows             = 0;
+  uint64_t acceptedRows         = 0;
+  uint64_t persistedRows        = 0;
+  uint64_t droppedRows          = 0;
+  size_t   bufferBytes          = 0;
+  size_t   capacityRowsPerGroup = 0;
+};
 class Recorder {
 public:
   Recorder();
@@ -37,10 +47,12 @@ public:
   bool        Flush();
   bool        Close();
   std::string Error() const;
+  Statistics  Stats() const;
   uint64_t    Dropped(size_t group) const;
 private:
   struct State;
   std::unique_ptr<State> state;
   std::string            error;
+  Statistics             finalStats;
 };
 } // namespace HdfUtil

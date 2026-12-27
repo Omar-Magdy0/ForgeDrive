@@ -229,3 +229,73 @@ width changes. The underlying frame and trigger detection retain full fidelity.
 For headless GUI checks, configure a separate host build with
 `-DFD_RTPLOT_IMGUI=ON`, build `rtplot_imgui_tests` and run
 `ctest --test-dir <build> -R "Scopes |ImPlot " --no-tests=error --output-on-failure`.
+
+## Optional HDF5 recording
+
+Enable both frontend options before adding the module. Supply the normal ImGui
+and ImPlot sources, an `etl::etl` target and the HDF5 C++ development package.
+The module builds ImGuiFileDialog and links [HdfUtil](../../../docs/fdlib/HdfUtil.md).
+If the application already defines `hdfUtil`, the module reuses that target.
+
+```cmake
+set(FD_RTPLOT_IMGUI ON)
+set(FD_RTPLOT_HDF ON)
+add_subdirectory(fdlib/util/rtplot)
+target_link_libraries(my_app PRIVATE rtplot_imgui)
+```
+
+Use a persistent recording object and construct the scope with it. Keep the
+plot alive longer than the recorder and the recorder alive longer than the
+scope. Acquisition and publication use the same calls as before.
+
+```cpp
+RtPlot::Plot group({{"Voltage", "V", 8192}, {"Current", "A", 8192}}, RtPlot::Delivery::Shared);
+RtPlot::Recording recording(group);
+RtPlot::Scope scope(recording);
+// GUI thread inside the usual ImGui window
+scope.Draw();
+// At application shutdown, before destroying group
+if (!recording.Stop()) reportError(recording.Error());
+```
+
+Open **Recording** and enter a new path or use **Browse**. Select any enabled
+channels. Visibility and selection are independent. **Start recording** fixes
+the channel list for the session. **Stop recording** drains pending rows and
+finalizes the file. The elapsed duration uses a steady host clock. File data
+uses acquisition time. The controls show errors and rejected row counts.
+Existing files are protected. Exports add a numeric suffix such as
+`signals-1.h5` when the destination is occupied and display the saved path. The programmatic API can explicitly request overwrite.
+
+Continuous recording taps accepted rows before acquisition decimation, trigger
+evaluation and display reduction. Pause, zoom, a held trigger and publication
+cadence have no effect. There is one raw consumer per plot. The callback runs
+under the producer lock and must neither block nor reenter the plot. Recording
+submits individual samples to HdfUtil. Its worker batches them into 1,024-row
+chunks with 32,768 queued rows per timebase. Continuous files use uncompressed
+storage for throughput. Capture exports use gzip level 3. A full queue rejects
+the incoming row and marks
+the next retained sample with a gap. Stop detaches the callback before draining.
+Start, stop and export can wait for file operations on the control thread.
+
+**Export window** takes the inclusive visible time interval from the current
+snapshot. With unlinked axes choose the panel that defines the interval.
+**Export trigger** uses the entire displayed trigger frame regardless of zoom.
+These operations use retained samples before pixel reduction, including paused
+frames. Acquisition decimation has already discarded skipped samples from the
+frame. The export records its decimation factor. Use 1 for full-rate captures.
+Continuous recording always receives every accepted sample.
+
+### File layout
+
+The HdfUtil v1 schema uses `/groups/shared` for a shared row or
+`/groups/channel_<id>` for each selected independent stream. Each group has
+`time_ns` (signed 64-bit microseconds multiplied by 1,000), `dropped_rows`
+and `signals/gap_before` (uint8). Gaps indicate source discontinuities,
+clock rewinds or rejected batches. `signals/signal_<id>` stores the original
+float64 values and unit. Numeric IDs distinguish duplicate names and names
+containing slashes. The `/metadata` attributes map `signal_<id>` to the
+original name and identify continuous or capture mode. Capture metadata also
+includes trigger time when present, timeout state and incomplete channels.
+
+Leave `FD_RTPLOT_HDF` off for the original frontend. The core target never
+links the recorder or ImGui. HdfUtil can be built independently.

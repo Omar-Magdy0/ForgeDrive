@@ -3,6 +3,10 @@
 #include <cmath>
 #include <cstdio>
 #include <implot.h>
+#ifdef FD_RTPLOT_HDF
+#include <ImGuiFileDialog.h>
+#include <filesystem>
+#endif
 #include <stdexcept>
 namespace RtPlot {
 namespace {
@@ -41,6 +45,87 @@ Scope::Scope(Plot& plot, std::size_t count, Settings settings) : plot(plot), pan
   SetTrigger(settings);
   ResetLimits();
 }
+#ifdef FD_RTPLOT_HDF
+Scope::Scope(Recording& recorder, std::size_t count, Settings settings) : Scope(recorder.Source(), count, settings) {
+  recording = &recorder;
+  for (const auto& signal : plot.Signals()) selected.push_back(signal.enabled);
+}
+bool Scope::ExportCapture(const std::string& path, const std::vector<bool>& enabled, std::size_t panel) {
+  if (!recording) return false;
+  lastExport.clear();
+  const std::filesystem::path requested(path);
+  auto                        candidate = requested;
+  std::error_code             ec;
+  for (size_t suffix = 1; std::filesystem::is_regular_file(candidate, ec); ++suffix) {
+    candidate = requested.parent_path() / (requested.stem().string() + "-" + std::to_string(suffix) + requested.extension().string());
+  }
+  if (!recording->Export(candidate.string(), enabled, frame, GetTime(panel))) return false;
+  lastExport = candidate.string();
+  return true;
+}
+void Scope::RecordingControls() {
+  recording->Poll();
+  const bool active = recording->Active();
+  if (active) {
+    ImGui::Text("Recording %.1f s", recording->Duration());
+    ImGui::SameLine();
+    if (ImGui::Button("Stop recording")) recording->Stop();
+  }
+  if (recording->Dropped()) ImGui::Text("Dropped rows: %llu", static_cast<unsigned long long>(recording->Dropped()));
+  if (!recording->Error().empty()) ImGui::TextWrapped("%s", recording->Error().c_str());
+  if (!lastExport.empty()) ImGui::TextWrapped("Exported %s", lastExport.c_str());
+  if (!ImGui::CollapsingHeader("Recording")) return;
+  if (!active) ImGui::Text("Stopped %.1f s", recording->Duration());
+  ImGui::SetNextItemWidth(260);
+  ImGui::InputText("##destination", destination, sizeof(destination));
+  ImGui::SameLine();
+  const auto key    = "Recording path##" + std::to_string(ImGui::GetID("path"));
+  auto*      dialog = ImGuiFileDialog::Instance();
+  if (ImGui::Button("Browse")) {
+    IGFD::FileDialogConfig config;
+    config.path     = ".";
+    config.fileName = "signals.h5";
+    config.flags    = ImGuiFileDialogFlags_Modal;
+    dialog->OpenDialog(key, "Select a new HDF5 file", ".h5", config);
+  }
+  if (dialog->Display(key)) {
+    if (dialog->IsOk()) {
+      const auto path = dialog->GetFilePathName();
+      if (path.size() < sizeof(destination)) std::snprintf(destination, sizeof(destination), "%s", path.c_str());
+      else destination[0] = 0;
+    }
+    dialog->Close();
+  }
+  if (!destination[0]) ImGui::TextUnformatted("Enter a destination path");
+  const auto count = std::count(selected.begin(), selected.end(), true);
+  const auto label = std::to_string(count) + " selected";
+  ImGui::SetNextItemWidth(180);
+  if (ImGui::BeginCombo(active ? "Export signals" : "Record signals", label.c_str())) {
+    for (size_t id = 0; id < selected.size(); ++id) {
+      const auto& signal = plot.Signals()[id];
+      if (!signal.enabled) continue;
+      ImGui::PushID(int(id));
+      bool enabled = selected[id];
+      if (ImGui::Checkbox(signal.name.c_str(), &enabled)) selected[id] = enabled;
+      ImGui::PopID();
+    }
+    ImGui::EndCombo();
+  }
+  ImGui::BeginDisabled(!count || !destination[0]);
+  if (!active && ImGui::Button("Start recording")) recording->Start(destination, selected);
+  if (!active) ImGui::SameLine();
+  ImGui::BeginDisabled(frame.traces.empty());
+  if (ImGui::Button(frame.triggerUs ? "Export trigger" : "Export window")) ExportCapture(destination, selected, exportPanel);
+  ImGui::EndDisabled();
+  if (!frame.triggerUs && !linked && panels.size() > 1) {
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(110);
+    ImGui::SliderInt("Panel", &exportPanel, 0, int(panels.size() - 1));
+  }
+  if (frame.decimation > 1) ImGui::Text("Capture retains 1 in %u samples", frame.decimation);
+  ImGui::EndDisabled();
+}
+#endif
 void Scope::SetTrigger(Settings settings) {
   plot.RequestConfigure(settings);
   draft = trigger = settings;
@@ -146,6 +231,9 @@ void Scope::TriggerControls() {
   if (invalid) ImGui::TextUnformatted("Check trigger settings and use a decimation of at least 1.");
 }
 void Scope::Controls() {
+#ifdef FD_RTPLOT_HDF
+  if (recording) RecordingControls();
+#endif
   if (ImGui::Button(running ? "Pause" : "Run")) SetRunning(!running);
   ImGui::SameLine();
   if (ImGui::Button("Live")) {
