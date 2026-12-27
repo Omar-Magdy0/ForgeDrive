@@ -91,8 +91,10 @@ void SilGuiRender() {
     scope.Clear();
     epoch = summary.epoch;
   }
-  ImGui::SetNextWindowPos({0, 0});
-  ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
+  const auto* viewport = ImGui::GetMainViewport();
+  ImGui::SetNextWindowViewport(viewport->ID);
+  ImGui::SetNextWindowPos(viewport->WorkPos);
+  ImGui::SetNextWindowSize(viewport->WorkSize);
   ImGui::Begin("SIL Dashboard", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove);
   ImGui::BeginChild("Dashboard", {300, 0}, ImGuiChildFlags_Borders);
   ImGui::Text("Sample Time: %.2f us", summary.dt * 1e6);

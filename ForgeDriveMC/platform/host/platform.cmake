@@ -63,6 +63,7 @@ target_include_directories(imgui PUBLIC ${IMGUI_DIR} ${IMGUI_DIR}/backends)
 
 set(PLATFORM_SRC ${platform_src} )
 set(PLATFORM_DIR  
+    ${CMAKE_SOURCE_DIR}/../ForgeTool
     ${HOST_COMMON_INCLUDES}
     ${CMSISCORE}/Include
 )
