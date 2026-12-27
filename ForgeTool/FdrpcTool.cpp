@@ -1,8 +1,38 @@
 #include "FdrpcTool.h"
+#include "Abf.h"
 #include <algorithm>
 #include <format>
+#include <google/protobuf/util/json_util.h>
+const FdrpcTool::Method* FdrpcTool::Selected() const {
+  if (services_.empty() || services_[selectedService_]->method_count() == 0) return nullptr;
+  return services_[selectedService_]->method(selectedMethod_);
+}
+void FdrpcTool::Select(const Method* method) {
+  auto it = std::ranges::find(services_, method->service());
+  if (it == services_.end()) throw std::invalid_argument("Unknown service");
+  selectedService_ = it - services_.begin();
+  selectedMethod_  = method->index();
+}
+void FdrpcTool::Prepare(const Method* method, const std::string& args) {
+  if (Busy()) throw std::runtime_error("Conflict: RPC in flight");
+  direct.desc = method;
+  direct.arg.reset(factory.GetPrototype(method->input_type())->New());
+  direct.ret.reset(factory.GetPrototype(method->output_type())->New());
+  auto status = google::protobuf::util::JsonStringToMessage(args, direct.arg.get());
+  if (!status.ok()) throw std::invalid_argument("Invalid args: " + status.ToString());
+}
 const FdrpcTool::Method* FdrpcTool::MethodSelection() {
   if (services_.empty()) return nullptr;
+  ImGui::InputTextWithHint("##search", "Search RPC", search, sizeof(search));
+  if (*search) {
+    auto matches = Search(search);
+    if (matches.empty()) ImGui::TextUnformatted("No matching RPC");
+    else if (ImGui::BeginCombo("Matches", Selected() ? Selected()->full_name().c_str() : "Select")) {
+      for (auto* match : matches)
+        if (ImGui::Selectable(match->full_name().c_str(), match == Selected())) Select(match);
+      ImGui::EndCombo();
+    }
+  }
   if (selectedService_ >= services_.size()) selectedService_ = 0;
   const auto* service = services_[selectedService_];
   if (ImGui::BeginCombo("SERVICE", service->name().c_str())) {
@@ -262,7 +292,7 @@ bool FdrpcTool::RenderRpcEx(ImVec2 dim) {
     return false;
   }
   bool send = false;
-  ImGui::BeginDisabled(!callHdl.complete);
+  ImGui::BeginDisabled(Busy());
   if (auto* desc = MethodSelection()) {
     send = ImGui::Button("Send");
     ImGui::SameLine();
@@ -287,7 +317,7 @@ bool FdrpcTool::RenderRpcRet(ImVec2) {
   const float errorHeight  = 80.0f;
   const float outputHeight = ImGui::GetContentRegionAvail().y - errorHeight - ImGui::GetStyle().ItemSpacing.y;
   ImGui::BeginChild("RpcRetOutput", ImVec2(0, outputHeight), ImGuiChildFlags_None);
-  if (fdesc) { DrawMessageOutput(callHdl.ret.get()); }
+  if (callHdl.ret) { DrawMessageOutput(callHdl.ret.get()); }
   ImGui::EndChild();
   ImGui::PushFont(fg.Style().fonts.S);
   if (ImGui::SmallButton("Clear")) dispatchErr.clear();
@@ -301,54 +331,68 @@ bool     FdrpcTool::Deserialize(Message* msg, const std::vector<uint8_t>& data) 
   if (data.size() > INT_MAX) return false;
   return msg->ParseFromArray(data.data(), static_cast<int>(data.size()));
 }
-void FdrpcTool::Update() {
-  if (!callHdl.complete && Clock::now() >= callHdl.deadline) {
-    callHdl.complete = true;
-    dispatchErr.emplace_back(std::format("RPC Timeout |ID:{}|REQ:{}", GetRpcId(callHdl.desc), callHdl.rid));
+void FdrpcTool::Finish(std::string status, std::string detail) {
+  fg.operations.Finish(active->operation, status, detail);
+  if (status != "ok") {
+    if (dispatchErr.size() == 64) dispatchErr.erase(dispatchErr.begin());
+    dispatchErr.push_back(status + " " + detail);
   }
+  active->complete = true;
+  active           = nullptr;
 }
-bool FdrpcTool::Call(std::vector<uint8_t>& data) {
-  const uint16_t id = GetRpcId(callHdl.desc);
-  if (!callHdl.complete) return false;
-  callHdl.rid++;
-  data.resize(4 + callHdl.arg->ByteSizeLong());
-  data[0] = static_cast<uint8_t>(id);
-  data[1] = static_cast<uint8_t>(id >> 8);
-  data[2] = static_cast<uint8_t>(callHdl.rid);
-  data[3] = static_cast<uint8_t>(callHdl.rid >> 8);
-  if (!callHdl.arg->SerializeToArray(data.data() + 4, static_cast<int>(data.size() - 4))) {
-    data.clear();
+void FdrpcTool::Cancel(std::string reason) {
+  if (active) Finish("transport", reason);
+}
+void FdrpcTool::Update() {
+  if (active && Clock::now() >= active->deadline) Finish("timeout", active->desc->full_name());
+}
+bool FdrpcTool::Call(std::vector<uint8_t>& data, bool byName) {
+  if (Busy()) return false;
+  auto& call = byName ? direct : callHdl;
+  if (!call.desc || !call.arg || !call.ret) return false;
+  const auto id  = GetRpcId(call.desc);
+  call.operation = fg.operations.Begin("RPCTool", "invoke", call.desc->full_name());
+  active         = &call;
+  if (!id || id > UINT16_MAX || call.arg->ByteSizeLong() > ABF_MAX_PAYLOAD - 4) {
+    Finish("invalid", "RPC ID or payload size");
     return false;
   }
-  callHdl.deadline = Clock::now() + timeout;
-  callHdl.desc     = callHdl.desc;
-  callHdl.complete = false;
+  google::protobuf::util::MessageToJsonString(*call.arg, &fg.operations.Parameters(call.operation));
+  call.rid = ++nextRequest;
+  data.resize(4 + call.arg->ByteSizeLong());
+  data[0] = id;
+  data[1] = id >> 8;
+  data[2] = call.rid;
+  data[3] = call.rid >> 8;
+  if (!call.arg->SerializeToArray(data.data() + 4, static_cast<int>(data.size() - 4))) {
+    Finish("invalid", "Cannot encode arguments");
+    return false;
+  }
+  call.deadline = Clock::now() + timeout;
+  call.complete = false;
   return true;
 }
 Rpc::RpcType FdrpcTool::Process(std::span<uint8_t> data) {
-  if (data.size() < 4) return Rpc::RpcType_None;
-  const uint16_t id = static_cast<uint16_t>(data[0]) | (static_cast<uint16_t>(data[1]) << 8);
-  Rpc::RpcType   tp = Rpc::idRpcType(id);
-  switch (tp) {
-  case Rpc::RpcType::RpcType_Err: {
-    if (data.size() < 7) return Rpc::RpcType_None;
-    errHdl.id  = static_cast<uint16_t>(data[2]) | (static_cast<uint16_t>(data[3]) << 8);
-    errHdl.rid = static_cast<uint16_t>(data[4]) | (static_cast<uint16_t>(data[5]) << 8);
-    errHdl.err = static_cast<Rpc::DispatchSts>(data[6]);
-    dispatchErr.emplace_back(std::format("Dispatch Error |ID:{}|REQ:{}|{}", errHdl.id, errHdl.rid, Rpc::DispatchStsToString(errHdl.err)));
-    return Rpc::RpcType_Err;
+  if (!active || data.size() < 4) return Rpc::RpcType_None;
+  auto word = [&](int offset) -> uint16_t { return data[offset] | (data[offset + 1] << 8); };
+  auto type = Rpc::idRpcType(word(0));
+  if (type == Rpc::RpcType_Err) {
+    if (data.size() < 7 || word(2) != GetRpcId(active->desc) || word(4) != active->rid) return Rpc::RpcType_None;
+    errHdl = {static_cast<uint16_t>(word(2)), active->rid, static_cast<Rpc::DispatchSts>(data[6])};
+    Finish("device", Rpc::DispatchStsToString(errHdl.err));
+  } else if (type == Rpc::RpcType_Call) {
+    if (word(0) != GetRpcId(active->desc) || word(2) != active->rid) return Rpc::RpcType_None;
+    std::string result;
+    if (!active->ret->ParseFromArray(data.data() + 4, static_cast<int>(data.size() - 4)) ||
+        !google::protobuf::util::MessageToJsonString(*active->ret, &result).ok())
+      Finish("transport", "Invalid RPC reply");
+    else {
+      auto* field  = active->ret->GetDescriptor()->FindFieldByName("err");
+      bool  failed = field && field->cpp_type() == Field::CPPTYPE_ENUM && active->ret->GetReflection()->GetEnumValue(*active->ret, field) != 0;
+      Finish(failed ? "device" : "ok", result);
+    }
   }
-  case Rpc::RpcType::RpcType_Call: {
-    const uint16_t rid = static_cast<uint16_t>(data[2]) | (static_cast<uint16_t>(data[3]) << 8);
-    if (!callHdl.desc || !callHdl.ret || id != GetRpcId(callHdl.desc) || rid != callHdl.rid) // only one ongoing call and associated return associated
-      return Rpc::RpcType_None;
-    if (!callHdl.ret->ParseFromArray(data.data() + 4, static_cast<int>(data.size() - 4))) { return Rpc::RpcType_None; }
-    callHdl.complete = true;
-    return Rpc::RpcType_Call;
-  }
-  default: break;
-  }
-  return Rpc::RpcType_None;
+  return type;
 }
 void FdrpcTool::DrawError(ImVec2 dim) {
   ImGui::BeginChild("DispatchErrors", dim, ImGuiChildFlags_Borders);

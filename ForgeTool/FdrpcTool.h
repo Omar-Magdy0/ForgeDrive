@@ -2,12 +2,15 @@
 #include "Fdrpc.pb.h"
 #include "ForgeTool.h"
 #include "RpcDef.h"
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <google/protobuf/compiler/importer.h>
 #include <google/protobuf/descriptor.h>
 #include <google/protobuf/dynamic_message.h>
 #include <memory>
+#include <span>
+#include <string_view>
 #include <unordered_set>
 #include <vector>
 class ErrorCollector : public google::protobuf::compiler::MultiFileErrorCollector {
@@ -47,6 +50,7 @@ public:
     std::unique_ptr<Message> arg;
     std::unique_ptr<Message> ret;
     const Method*            desc     = nullptr;
+    unsigned long long       operation = 0;
     bool                     complete = true;
     Clock::time_point        deadline;
   };
@@ -57,7 +61,7 @@ public:
   };
   struct NotificationHandle {};
   Rpc::RpcType              lastType;
-  std::chrono::milliseconds timeout{3000};
+  std::chrono::milliseconds timeout{100};
   ErrHandle                 errHdl;
   NotificationHandle        notifyHdl;
 private:
@@ -71,7 +75,11 @@ private:
   //"Generic" render states
   std::string              err;
   std::vector<std::string> dispatchErr;
-  bool                     waiting          = false;
+  char                     search[128]{};
+  CallHandle               direct;
+  CallHandle*              active      = nullptr;
+  uint16_t                 nextRequest = 0;
+  void                     Finish(std::string status, std::string detail = {});
   size_t                   selectedService_ = 0;
   int                      selectedMethod_  = 0;
 public:
@@ -101,6 +109,25 @@ public:
     for (int i = 0; i < file->service_count(); ++i) services.push_back(file->service(i));
     for (int i = 0; i < file->dependency_count(); ++i) CollectServices(file->dependency(i), services, visited);
   }
+  static std::vector<const Method*> FindRpcMethods(std::span<const google::protobuf::ServiceDescriptor* const> services, std::string_view name, bool exact) {
+    std::vector<const Method*> matches;
+    for (auto* service : services) {
+      for (int i = 0; i < service->method_count(); ++i) {
+        auto* method = service->method(i);
+        if (exact && method->full_name() == name) return {method};
+        if (exact ? method->name() == name || service->name() + "." + method->name() == name : method->full_name().contains(name)) matches.push_back(method);
+      }
+    }
+    std::ranges::sort(matches, {}, [](auto* method) { return method->full_name(); });
+    return matches;
+  }
+  std::vector<const Method*> Search(std::string_view name, bool exact = false) const { return FindRpcMethods(services_, name, exact); }
+  const Method*              Selected() const;
+  void                       Select(const Method* method);
+  void                       Prepare(const Method* method, const std::string& args);
+  bool                       Busy() const { return active != nullptr; }
+  unsigned long long         OperationId() const { return direct.operation; }
+  void                       Cancel(std::string reason);
   const Method*   MethodSelection();
   static bool     DrawOneofInput(Message* msg, const Field* field);
   static void     DrawFieldInputRepeated(Message* msg, const Field* field);
@@ -110,7 +137,7 @@ public:
   static uint32_t GetRpcId(const Method* method);
   static bool     Deserialize(Message* msg, const std::vector<uint8_t>& data);
   void            Update();
-  bool            Call(std::vector<uint8_t>& data);
+  bool                       Call(std::vector<uint8_t>& data, bool byName = false);
   Rpc::RpcType    Process(std::span<uint8_t> data);
   void            DrawError(ImVec2 dim);
   bool            RenderRpcEx(ImVec2 dim);

@@ -7,6 +7,7 @@ extern "C" {
 }
 class LaunchFdmc : public Launchable {
   FdrpcTool            rpctool;
+  bool                                    usb  = false;
   IComm*               comm = nullptr;
   std::shared_ptr<const std::atomic_bool> disconnected;
   AbfReader            frame_reader;
@@ -36,5 +37,11 @@ public:
     open = false;
     return true;
   }
+  IComm*     Connection() const { return comm; }
+  FdrpcTool& RpcTool() { return rpctool; }
+  bool       Attach(IComm* connection);
+  void       Poll() override;
+  void       Send(bool byName = false);
   void RenderImpl() override;
+  ~LaunchFdmc() override { rpctool.Cancel("Window closed"); }
 };

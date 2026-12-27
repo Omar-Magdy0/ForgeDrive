@@ -1,5 +1,8 @@
 #pragma once
+#include "Operations.h"
 #include "Style.h"
+class Mcp;
+class LaunchFdmc;
 #include "TcpClient.h"
 #include "Usbxch.h"
 #include <GLFW/glfw3.h>
@@ -10,6 +13,7 @@
 #include <functional>
 #include <queue>
 #include <string>
+#include <string_view>
 #include <thread>
 // Callback to handle GLFW errors
 static inline void glfw_error_callback(int error, const char* description) { std::cerr << "GLFW Error " << error << ": " << description << std::endl; }
@@ -31,6 +35,13 @@ public:
   void ConnectionsList();
   void ConnectionSetup_Usb();
   void ConnectionSetup_TCP();
+  const std::vector<UsbDeviceInfo>&           Scan();
+  static std::string                          UsbId(const UsbDeviceInfo& info);
+  std::string                                 Connect(const UsbDeviceInfo& info);
+  std::string                                 Connect(std::string address, int port);
+  void                                        Disconnect(IComm* comm);
+  std::vector<std::pair<std::string, IComm*>> Connections() const;
+  void                                        Register(Mcp& mcp);
   void Render();
 };
 struct LaunchablePage {
@@ -39,6 +50,8 @@ struct LaunchablePage {
 class ForgeTool {
 private:
   enum class MainPage { Connections, Devices, Settings, Launchables, About };
+  static const char* PageName(MainPage page);
+  bool mainFocused = false;
   struct State {
     std::string statusTxt;
     ImVec4      statusCol;
@@ -67,6 +80,15 @@ private:
   std::condition_variable                  execCv;
   std::queue<std::function<void()>>        execQueue;
 public:
+  Operations  operations;
+  void        RegisterHistory(Mcp& mcp);
+  void        RegisterRpc(Mcp& mcp);
+  void        RegisterLaunch(Mcp& mcp);
+  void        RegisterState(Mcp& mcp);
+  LaunchFdmc* FindTool(const std::string& id);
+  void        Register(Mcp& mcp);
+  LaunchFdmc& Start(IComm* comm);
+  void        Stop(LaunchFdmc& tool);
   ForgeTool();
   ~ForgeTool();
   const ForgeStyle&                          Style() const { return style; }
@@ -83,18 +105,24 @@ class Launchable {
 protected:
   ForgeTool&        fg;
   const std::string windowName;
+  const std::string resource;
   bool              open      = true;
-  bool              visible   = true;
-  bool              minimized = false;
-  bool              docked    = false;
+  bool              visible   = false;
+  bool              focused   = false;
   ImGuiViewport*    viewport;
 public:
   Launchable(ForgeTool& fg_, std::string launchableName_, std::string name_)
-      : fg(fg_), windowName(launchableName_ + ":" + name_ + "##" + std::to_string(reinterpret_cast<std::uintptr_t>(this))) {}
+      : fg(fg_), windowName(launchableName_ + ":" + name_ + "##" + std::to_string(reinterpret_cast<std::uintptr_t>(this))), resource(std::move(name_)) {}
   virtual ~Launchable()           = default;
   virtual void       RenderImpl() = 0;
+  virtual void       Poll() {}
+  void               Close() { open = false; }
   void               Render();
   bool               ShouldClose() const { return !open; }
+  const std::string& Resource() const { return resource; }
+  std::string_view Title() const { return std::string_view(windowName).substr(0, windowName.rfind("##")); }
+  bool Visible() const { return visible; }
+  bool Focused() const { return focused; }
   const std::string& getWindowName() { return windowName; }
   const ForgeStyle&  Style() const { return fg.Style(); }
   void               Exec(std::function<void()> task) { return fg.Exec(task); }

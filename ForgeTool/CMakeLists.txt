@@ -62,8 +62,16 @@ set(MIDDLEWARE_SRC
 )
 
 # Add executable
+set_source_files_properties(Mcp.cpp PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Debug>:-g1>")
 add_executable(${PROJECT_NAME}
     ${CMAKE_SOURCE_DIR}/ForgeTool.cpp
+    Mcp.cpp
+    Comm.cpp
+    ToolRegistration.cpp
+    McpArguments.cpp
+    CommMcp.cpp
+    FdrpcMcp.cpp
+    LaunchablesMcp.cpp
     ${FDLIB_DIR}/host/comm/Usbxch.cpp
     ${CMAKE_SOURCE_DIR}/ConnectionPage.cpp
     ${CMAKE_SOURCE_DIR}/LaunchablesPage.cpp
@@ -102,6 +110,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     ${LIBUSB_INCLUDE_DIRS}
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${ASIO_INCLUDE_DIR}
+    ${THIRDPARTY_DIR}/glaze/include
     ${FDLIB_DIR}/middleware
     ${FDLIB_DIR}/middleware/Fdrpc
     ${FDLIB_DIR}/middleware/generated

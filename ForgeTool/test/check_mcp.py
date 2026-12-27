@@ -1,0 +1,122 @@
+"""Run with Python MCP SDK 2.x against an idle ForgeTool with MCP enabled."""
+import asyncio
+import json
+import os
+import socket
+import threading
+import time
+
+import httpx2
+from mcp.client.session import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+
+URL = "http://127.0.0.1:8765/mcp"
+
+
+def simulate(listener):
+    with listener.accept()[0] as conn, conn.makefile("rb") as stream:
+        header = stream.read(5)
+        payload = stream.read(header[2])
+        assert header[1] == 120 and payload[0] == 13
+        conn.sendall(header + payload)
+        stream.read()
+
+
+async def verify(listener):
+    headers = {"Authorization": "Bearer " + os.environ["FORGETOOL_MCP_TOKEN"]}
+    async with httpx2.AsyncClient(headers=headers) as http:
+        assert (await http.post(URL, headers={"Origin": "https://example.org"})).status_code == 403
+        assert (await http.post(URL, headers={"Authorization": "Bearer invalid"})).status_code == 401
+        assert (await http.post(URL, headers={"Host": "example.org"})).status_code == 403
+        assert (await http.get(URL)).status_code == 405
+        bad = await http.post(URL, headers={"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}, content=b"{")
+        assert bad.json()["error"]["code"] == -32700
+        async with streamable_http_client(URL, http_client=http) as streams, ClientSession(*streams) as session:
+            await session.initialize()
+            tools = (await session.list_tools()).tools
+            serialize = lambda value: json.dumps(value, separators=(",", ":"))
+            print("definitions", len(serialize([t.model_dump(by_alias=True, exclude_none=True) for t in tools])))
+            for tool in tools:
+                print(tool.name, len(serialize(tool.input_schema)), tool.input_schema)
+                assert tool.input_schema["required"] == ["action"]
+                assert tool.input_schema["properties"]["action"]["type"] == "string"
+            async def call(tool, action, fail=False, **args):
+                result = await session.call_tool(tool, {"action": action, **args})
+                text = result.content[0].text
+                print(tool, action, len(text), text)
+                assert bool(result.is_error) == fail
+                return text if fail else json.loads(text)
+
+            assert {t.name for t in tools} == {"comm", "launch", "rpc", "state", "logs", "history"}
+            schemas = {tool.name: tool.input_schema for tool in tools}
+            assert set(schemas["comm"]["properties"]["action"]["enum"]) == {
+                "list", "usb/discover", "usb/connect", "usb/disconnect", "tcp/connect", "tcp/disconnect"
+            }
+            assert set(schemas["state"]["properties"]["action"]["enum"]) == {"summary", "gui", "comm"}
+            assert (await call("comm", "list"))["items"] == []
+            assert (await call("state", "gui"))["windows"] == []
+            assert "Expected" in await call("state", "unknown", fail=True)
+            assert "Unexpected" in await call("state", "comm", id="usb:1:2", fail=True)
+            assert "limit" in await call("comm", "list", limit=33, fail=True)
+            assert "Unexpected" in await call("comm", "list", host="127.0.0.1", fail=True)
+            assert "port" in await call("comm", "tcp/connect", address="127.0.0.1", fail=True)
+            assert "address" in await call("comm", "tcp/connect", port=5001, fail=True)
+            assert "Unexpected" in await call("comm", "usb/connect", address="127.0.0.1", fail=True)
+            assert "interface" in await call("comm", "usb/connect", id="tcp:127.0.0.1:5001", fail=True)
+            assert "interface" in await call("comm", "tcp/disconnect", id="usb:1:2", fail=True)
+            assert "Expected" in await call("comm", "connect", fail=True)
+            discovered = await call("comm", "usb/discover", limit=1)
+            assert len(discovered["items"]) <= 1
+            assert all(device["id"].startswith("usb:") for device in discovered["items"])
+            port = listener.getsockname()[1]
+            connection = (await call("comm", "tcp/connect", address="127.0.0.1", port=port))["id"]
+            assert (await call("comm", "list"))["items"] == [connection]
+            comm = await call("state", "comm")
+            assert comm["interfaces"] == ["usb", "tcp"] and comm["connections"] == [connection]
+            assert "interface" in await call("comm", "usb/disconnect", id=connection, fail=True)
+            await call("launch", "start", id=connection)
+            assert (await call("launch", "list"))["items"] == [connection]
+            gui = await call("state", "gui")
+            assert gui["page"] == "Connections" and gui["tab"] in ("USB", "TCP")
+            assert len(gui["windows"]) == 1
+            window = gui["windows"][0]
+            assert window["id"] == connection and window["title"] == "ForgeDriveMC:" + connection
+            assert isinstance(window["visible"], bool)
+            assert gui.get("focused") in (None, "ForgeDrive", window["title"])
+            query = {"id": connection, "name": "Pid"}
+            matches = await call("rpc", "search", **query)
+            assert matches["items"] == sorted(matches["items"])
+            assert matches == await call("rpc", "search", **query)
+            assert (await call("rpc", "search", limit=1, **query))["next"] == 1
+            assert "No RPC" in await call("rpc", "describe", fail=True, **query)
+            assert "n" in (await call("rpc", "describe", id=connection, name="GetPid"))["args"]
+            await call("rpc", "select", id=connection, name="GetFault")
+            request = {"id": connection, "name": "Fdmc.GetPid"}
+            await call("rpc", "invoke", fail=True, **request)
+            await call("rpc", "invoke", args={"unknown": 1}, fail=True, **request)
+            operation = (await call("rpc", "invoke", args={}, **request))["operation"]
+            await asyncio.sleep(.2)
+            assert (await call("state", "summary"))["rpc"][connection]["selected"] == "Fdmc.Fdmc.GetFault"
+            success = await call("history", "get", id=operation)
+            assert success["status"] == "ok" and json.loads(success["args"]) == {}
+            started = time.monotonic()
+            failed = (await call("rpc", "invoke", args={}, **request))["operation"]
+            await asyncio.sleep(.15)
+            failure = await call("history", "get", id=failed, diagnostics=True)
+            assert failure["status"] == "timeout" and "timeout" in failure["diagnostic"]
+            print("timeout observed after", round(time.monotonic() - started, 3), "s")
+            assert len(await call("history", "list", component="RPCTool", after=operation, limit=1)) == 1
+            assert len(await call("logs", "list", id=operation, severity="INFO")) == 1
+            assert len(await call("logs", "list", id=failed, component="RPCTool", severity="ERR")) == 1
+            await call("launch", "stop", id=connection)
+            assert (await call("state", "gui"))["windows"] == []
+            await call("comm", "tcp/disconnect", id=connection)
+            assert (await call("state", "comm"))["connections"] == []
+
+
+if __name__ == "__main__":
+    with socket.socket() as server:
+        server.bind(("127.0.0.1", 0))
+        server.listen()
+        threading.Thread(target=simulate, args=(server,), daemon=True).start()
+        asyncio.run(verify(server))

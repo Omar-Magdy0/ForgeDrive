@@ -199,12 +199,23 @@ bool Usbxch::WithConnection(Usbxch* device, const std::function<bool(IComm&)>& o
   return std::ranges::find(connected_devices_, device) != connected_devices_.end() && !device->disconnect_req.load() && operation(*device);
 }
 void Usbxch::Disconnect(Usbxch* device) {
-  if (device) { device->Disconnect(); }
+  WithConnection(device, [](IComm& comm) {
+    static_cast<Usbxch&>(comm).Disconnect();
+    return true;
+  });
 }
 const UsbDeviceInfo&              Usbxch::GetDeviceInfo() const { return device_info; }
 const std::vector<Usbxch*>&       Usbxch::GetConnectedDevices() { return connected_devices_; }
 const std::vector<UsbDeviceInfo>& Usbxch::GetDiscoveredDevices() { return devices; }
+std::vector<std::pair<Usbxch*, UsbDeviceInfo>> Usbxch::Snapshot() {
+  std::lock_guard                                lock(connected_devices_mutex_);
+  std::vector<std::pair<Usbxch*, UsbDeviceInfo>> result;
+  for (auto* device : connected_devices_)
+    if (!device->disconnect_req.load()) result.emplace_back(device, device->GetDeviceInfo());
+  return result;
+}
 Usbxch*                           Usbxch::FindConnection(const UsbDeviceInfo& device) {
+  std::lock_guard lock(connected_devices_mutex_);
   const auto& connections = GetConnectedDevices();
   auto        it          = std::find_if(connections.begin(), connections.end(), [&](const Usbxch* conn) { return conn && conn->GetDeviceInfo() == device; });
   return it != connections.end() ? *it : nullptr;

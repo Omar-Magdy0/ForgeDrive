@@ -1,21 +1,31 @@
-# ForgeTool integration
+# ForgeTool
 
-[ForgeTool](https://github.com/Omar-Magdy0/ForgeDrive/tree/main/ForgeTool) owns desktop connections and tool windows. Trace TCP or USB input to the [Fdmc dispatch](@${fdBase}$@/ForgeTool/Fdmc/Fdmc.cpp). It currently forwards RPC frames to the [RPC tool](@${fdBase}$@/ForgeTool/FdrpcTool.h).
+[ForgeTool](@${fdBase}$@/ForgeTool/ForgeTool.cpp) is the desktop application for connecting to devices, inspecting their services and operating device-specific tools. A **launchable** is the workspace for one connected device. It owns that device's dashboard and tools. Every RPC for the device goes through its **FdrpcTool** instance, including calls from custom controls and the Model Context Protocol (MCP) interface.
 
-## Schema and binding inputs
+| Guide | What to look up |
+|---|---|
+| [Program architecture](Architecture.md) | Connection ownership, device selection, launchable lifetime, GUI rendering and thread boundaries |
+| [FdrpcTool](FdrpcTool.md) | Runtime schema loading, automatic argument and return views, custom controls, request tracking and DAQ discovery |
+| [MCP integration](Mcp.md) | Local access, tool arguments, shared state, operation history and component registration |
+| [Verification](Verification.md) | Desktop build, lookup and registration checks, simulated peer and device-session checks |
 
-[Desktop CMake](@${fdBase}$@/ForgeTool/CMakeLists.txt) compiles the shared `Fdrpc.pb.cc` and `Daq.npb.c` bindings. After a shared schema change, [refresh the bindings](../CodeGeneration.md#shared-middleware-bindings) and rebuild ForgeTool.
+## Start a session
 
-The [RPC inspector](@${fdBase}$@/ForgeTool/FdrpcTool.h) loads service descriptors from source schemas at runtime. The [connection setup](@${fdBase}$@/ForgeTool/Fdmc/Fdmc.h) supplies `Fdmc.proto` and its import paths. Keep those schemas aligned with the connected firmware’s [RPC registry](../ForgeDriveMC/CodeGeneration.md#rpc-registry-and-test-fixtures).
+Build the [desktop target](../Build.md) with `python3 tools/fd.py ForgeTool build`. Run `ForgeTool/build/debug/ForgeTool` in a graphical session with the source schemas available.
 
-## DAQ receiver boundary
+1. Open **Connections**. Scan for USB devices or enter a TCP address and port. Connect to the intended endpoint.
+2. Use the launch button on its connection card. The current launcher opens a ForgeDriveMC dashboard. Starting it again reuses the active window.
+3. Search for a method or select a service and method. Check the argument fields, send the request and inspect the return pane. [Follow GetPid](FdrpcTool.md#follow-getpid) for a worked example.
+4. Close the dashboard to stop its tools. Disconnect separately to release the transport.
 
-The [build](@${fdBase}$@/ForgeTool/CMakeLists.txt) includes [DaqReceiver](@${fdBase}$@/ForgeTool/Fdmc/DaqReceiver.cpp). The receiver requests one descriptor at a time, sets the high request-ID bit, matches replies, and detects a pending request timeout after 3000 ms when polled. It configures per-stream decoders and routes incoming data by stream. See [DAQ](../fdlib/middleware/Daq.md) for the payload contract and [tests](@${fdBase}$@/fdlib/test/middleware/test_daq.cpp) for discovery and loss cases.
-
-The earlier DAQ guide described automatic discovery and an active stream display. The temporary inline integration was removed after a stationary-value smoke check. Current Fdmc dispatch has no live DAQ route. A separate tool for plots and diagnostics is planned. Its lifecycle, request-ID coordination, retry controls and history storage remain open. Validate changing values and loss recovery over a real connection before claiming end-to-end coverage.
+The desktop currently imports local schemas when the dashboard starts. Device-provided schemas and automatic selection of different dashboards are [extension points](Architecture.md#device-specific-dashboards). Live DAQ display also requires [additional integration](FdrpcTool.md#daq-discovery).
 
 ## Related decisions
 
-- [Portable decoder](../fdlib/middleware/adr/Decoder.md)
-- [Independent packing and framing](../fdlib/middleware/adr/Framing.md)
-- [Compact, incremental ABF framing](../fdlib/middleware/adr/Abf.md)
+| Decision | Scope |
+|---|---|
+| [One launchable per connected device](adr/DeviceLaunchables.md) | Device-specific dashboards and exclusive stream ownership |
+| [One RPC owner per device](adr/RpcOwnership.md) | Dynamic descriptors, generic and custom controls, request correlation |
+| [MCP adapters share application operations](adr/McpIntegration.md) | Loopback access, registration and GUI-thread dispatch |
+
+The desktop uses the shared [RPC contract](../fdlib/middleware/Rpc.md), [ABF framing](../fdlib/middleware/adr/Abf.md), [independent packing and framing](../fdlib/middleware/adr/Framing.md) and [portable decoder](../fdlib/middleware/adr/Decoder.md). See the [repository architecture](../Architecture.md) for the dependency direction.

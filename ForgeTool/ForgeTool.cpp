@@ -1,4 +1,5 @@
 #include "ForgeTool.h"
+#include "Mcp.h"
 #define BOTTOM_MENU_H 36
 #define SIDE_MENU_W   48
 int main() {
@@ -65,7 +66,17 @@ ForgeTool::ForgeTool() : connectionPage(*this) {
       }
     }
   });
+  Mcp mcp;
+  if (auto* token = std::getenv("FORGETOOL_MCP_TOKEN")) {
+    try {
+      Register(mcp);
+      mcp.Start(token);
+    } catch (const std::exception& e) { std::cerr << "MCP unavailable: " << e.what() << '\n'; }
+  }
   while (!glfwWindowShouldClose(window)) {
+    for (auto& tool : launchables)
+      if (!tool->ShouldClose()) tool->Poll();
+    mcp.Poll();
     // Update cState from pState
     {
       std::lock_guard lock(stateMutex);
@@ -80,7 +91,9 @@ ForgeTool::ForgeTool() : connectionPage(*this) {
     for (auto it = launchables.begin(); it != launchables.end();) {
       auto& r = *it;
       if (r->ShouldClose()) {
+        auto id = operations.Begin("Launch", "stop", r->Resource());
         it = launchables.erase(it);
+        operations.Finish(id, "ok");
       } else {
         r->Render();
         ++it;
@@ -137,12 +150,23 @@ void ForgeTool::Render() {
   ImGui::Begin("ForgeDrive", nullptr,
                ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoScrollbar |
                    ImGuiWindowFlags_NoScrollWithMouse);
+  mainFocused = glfwGetWindowAttrib(window, GLFW_FOCUSED) == GLFW_TRUE;
   DrawMenuBar();
   DrawSideMenu();
   ImGui::SameLine(0, 5);
   DrawMainPanel();
   DrawBottomMenu();
   ImGui::End();
+}
+const char* ForgeTool::PageName(MainPage page) {
+  switch (page) {
+  case MainPage::Connections: return "Connections";
+  case MainPage::Devices: return "Devices";
+  case MainPage::Settings: return "Settings";
+  case MainPage::Launchables: return "Launchables";
+  case MainPage::About: return "About";
+  }
+  return "Unknown";
 }
 void ForgeTool::DrawSideMenu() {
   const float padding = ImGui::GetStyle().WindowPadding.x;
@@ -151,13 +175,12 @@ void ForgeTool::DrawSideMenu() {
   struct MenuItem {
     MainPage    page;
     const char* icon;
-    const char* tooltip;
   };
-  static constexpr MenuItem items[] = {{MainPage::Connections, ICON_FA_PLUG, "Connections"},
-                                       {MainPage::Devices, ICON_FA_MICROCHIP, "Devices"},
-                                       {MainPage::Settings, ICON_FA_GEAR, "Settings"},
-                                       {MainPage::Launchables, ICON_FA_UP_RIGHT_FROM_SQUARE, "Launchables"},
-                                       {MainPage::About, ICON_FA_CIRCLE_INFO, "About"}};
+  static constexpr MenuItem items[] = {{MainPage::Connections, ICON_FA_PLUG},
+                                       {MainPage::Devices, ICON_FA_MICROCHIP},
+                                       {MainPage::Settings, ICON_FA_GEAR},
+                                       {MainPage::Launchables, ICON_FA_UP_RIGHT_FROM_SQUARE},
+                                       {MainPage::About, ICON_FA_CIRCLE_INFO}};
   for (const auto& item : items) {
     bool selected = pState.currentPage == item.page;
     ImGui::PushID(static_cast<int>(item.page));
@@ -165,7 +188,7 @@ void ForgeTool::DrawSideMenu() {
     ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(0.5f, 0.5f));
     if (ImGui::Selectable(item.icon, selected, ImGuiSelectableFlags_None, ImVec2(SIDE_MENU_W + padding, 48.0f))) pState.currentPage = item.page;
     ImGui::PopFont();
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", item.tooltip);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", PageName(item.page));
     ImGui::PopStyleVar();
     ImGui::PopID();
   }
@@ -226,9 +249,12 @@ void ForgeTool::DrawMainPanel() {
   ImGui::EndChild();
 }
 void Launchable::Render() {
-  if (ImGui::Begin(windowName.c_str(), &open, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoTitleBar)) {
-    viewport     = ImGui::GetWindowViewport();
-    auto* native = static_cast<GLFWwindow*>(viewport->PlatformHandle);
+  visible = ImGui::Begin(windowName.c_str(), &open, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoTitleBar);
+  viewport = ImGui::GetWindowViewport();
+  auto* native = static_cast<GLFWwindow*>(viewport->PlatformHandle);
+  focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && native && glfwGetWindowAttrib(native, GLFW_FOCUSED);
+  if (native && glfwGetWindowAttrib(native, GLFW_ICONIFIED)) visible = false;
+  if (visible) {
     if (native) {
       ImGuiStyle& imstyle = ImGui::GetStyle();
       glfwSetWindowSizeLimits(native, imstyle.WindowMinSize.x, imstyle.WindowMinSize.x, GLFW_DONT_CARE, GLFW_DONT_CARE);

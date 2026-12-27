@@ -48,6 +48,7 @@ public:
   static bool WithConnection(Usbxch* device, const std::function<bool(IComm&)>& operation);
   static void                              Disconnect(Usbxch* device);
   static const std::vector<Usbxch*>&       GetConnectedDevices();
+  static std::vector<std::pair<Usbxch*, UsbDeviceInfo>> Snapshot();
   static const std::vector<UsbDeviceInfo>& GetDiscoveredDevices();
   static Usbxch*                           FindConnection(const UsbDeviceInfo& device);
   inline static int                        timeout = 100;

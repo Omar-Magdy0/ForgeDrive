@@ -17,10 +17,9 @@ void                 ConnectionPage::DrawLaunchBar(IComm* comm, std::function<vo
   ImGui::Button(ICON_FA_CIRCLE_INFO, ImVec2(buttonWidth, 0));
   ImGui::SameLine();
   if (ImGui::Button(ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE, ImVec2(buttonWidth, 0))) {
-    std::string name = "SAD";
-    LaunchFdmc& laun = fg.Launch<LaunchFdmc>(name);
-    laun.SetComm(comm);
-    fg.SetStatus(fg.Style().colors.Info, "Launch " + laun.getWindowName());
+    try {
+      fg.Start(comm);
+    } catch (const std::exception& e) { fg.SetStatus(fg.Style().colors.Error, e.what()); }
   }
   ImGui::PopFont();
 }
@@ -48,7 +47,7 @@ void ConnectionPage::DrawUsbCard(const UsbDeviceInfo& info, ImVec2 dim, IComm* c
       if (ImGui::Button("Connect", ImVec2(button_width, button_height))) {
         {
           std::string error;
-          Usbxch::Connect(info, error);
+          error      = Connect(info);
           bool ne    = error.empty();
           auto color = ne ? fg.Style().colors.Success : fg.Style().colors.Error;
           auto text  = "USB CONNECTION : " + (ne ? "SUCCESS" : error);
@@ -57,7 +56,7 @@ void ConnectionPage::DrawUsbCard(const UsbDeviceInfo& info, ImVec2 dim, IComm* c
       }
     } else {
       if (launchBar) {
-        DrawLaunchBar(comm, [device]() { Usbxch::Disconnect(device); });
+        DrawLaunchBar(comm, [this, device]() { Disconnect(device); });
       }
     }
   }
@@ -78,7 +77,7 @@ void ConnectionPage::DrawTCPCard(const std::shared_ptr<TcpClient>& client, ImVec
     ImGui::TextColored(fg.Style().colors.True, "Connected");
     ImGui::PopFont();
     if (launchBar) {
-      DrawLaunchBar(client.get(), [client]() { TcpClient::Disconnect(client); });
+      DrawLaunchBar(client.get(), [this, client]() { Disconnect(client.get()); });
     }
   }
   CardEnd();
@@ -86,11 +85,11 @@ void ConnectionPage::DrawTCPCard(const std::shared_ptr<TcpClient>& client, ImVec
 void ConnectionPage::ConnectionsList() {
   // Traverse over active Communication port connections
   //  USB traverse
-  auto usb_devices     = Usbxch::GetConnectedDevices();
+  auto usb_devices     = Usbxch::Snapshot();
   auto tcp_connections = TcpClient::GetConnections();
   if (GridBegin("Connections", card_grid)) {
-    for (auto& device : usb_devices) {
-      if (GridItem()) DrawUsbCard(device->GetDeviceInfo(), ImVec2(0, card_height), device, true);
+    for (auto& [device, info] : usb_devices) {
+      if (GridItem()) DrawUsbCard(info, ImVec2(0, card_height), device, true);
     }
     for (const auto& client : tcp_connections) {
       if (GridItem()) DrawTCPCard(client, ImVec2(0, card_height), true);
@@ -103,7 +102,7 @@ void ConnectionPage::ConnectionsList() {
 // --------------------------------------------------
 void ConnectionPage::ConnectionSetup_Usb() {
   auto devices = Usbxch::GetDiscoveredDevices();
-  if (ImGui::Button("Scan")) { devices = Usbxch::Scan(); }
+  if (ImGui::Button("Scan")) { devices = Scan(); }
   ImGui::Separator();
   if (GridBegin("UsbConnections", card_grid)) {
     for (auto& device : devices) {
@@ -123,7 +122,7 @@ void ConnectionPage::ConnectionSetup_TCP() {
   tcpPort = std::clamp(tcpPort, 1, 65535);
   if (ImGui::Button("Connect")) {
     std::string error;
-    TcpClient::Connect(tcpAddress, static_cast<uint16_t>(tcpPort), error);
+    error      = Connect(tcpAddress, tcpPort);
     bool ne    = error.empty();
     auto color = ne ? fg.Style().colors.Success : fg.Style().colors.Error;
     auto text  = "TCP CONNECTION : " + (ne ? "SUCCESS" : error);

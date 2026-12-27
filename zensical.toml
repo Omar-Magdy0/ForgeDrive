@@ -65,6 +65,15 @@ nav = [
         ] },
         { "ForgeTool" = [
             { "Overview" = "ForgeTool/index.md" },
+            { "Program architecture" = "ForgeTool/Architecture.md" },
+            { "FdrpcTool" = "ForgeTool/FdrpcTool.md" },
+            { "MCP integration" = "ForgeTool/Mcp.md" },
+            { "Verification" = "ForgeTool/Verification.md" },
+            { "ADRs" = [
+                { "Device launchables" = "ForgeTool/adr/DeviceLaunchables.md" },
+                { "RPC ownership" = "ForgeTool/adr/RpcOwnership.md" },
+                { "MCP integration" = "ForgeTool/adr/McpIntegration.md" },
+            ] },
         ] },
         { "Dvp" = [
             { "Overview" = "Dvp/index.md" },

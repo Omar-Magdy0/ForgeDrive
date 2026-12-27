@@ -1,103 +1,62 @@
 {
-    // Use IntelliSense to learn about possible attributes.
-    // Hover to view descriptions of existing attributes.
-    // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "(gdb) Launch ForgeDriveMC HOST",
+            "name": "GDB — Host",
             "type": "cppdbg",
             "request": "launch",
-            "program": "${workspaceRoot}/ForgeDriveMC/build/host/debug/bin/ForgeDriveMC",
+            "program": "${input:binaryPath}",
             "args": [],
             "stopAtEntry": false,
             "cwd": "${workspaceFolder}",
             "environment": [],
             "externalConsole": false,
             "MIMode": "gdb",
+            "miDebuggerPath": "/usr/bin/gdb",
             "setupCommands": [
                 {
-                    "description": "Enable pretty-printing for gdb",
+                    "description": "Enable pretty-printing",
                     "text": "-enable-pretty-printing",
                     "ignoreFailures": true
                 },
                 {
-                    "description": "Set Disassembly Flavor to Intel",
+                    "description": "Set Intel disassembly flavor",
                     "text": "-gdb-set disassembly-flavor intel",
                     "ignoreFailures": true
                 }
             ]
         },
         {
-            "name": "(gdb) Launch ForgeTool",
-            "type": "cppdbg",
-            "request": "launch",
-            "program": "${workspaceRoot}/ForgeTool/build/debug/ForgeTool",
-            "args": [],
-            "stopAtEntry": false,
-            "cwd": "${workspaceRoot}",
-            "environment": [],
-            "externalConsole": false,
-            "MIMode": "gdb",
-            "setupCommands": [
-                {
-                    "description": "Enable pretty-printing for gdb",
-                    "text": "-enable-pretty-printing",
-                    "ignoreFailures": true
-                },
-                {
-                    "description": "Set Disassembly Flavor to Intel",
-                    "text": "-gdb-set disassembly-flavor intel",
-                    "ignoreFailures": true
-                }
-            ]
-        },
-        {
-            "name": "(gdb) Launch fdlib test",
-            "type": "cppdbg",
-            "request": "launch",
-            "program": "${workspaceRoot}/fdlib/build/debug/bin/${input:testTarget}",
-            "args": [],
-            "stopAtEntry": false,
-            "cwd": "${workspaceRoot}",
-            "environment": [],
-            "externalConsole": false,
-            "MIMode": "gdb",
-            "setupCommands": [
-                {
-                    "description": "Enable pretty-printing for gdb",
-                    "text": "-enable-pretty-printing",
-                    "ignoreFailures": true
-                },
-                {
-                    "description": "Set Disassembly Flavor to Intel",
-                    "text": "-gdb-set disassembly-flavor intel",
-                    "ignoreFailures": true
-                }
-            ]
-        },
-        {
-            "name": "EcoJM — BMP",
+            "name": "GDB — Embedded (BMP)",
             "type": "cortex-debug",
             "request": "launch",
             "cwd": "${workspaceFolder}",
-            "executable": "${workspaceFolder}/EcoJM/build/bin/EcoJM.elf",
+            "executable": "${input:elfPath}",
             "servertype": "bmp",
             "BMPGDBSerialPort": "/dev/ttyBmpGdb",
             "interface": "swd",
-            "device": "STM32F103",
+            "device": "${input:deviceName}",
             "targetId": 1,
-            "armToolchainPath": "/opt/arm-gnu-toolchain-15.2.rel1-x86_64-arm-none-eabi/bin",
-            "gdbPath": "/opt/arm-gnu-toolchain-15.2.rel1-x86_64-arm-none-eabi/bin/arm-none-eabi-gdb",
-            "showDevDebugOutput": "raw"
+            "gdbPath": "/usr/bin/gdb-multiarch",
+            "armToolchainPath": "/usr/bin",
+            "showDevDebugOutput": "none"
         }
     ],
     "inputs": [
         {
-            "id": "testTarget",
-            "type": "pickString",
-            "description": "fdlib test executable",
-            "options": ["tick_tests", "ring_tests", "abf_tests", "rpc_tests", "daq_tests", "atomic_tests", "atomic_fallback_tests"]
+            "id": "binaryPath",
+            "type": "promptString",
+            "description": "Host executable path"
+        },
+        {
+            "id": "elfPath",
+            "type": "promptString",
+            "description": "Firmware ELF path"
+        },
+        {
+            "id": "deviceName",
+            "type": "promptString",
+            "description": "Target MCU device name"
         }
     ]
 }
