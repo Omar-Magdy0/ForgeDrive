@@ -86,6 +86,8 @@ Stall transmission mid-frame, wrap the ring while a reservation is live, then re
 
 ## Service integration
 
+Startup supplies [FdDev](../fdlib/middleware/FdDev.md) with product `ForgeDriveMC`, firmware version `0.1.0`, hardware revision 0 (unspecified), the generated application fingerprint and lowercase FDGEN device name. The application keeps this metadata in a static read-only object with a zero UID. The [driver](../fdlib/driver/Drv.md#device-uid) supplies the UID per request. SIL uses `FDMC_SIL_UID` as an unsigned integer, defaulting to 1. Assign different values for distinct virtual instances. STM32 now hashes all three factory words with FNV-1a. Devices previously identified by the XOR fold may report a different UID after upgrading. Update any saved device associations accordingly.
+
 See [control numerics](../ControlNumerics.md) for conversions and axis signs. Device configuration lives in [FdDrvCfg.py](@${fdBase}$@/ForgeDriveMC/FdDrvCfg.py). For a peripheral change, [regenerate the drivers](CodeGeneration.md) and follow the selected template to the generated instance and its callback.
 
 [Sys.h](@${fdBase}$@/ForgeDriveMC/PmsmControl/Sys.h) owns stream order and channel descriptors. Check the tuple order at each Push when extending discovery. The five PWM fields take ten bytes per slot plus four bytes for the tick counter, before state and alignment. See the [DAQ contract](../fdlib/middleware/Daq.md) for ring capacity, compression and loss.

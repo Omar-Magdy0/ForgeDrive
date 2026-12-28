@@ -8,7 +8,7 @@ See [platform ownership](adr/PlatformOwnership.md), [driver ownership and static
 
 | Operation | Declaration template | Integration contract |
 |---|---|---|
-| [Initialize and identify the platform](Drv.md) | [Drv.h](@${fdBase}$@/fdlib/driver/Drv.h) — `FdDrv_Init`, `DRV`, `FDDRV_PLATFORM_*` | Initialize the driver state before using services that depend on it. Inspect generated device macros. |
+| [Initialize and identify the platform](Drv.md) | [Drv.h](@${fdBase}$@/fdlib/driver/Drv.h) — `FdDrv_Init`, `FdDrv_GetUid`, `DRV`, `FDDRV_PLATFORM_*` | Initialize the driver state before using services that depend on it. Inspect generated device macros. |
 | Protect a short update | [DrvAtomic.h](@${fdBase}$@/fdlib/driver/DrvAtomic.h) — `FdDrv_AtomicStart`, `FdDrv_AtomicEnd` | Pass each saved state back in reverse nesting order. [Fd::AtomicGuard](@${fdBase}$@/fdlib/fd/Atomic.h) scopes the pair in C++. |
 | Delay or measure elapsed cycles | [Drv.h](@${fdBase}$@/fdlib/driver/Drv.h) — `FdDrv_Delay`, `FdDrv_CCntInit`, `FdDrv_CCnt`, `FdDrv_CCntFreq` | Delay takes milliseconds. Check availability and a nonzero frequency before converting a counter difference to time. |
 | [Schedule periodic work](Timer.md) | [Timer.h](@${fdBase}$@/fdlib/driver/Timer.h) — `Init`, `Frequency`, `PeriodNs`, `Enable`, `OnPeriod`, `OnChannel` | Configure the instance and supply required callbacks before enabling it. Verify the achievable period and callback context. |

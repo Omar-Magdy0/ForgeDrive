@@ -8,9 +8,11 @@ ForgeTool owns one registry. `SetPaths` sets ordered import roots and clears cac
 
 The registry compares serialized descriptor graphs in root-first dependency order. Imported file names, dependency edges, definitions and method options including `Fdrpc.id` contribute to identity. Copies under different directories or root filenames share one handle. Parsing occurs outside the mutex. Concurrent resolutions of the same name share one import. Explicit imports deduplicate at registration. The registry retains each version until shutdown.
 
+The registry accepts source schemas and generated `.desc` sets with dependencies first and the root last. `ResolveFingerprint` searches registered identities and throws on zero or multiple matches. To bootstrap independently, resolve [FdDev](../fdlib/middleware/FdDev.md) by name before attaching a session.
+
 ForgeTool starts one asynchronous resolution of Fdmc.proto and shares the future. Each session polls readiness without waiting. A failed import appears in the inspector. Restart ForgeTool to refresh the default schema.
 
-[ForgeTool](@${fdBase}$@/ForgeTool/ForgeTool.cpp) currently supplies [Fdmc.proto](@${fdBase}$@/ForgeDriveMC/Fdmc/Fdmc.proto) and the application, Fdrpc, DAQ and system protobuf import directories. The imported [Daq.proto](@${fdBase}$@/fdlib/middleware/Daq/Daq.proto) contributes its own service. [Fdrpc.proto](@${fdBase}$@/fdlib/middleware/Fdrpc/Fdrpc.proto) defines the method option `Fdrpc.id` and the empty message type.
+[ForgeTool](@${fdBase}$@/ForgeTool/ForgeTool.cpp) currently supplies [Fdmc.proto](@${fdBase}$@/ForgeDriveMC/Fdmc/Fdmc.proto) and the application, Fdrpc, DAQ, FdDev and system protobuf import directories. The imported [Daq.proto](@${fdBase}$@/fdlib/middleware/Daq/Daq.proto) contributes its own service alongside [FdDev](../fdlib/middleware/FdDev.md). [Fdrpc.proto](@${fdBase}$@/fdlib/middleware/Fdrpc/Fdrpc.proto) defines the method option `Fdrpc.id` and the empty message type.
 
 The [desktop build](@${fdBase}$@/ForgeTool/CMakeLists.txt) compiles shared `Fdrpc.pb.cc` and `Daq.npb.c` bindings. The device service definitions are read at runtime. After changing a shared schema, [refresh the bindings](../CodeGeneration.md#shared-middleware-bindings) and rebuild. For a service change, check the [firmware registry](../ForgeDriveMC/CodeGeneration.md#rpc-registry-and-test-fixtures) and restart ForgeTool with matching source files.
 

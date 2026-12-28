@@ -1,5 +1,7 @@
 #include "FdrpcSession.h"
 #include "Abf.h"
+#include <zlib.h>
+#include <fstream>
 #include <google/protobuf/util/json_util.h>
 void FdrpcRegistry::SetPaths(std::vector<Path> roots) {
   std::lock_guard lock(mutex);
@@ -51,8 +53,21 @@ FdrpcRegistry::Handle FdrpcRegistry::Import(const Path& file, const std::vector<
   auto candidate = std::make_shared<FdrpcSchema>();
   candidate->tree.MapPath("", file.parent_path().empty() ? "." : file.parent_path().string());
   for (const auto& root : roots) candidate->tree.MapPath("", root.string());
-  auto* descriptor = candidate->importer.Import(file.filename().string());
-  if (!descriptor) throw std::runtime_error(candidate->errors.toString());
+  const google::protobuf::FileDescriptor* descriptor = nullptr;
+  if (file.extension() == ".desc") {
+    std::ifstream input(file, std::ios::binary);
+    google::protobuf::FileDescriptorSet files;
+    if (!files.ParseFromIstream(&input) || files.file_size() == 0) throw std::runtime_error("Invalid RPC descriptor set");
+    candidate->artifactPool = std::make_unique<google::protobuf::DescriptorPool>();
+    // protoc emits imported files before their dependents and the requested root last.
+    for (const auto& proto : files.file()) {
+      descriptor = candidate->artifactPool->BuildFile(proto);
+      if (!descriptor) throw std::runtime_error("Invalid RPC descriptor dependency");
+    }
+  } else {
+    descriptor = candidate->importer.Import(file.filename().string());
+    if (!descriptor) throw std::runtime_error(candidate->errors.toString());
+  }
   std::unordered_set<const google::protobuf::FileDescriptor*>  visited;
   google::protobuf::FileDescriptorSet                          graph;
   std::function<void(const google::protobuf::FileDescriptor*)> append = [&](const auto* item) {
@@ -64,9 +79,21 @@ FdrpcRegistry::Handle FdrpcRegistry::Import(const Path& file, const std::vector<
     for (int i = 0; i < item->dependency_count(); ++i) append(item->dependency(i));
   };
   append(descriptor);
-  auto            identity = graph.SerializeAsString();
+  auto identity = graph.SerializeAsString();
+  candidate->fingerprint_ = crc32_z(0, reinterpret_cast<const Bytef*>(identity.data()), identity.size());
   std::lock_guard lock(mutex);
   return schemas.try_emplace(std::move(identity), candidate).first->second;
+}
+FdrpcRegistry::Handle FdrpcRegistry::ResolveFingerprint(uint32_t fingerprint) {
+  std::lock_guard lock(mutex);
+  Handle result;
+  for (const auto& entry : schemas) {
+    if (entry.second->Fingerprint() != fingerprint) continue;
+    if (result) throw std::runtime_error("Ambiguous RPC schema fingerprint");
+    result = entry.second;
+  }
+  if (!result) throw std::runtime_error("Unknown RPC schema fingerprint");
+  return result;
 }
 void FdrpcSession::Attach(FdrpcRegistry::Handle handle) {
   if (Busy()) throw std::logic_error("RPC in flight");

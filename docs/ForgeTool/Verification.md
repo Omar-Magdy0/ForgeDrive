@@ -10,8 +10,8 @@ Build the Debug desktop target and run the standalone checks. Before the final c
 python3 tools/fd.py ForgeTool build
 g++ -std=c++23 -DFONTS_DIR='"thirdparty/fonts"' -DETL_THROW_EXCEPTIONS -Ithirdparty/etl/include -Ithirdparty/imgui -Ithirdparty/implot \
   -Ithirdparty/fonts/FontAwesome7 -Ifdlib/host/comm -Ifdlib/fd -Ifdlib/middleware/Fdrpc \
-  -Ifdlib/middleware/generated -Ifdlib -Ifdlib/driver -Ifdlib/middleware ForgeTool/test/RpcLookup.cpp ForgeTool/FdrpcSession.cpp fdlib/middleware/generated/Fdrpc.pb.cc -pthread -lprotoc -lprotobuf -o /tmp/forge-lookup
-/tmp/forge-lookup
+  -Ifdlib/middleware/generated -Ifdlib -Ifdlib/driver -Ifdlib/middleware ForgeTool/test/RpcLookup.cpp ForgeTool/FdrpcSession.cpp fdlib/middleware/generated/Fdrpc.pb.cc -pthread -lprotoc -lprotobuf -lz -o /tmp/forge-lookup
+/tmp/forge-lookup ForgeDriveMC/build/host/debug/Fdmc/Fdmc.desc
 g++ -std=c++23 -IForgeTool -Ithirdparty/glaze/include ForgeTool/test/McpRegistration.cpp ForgeTool/build/debug/CMakeFiles/ForgeTool.dir/Mcp.cpp.o -pthread -o /tmp/forge-registration
 /tmp/forge-registration
 python3 ForgeTool/test/check_mcp.py

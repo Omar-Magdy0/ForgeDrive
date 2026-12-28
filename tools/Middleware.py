@@ -12,7 +12,7 @@ from Project import Dispatch, Execute, FormatCmd, PythonExe, Root
 SrcDir = Root / "fdlib" / "middleware"
 DstDir = SrcDir / "generated"
 
-Schemas = ("Fdrpc", "Daq")
+Schemas = ("Fdrpc", "Daq", "FdDev")
 Suffixes = (".npb.c", ".npb.h", ".pb.cc", ".pb.h", "_pb2.py")
 
 
@@ -30,13 +30,14 @@ def GenerateRpc(schema, stage, out, extraIncludes=()):
   plugin.write_text(script.replace('"@Python3_EXECUTABLE@"', shlex.quote(sys.executable)), encoding="utf-8")
   plugin.chmod(0o755)
   shutil.copyfile(DstDir / "Fdrpc_pb2.py", stage / "Fdrpc_pb2.py")
-  cmd = ["protoc", *GetNanopbOptions(), f"--plugin=protoc-gen-fdrpc={plugin}",
+  cmd = ["protoc", *GetNanopbOptions(), f"--nanopb_opt=-I{schema.parent}", f"--plugin=protoc-gen-fdrpc={plugin}",
          "-I", schema.parent, "-I", SrcDir / "Fdrpc"]
   for directory in extraIncludes:
     cmd.extend(["-I", directory])
-  cmd.extend([f"--nanopb_out={out}", f"--fdrpc_out={out}", schema.name])
+  cmd.extend(["--include_imports", f"--descriptor_set_out={out / schema.with_suffix('.desc').name}", f"--nanopb_out={out}", f"--fdrpc_out={out}", schema.name])
   print(FormatCmd(list(map(str, cmd))), flush=True)
   subprocess.run(cmd, check=True)
+  subprocess.run([plugin, "--normalize-descriptor", out / schema.with_suffix(".desc").name], check=True)
 
 
 def GenerateBindings(out):
@@ -45,6 +46,7 @@ def GenerateBindings(out):
     cwd=out,
     check=True,
   )
+  GenerateRpc(out.parent / "FdDev/FdDev.proto", out.parent, out)
 
 
 def AddOptions(parser):
@@ -60,7 +62,7 @@ def RunMiddleware(args):
 
 
 def RunWorker(mode):
-  files = [schema + suffix for schema in Schemas for suffix in Suffixes]
+  files = [schema + suffix for schema in Schemas for suffix in ((".npb.c", ".npb.h", ".rpc.h", ".desc") if schema == "FdDev" else Suffixes)]
   with tempfile.TemporaryDirectory() as tmp:
     tmp = Path(tmp)
     for schema in Schemas:

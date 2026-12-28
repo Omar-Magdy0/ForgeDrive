@@ -6,6 +6,27 @@
 #include <thread>
 #include <unistd.h>
 namespace fs = std::filesystem;
+void CheckBootstrap() {
+  FdrpcRegistry registry;
+  registry.SetPaths({"fdlib/middleware/generated", "fdlib/middleware/FdDev", "fdlib/middleware/Fdrpc", "/usr/include"});
+  auto schema = registry.Resolve("FdDev.desc");
+  assert(schema == registry.Resolve("FdDev.proto"));
+  assert(schema == registry.ResolveFingerprint(schema->Fingerprint()));
+  FdrpcSession session;
+  session.Attach(schema);
+  session.Prepare(session.Search("GetDeviceInfo", true).at(0), "{}");
+  std::vector<uint8_t> bytes;
+  assert(session.Call(bytes, true));
+  assert(bytes.size() == 4 && bytes[0] == 0x60 && bytes[1] == 0x1f);
+  bool completed = false;
+  session.OnReply([&](const auto* reply) {
+    assert(reply && reply->GetDescriptor()->full_name() == "fddev.v1.DeviceInfo");
+    completed = true;
+  });
+  bytes.insert(bytes.end(), {0x22, 3, 'M', 'C', '1'});
+  session.Process(bytes);
+  assert(completed);
+}
 void CheckSessions() {
   auto dir = fs::temp_directory_path() / ("forge-rpc-" + std::to_string(getpid()));
   assert(fs::create_directory(dir));
@@ -44,8 +65,22 @@ service Test { rpc Read(Value) returns (Value) { option (Fdrpc.id) = )"
     assert(shared == registry.Load(dir / "copy/renamed.proto"));
     auto second = registry.Load(dir / "second/test.proto");
     assert(second != shared);
+    assert(second->Fingerprint() != shared->Fingerprint());
+    assert(registry.ResolveFingerprint(shared->Fingerprint()) == shared);
     registry.SetPaths({dir / "second", "fdlib/middleware/Fdrpc", "/usr/include"});
     assert(registry.Resolve("test.proto") == second);
+    // Distinct descriptor graphs with the same CRC-32.
+    std::ofstream(dir / "one.proto") << R"(syntax="proto3"; message Value29f12a80dfbfad52 {})";
+    std::ofstream(dir / "two.proto") << R"(syntax="proto3"; message Value8bd0a2b69a1daeb8 {})";
+    auto one = registry.Load(dir / "one.proto");
+    auto two = registry.Load(dir / "two.proto");
+    assert(one != two && one->Fingerprint() == two->Fingerprint());
+    try {
+      registry.ResolveFingerprint(one->Fingerprint());
+      assert(false);
+    } catch (const std::runtime_error& error) {
+      assert(std::string_view(error.what()).starts_with("Ambiguous"));
+    }
   }
   std::barrier inFlight(2);
   auto         invoke = [&](int value) {
@@ -83,8 +118,16 @@ service Test { rpc Read(Value) returns (Value) { option (Fdrpc.id) = )"
   peer.join();
   fs::remove_all(dir);
 }
-int main() {
+int main(int argc, char** argv) {
+  if (argc == 2) {
+    FdrpcRegistry registry;
+    registry.SetPaths({"ForgeDriveMC/Fdmc", "fdlib/middleware/Fdrpc", "fdlib/middleware/Daq", "fdlib/middleware/FdDev", "/usr/include"});
+    auto application = registry.Load(argv[1]);
+    assert(application == registry.Resolve("Fdmc.proto"));
+    assert(application == registry.ResolveFingerprint(application->Fingerprint()));
+  }
   CheckSessions();
+  CheckBootstrap();
   google::protobuf::FileDescriptorProto file;
   file.set_name("test.proto");
   file.set_package("Test");

@@ -5,6 +5,22 @@
 #include "stm32/*@ device.family @*/xx_ll_rcc.h"
 #include "System.h"
 FdDrv DRV;
+uint64_t FdDrv_GetUid(void) {
+#ifdef UID_BASE
+  const volatile uint32_t* words = (const volatile uint32_t*)UID_BASE;
+  uint64_t hash = UINT64_C(14695981039346656037);
+  for (unsigned idx = 0; idx < 3; ++idx) {
+    uint32_t word = words[idx];
+    for (unsigned byte = 0; byte < 4; ++byte) {
+      hash = (hash ^ (word & 0xffu)) * UINT64_C(1099511628211);
+      word >>= 8;
+    }
+  }
+  return hash;
+#else
+  return 0;
+#endif
+}
 void  FdDrv_CCntInit(void) {
 #if FDDRV_CCNT_AVAILABLE
   CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;

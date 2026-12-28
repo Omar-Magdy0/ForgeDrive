@@ -54,7 +54,7 @@ def GenerateFirmware(dev, build):
       raise RuntimeError(f"FDGEN reported errors: {data['error']}")
     data["generatedFiles"] = [str(build / "FdDrv" / Path(name).relative_to(drvs)) for name in data["generatedFiles"]]
     manifest.write_text(json.dumps(data, indent=4) + "\n", encoding="utf-8")
-    GenerateRpc(McDir / "Fdmc/Fdmc.proto", stage, stage / "Fdmc", [LibDir / "middleware/Daq"])
+    GenerateRpc(McDir / "Fdmc/Fdmc.proto", stage, stage / "Fdmc", [LibDir / "middleware/Daq", LibDir / "middleware/FdDev"])
     for name in ("FdDrv", "Fdmc"):
       Publish(stage / name, build / name)
 

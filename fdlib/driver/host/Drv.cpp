@@ -1,5 +1,6 @@
 #include "Drv.h"
 #include <stdint.h>
+#include <cstdlib>
 #include <mutex>
 #include "SilTick.h"
 FdDrv DRV;
@@ -14,6 +15,13 @@ FdDrvAtomicState FdDrv_AtomicStart(void) {
 }
 void FdDrv_AtomicEnd(FdDrvAtomicState) {
   AtomicMutex().unlock();
+}
+uint64_t FdDrv_GetUid(void) {
+#ifndef FDDRV_UID_ENV
+#define FDDRV_UID_ENV "FDDRV_UID"
+#endif
+  const char* uid = std::getenv(FDDRV_UID_ENV);
+  return uid ? std::strtoull(uid, nullptr, 0) : 1;
 }
 void FdDrv_Init(FdDrv* h) {
   SilTick::Init(SilTick::Mode::INTERNAL);

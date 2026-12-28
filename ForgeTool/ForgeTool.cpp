@@ -14,7 +14,7 @@ int main() {
 #include <imgui_impl_opengl3.h>
 #include <math.h>
 ForgeTool::ForgeTool() : connectionPage(*this) {
-  schemas.SetPaths({FDMC_DIR,MIDDLEWARE_DIR "/Fdrpc",MIDDLEWARE_DIR "/Daq","/usr/include"});
+  schemas.SetPaths({FDMC_DIR,MIDDLEWARE_DIR "/Fdrpc",MIDDLEWARE_DIR "/Daq",MIDDLEWARE_DIR "/FdDev","/usr/include"});
   fdmcSchema=std::async(std::launch::async,[this]{return schemas.Resolve("Fdmc.proto");}).share();
   glfwSetErrorCallback(glfw_error_callback);
   if (!glfwInit()) return;

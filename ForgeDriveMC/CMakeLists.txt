@@ -77,7 +77,11 @@ set(APPLICATION_SRC
     ${CMAKE_SOURCE_DIR}/main.cpp
 )
 
+string(TOLOWER "${DEVICE_NAME}" FDMC_TARGET)
+target_compile_definitions(fd_drv PUBLIC FDMC_TARGET="${FDMC_TARGET}")
 set(MIDDLEWARE_SRC
+    ${FDLIB_DIR}/middleware/FdDev/FdDev.cpp
+    ${FDLIB_DIR}/middleware/generated/FdDev.npb.c
     ${FDLIB_DIR}/middleware/Abf.c
     ${DAQ_DIR}/Daq.cpp
     ${FDLIB_DIR}/middleware/generated/Daq.npb.c

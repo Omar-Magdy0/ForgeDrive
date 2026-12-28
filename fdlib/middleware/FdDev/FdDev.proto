@@ -1,0 +1,18 @@
+syntax = "proto3";
+package fddev.v1;
+import "Fdrpc.proto";
+
+message DeviceInfo {
+  fixed64 uid = 1;
+  uint32 schemaFingerprint = 2;
+  uint32 hardwareRevision = 3;
+  string product = 4;
+  string firmwareVersion = 5;
+  string target = 6;
+}
+
+service FdDev {
+  rpc GetDeviceInfo(Fdrpc.Empty) returns (DeviceInfo) {
+    option (Fdrpc.id) = 8032;
+  }
+}

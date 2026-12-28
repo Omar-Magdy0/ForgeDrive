@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 
 # Host platform module used by top-level CMake via add_subdirectory(platform/host).
+target_compile_definitions(fd_drv PRIVATE FDDRV_UID_ENV="FDMC_SIL_UID")
 set(IMGUI_DIR ${THIRDPARTY_DIR}/imgui)
 set(IMPLOT_DIR ${THIRDPARTY_DIR}/implot)
 

@@ -207,3 +207,37 @@ TEST_CASE_METHOD(Service, "RPC suppresses incomplete error replies", "[rpc]") {
   }
 }
 } // namespace
+
+#include "FdDev/FdDev.h"
+#include <cstdlib>
+#include "FdDev.rpc.h"
+TEST_CASE("FdDev bootstrap returns bounded metadata at maximum wire size") {
+  static_assert(FdDev::Id_GetDeviceInfo == 8032 && DeviceInfo_size == 72);
+  static_assert(sizeof(DeviceInfo::product) == 16 && sizeof(DeviceInfo::firmwareVersion) == 16 && sizeof(DeviceInfo::target) == 16);
+  static constexpr DeviceInfo info{0, UINT32_MAX, UINT32_MAX, "123456789012345", "abcdefghijklmno", "ABCDEFGHIJKLMNO"};
+  FdDev::Init(info);
+  RpcServer<> server(FdDev::registry);
+  REQUIRE(server.validate() == DispatchSts_Ok);
+  Byte request[]{0x60, 0x1f, 1, 0};
+  Byte reply[4 + DeviceInfo_size]{};
+  Empty arg{};
+  DeviceInfo ret{};
+  DispatchStack stack{0, 0, {reinterpret_cast<Byte*>(&arg), sizeof arg}, {reinterpret_cast<Byte*>(&ret), sizeof ret}};
+  size_t written = 0;
+  REQUIRE(setenv("FDDRV_UID", "0xffffffffffffffff", 1) == 0);
+  REQUIRE(server.Dispatch(request, reply, stack, written) == DispatchSts_Ok);
+  REQUIRE(written == sizeof reply);
+  DeviceInfo decoded{};
+  auto stream = pb_istream_from_buffer(reply + 4, written - 4);
+  REQUIRE(pb_decode(&stream, &DeviceInfo_msg, &decoded));
+  REQUIRE(decoded.uid == UINT64_MAX);
+  REQUIRE(setenv("FDDRV_UID", "42", 1) == 0);
+  REQUIRE(server.Dispatch(request, reply, stack, written) == DispatchSts_Ok);
+  REQUIRE(ret.uid == 42);
+  REQUIRE(unsetenv("FDDRV_UID") == 0);
+  REQUIRE(decoded.schemaFingerprint == info.schemaFingerprint);
+  REQUIRE(decoded.hardwareRevision == info.hardwareRevision);
+  REQUIRE(std::string_view(decoded.product) == info.product);
+  REQUIRE(std::string_view(decoded.firmwareVersion) == info.firmwareVersion);
+  REQUIRE(std::string_view(decoded.target) == info.target);
+}

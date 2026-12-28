@@ -31,6 +31,8 @@ typedef struct {
 extern FdDrv     DRV;
 typedef uint32_t CCnt;
 void             FdDrv_Init(FdDrv* h);
+// Read the instance identifier without initialization. Zero means unavailable.
+uint64_t         FdDrv_GetUid(void);
 // Start the producer after initialization and stop it before deinitialization.
 static inline void FdDrv_TickInit(void) {
   FdAtomicU32_Store(&DRV.tick_ms, 0);

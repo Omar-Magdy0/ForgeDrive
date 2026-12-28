@@ -43,6 +43,8 @@ git diff -- fdlib/middleware/generated
 
 Preserve field numbers, enum values, RPC IDs and defaults unless deliberately migrating the protocol. Regenerate dependent registries after updating shared bindings and rebuild affected consumers.
 
+FdDev generates nanopb C, a standalone RPC registry and an import-inclusive descriptor set. Application RPC generation also emits a `.desc` file beside the registry. See [FdDev](fdlib/middleware/FdDev.md) for identity normalization.
+
 ## RPC registries
 
 The [FDRPC plugin](@${fdBase}$@/fdlib/middleware/Fdrpc/protoc-gen-fdrpc.py) reads method IDs using the generated `Fdrpc_pb2.py` module. Run it alongside nanopb for the service schema. Services from imported schemas also contribute methods, even when the importing file uses none of their message types directly.

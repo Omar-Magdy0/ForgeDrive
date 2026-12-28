@@ -94,13 +94,18 @@ add_custom_command(
 add_fd_test(rpc_tests
     "${RPC_GENERATED}/TestRpc.npb.c"
     test/middleware/test_rpc.cpp
+    "${FDLIB_DIR}/driver/host/Drv.cpp"
+    "${FDLIB_DIR}/middleware/FdDev/FdDev.cpp"
+    "${FDLIB_DIR}/middleware/generated/FdDev.npb.c"
     "${FDLIB_DIR}/middleware/generated/Fdrpc.npb.c"
     ${NANOPB_TEST_SOURCES}
 )
+target_include_directories(rpc_tests SYSTEM PRIVATE "${FDLIB_DIR}/driver")
 target_include_directories(rpc_tests PRIVATE
-    "${FDLIB_DIR}/middleware/Fdrpc" "${FDLIB_DIR}/middleware/generated" ../thirdparty/nanopb "${RPC_GENERATED}"
+    "${FDLIB_DIR}/fd"
+    "${FDLIB_DIR}/middleware" "${FDLIB_DIR}/middleware/Fdrpc" "${FDLIB_DIR}/middleware/generated" ../thirdparty/nanopb "${RPC_GENERATED}"
 )
-target_link_libraries(rpc_tests PRIVATE etl::etl)
+target_link_libraries(rpc_tests PRIVATE etl::etl Threads::Threads)
 
 add_fd_test(daq_tests
     "${FDLIB_DIR}/driver/host/Drv.cpp"

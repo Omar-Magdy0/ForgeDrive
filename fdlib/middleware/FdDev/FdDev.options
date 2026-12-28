@@ -1,0 +1,3 @@
+DeviceInfo.product max_size:16
+DeviceInfo.firmwareVersion max_size:16
+DeviceInfo.target max_size:16

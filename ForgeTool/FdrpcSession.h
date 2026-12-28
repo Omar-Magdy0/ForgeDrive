@@ -46,15 +46,18 @@ public:
 };
 class FdrpcSchema {
   friend class FdrpcRegistry;
+  uint32_t fingerprint_ = 0;
   ErrorCollector                                          errors;
   google::protobuf::compiler::DiskSourceTree              tree;
   google::protobuf::compiler::Importer                    importer{&tree, &errors};
+  std::unique_ptr<google::protobuf::DescriptorPool> artifactPool;
   mutable google::protobuf::DynamicMessageFactory         factory;
   std::vector<const google::protobuf::ServiceDescriptor*> services_;
 public:
+  uint32_t Fingerprint() const { return fingerprint_; }
   const auto&                                Services() const { return services_; }
   std::unique_ptr<google::protobuf::Message> New(const google::protobuf::Descriptor* type) const {
-    if (type->file()->pool() != importer.pool()) throw std::invalid_argument("Foreign message type");
+    if (type->file()->pool() != (artifactPool ? artifactPool.get() : importer.pool())) throw std::invalid_argument("Foreign message type");
     return std::unique_ptr<google::protobuf::Message>(factory.GetPrototype(type)->New());
   }
 };
@@ -65,6 +68,7 @@ public:
   void   SetPaths(std::vector<Path> paths);
   Handle Resolve(const Path& name);
   Handle Load(const Path& file);
+  Handle ResolveFingerprint(uint32_t fingerprint);
 private:
   std::mutex                                 mutex;
   std::vector<Path>                          paths;

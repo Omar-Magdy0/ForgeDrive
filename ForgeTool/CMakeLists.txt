@@ -43,6 +43,7 @@ set(IMGUI_INCLUDES
 
 find_path(ASIO_INCLUDE_DIR asio.hpp REQUIRED)
 find_package(Protobuf REQUIRED)
+find_package(ZLIB REQUIRED)
 find_package(PkgConfig REQUIRED)
 find_package(OpenGL REQUIRED)
 find_package(glfw3 REQUIRED)
@@ -108,6 +109,7 @@ target_link_libraries(${PROJECT_NAME}
     OpenGL::GL 
     glfw
     etl::etl
+    ZLIB::ZLIB
     protobuf::libprotobuf
     protobuf::libprotoc
 )

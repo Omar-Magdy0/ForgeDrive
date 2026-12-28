@@ -24,6 +24,14 @@ Use the same C functions from C or C++. Drv has no generated instance enum, toke
 
 The handle exposes `adc2Vlt` in volts per count and `adcRefVlt` in volts. Backends initialize these differently. Verify the selected backend before using either field as a reference. An additional handle does not create an independent platform.
 
+## Device UID
+
+[FdDrv_GetUid](@${fdBase}$@/fdlib/driver/Drv.h) returns a 64-bit instance identifier without requiring initialization. Each call reads the current source. Unsupported hardware returns zero.
+
+STM32 reads the three 32-bit factory words in ascending address order and processes each least-significant byte first. FNV-1a starts at `0xcbf29ce484222325` and XORs each byte before multiplying by `0x100000001b3` modulo 2⁶⁴. Bytes `00 01 02 03 04 05 06 07 08 09 0a 0b` yield `0x2d7d4819416d7fb9`. The 96-to-64-bit reduction can collide.
+
+Host reads the environment variable named by the build definition `FDDRV_UID_ENV`, defaulting to `FDDRV_UID`. Use an unsigned integer in decimal or hexadecimal with a `0x` prefix. An absent variable selects virtual UID 1. Configure it before starting concurrent callers.
+
 ## Millisecond clock
 
 Initialize the counter before starting its producer. Host and STM32 both call `FdDrv_TickInit()` during `FdDrv_Init()`. Use a single producer to call `FdDrv_IncTick(uint32_t elapsed_ms)`. Pass the whole milliseconds elapsed since the previous update. For example, a 1 kHz interrupt passes `1` and a 100 Hz interrupt passes `10`. A delayed task should report actual elapsed time, including missed intervals. Keep fractional milliseconds in the producer until they accumulate to a whole millisecond.

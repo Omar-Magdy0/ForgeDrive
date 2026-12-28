@@ -6,6 +6,7 @@ A transport delivers a byte stream. ABF identifies frame boundaries and the serv
 |---|---|---|
 | [ABF](Abf.md) | Encode frames in place and recover from interrupted reads | [Wire format](Abf.md#wire-format) and [stream reading](Abf.md#read-a-stream) |
 | [RPC](Rpc.md) | Dispatch a request to a typed handler and correlate its reply | [Registry generation](Rpc.md#generate-a-registry) and [dispatch](Rpc.md#dispatch-a-request) |
+| [FdDev](FdDev.md) | Identify a device and its RPC contract | [Schema lookup](FdDev.md#schema-lookup) |
 | [DAQ](Daq.md) | Capture synchronized samples and decode channel batches | [Discovery](Daq.md#discovery-and-wire-format) and [recovery](Daq.md#receiver-recovery) |
 
 For DAQ, use RPC over ABF service 120 to discover streams and channels. Route sample and synchronization blocks on service 127 to the decoder for the corresponding stream.
