@@ -7,7 +7,8 @@ the visualization worker. The frontend owns layout, navigation and signal select
 ## Integration
 
 Set `FD_RTPLOT_IMGUI=ON` before adding the module and link `rtplot_imgui`.
-The default build only needs the core. The host supplies the repository's
+The frontend builds with C++23 and uses the vendored Glaze headers privately.
+The core remains C++17. The host supplies the repository's
 Dear ImGui and ImPlot implementations, contexts, backend and frame lifecycle.
 Use one `Scope` per group and keep its address stable for ImGui IDs.
 
@@ -16,7 +17,9 @@ Use one `Scope` per group and keep its address stable for ImGui IDs.
 
 // Once, before starting acquisition. Group has at least two signals.
 RtPlot::Scope scope(group, 2, settings);
-scope.SetLayout(RtPlot::Layout::SideBySide);
+const auto column = scope.AddColumn();
+scope.MovePlot(1, column, 0);
+scope.SetTitle(1, "Current");
 auto channel = scope.GetChannel(1);
 channel.panel = 0;
 channel.axis = 1;
@@ -32,30 +35,88 @@ scope.Draw({0, 400});
 `Draw` uses the available width or height for zero dimensions. The size covers
 the plot area below the controls. Each panel supports three independently
 scaled Y axes. Channels default to round-robin assignment and can share an axis.
+**Layout**, **Signals**, **Trigger** and **Recording** (when available) open
+scrollable popups without resizing the plots. Click outside or press Escape
+to close a popup. Recording status and Stop recording stay visible.
+
 The Signals controls set visibility, color and placement. Legends display names
-and units. Axis and panel indices are zero-based in the API.
+and units. Axis indices are zero-based. Channel assignments use stable plot IDs.
 
-Pause holds the displayed frame. Run resumes consuming snapshots. Live also
-resumes following the newest frame end. ImPlot drag, wheel zoom and box selection
-operate on the plot or individual axes. Horizontal navigation disables follow
-for the affected time range. Vertical navigation leaves it enabled.
+## Live and held navigation
 
-The horizontal axis shows elapsed time from the visible left edge. Its scale
-stays fixed as live frames advance. The display chooses microseconds, milliseconds
-or seconds from the window width. Start shows the absolute left edge in seconds
-once for linked plots or above each independent plot. Numeric time controls and
-the API use absolute microseconds.
-`SetTime` selects absolute microsecond limits and disables follow.
-`SetWindow` changes width while keeping the right edge fixed. Press Enter to
-commit numeric time edits. Linked panels share the first panel's time and follow
-state. Unlinking copies the current range to each panel. A gesture on a later
-panel reaches previously drawn panels on the next render pass.
+The live right edge tracks the latest sample timestamp in the published frame.
+Use the mouse wheel over a plot or its time axis to zoom. **Span (ms)** sets
+the visible duration on Enter. **+** halves it and **−** doubles it. The
+programmatic equivalent is `SetSpan(plotId, durationUs)`. Horizontal dragging
+is disabled while live. Drag or zoom on a vertical axis to change its scale
+independently. The visible duration does not determine acquisition history capacity.
 
-`Autoscale` requests a one-time fit of visible values. `ResetLimits` also restores
-live follow and the configured capture width. Trigger edits are staged until
-Apply / rearm. Construction and `SetTrigger` use `Plot::RequestConfigure`.
-The request validates settings immediately. The next acquisition operation or
-visualization pass applies the most recent request between batches.
+Start shows the acquisition origin in seconds. It stays fixed until a clock
+reset. Rolling plots measure elapsed time from the live window's left edge.
+The grid stays fixed as new samples arrive at the same zoom. Pausing holds
+that reference while you pan and zoom across retained history.
+
+Triggered plots use the crossing as zero. Pre-trigger times are negative and
+post-trigger times are positive. The toolbar shows the absolute acquisition
+trigger timestamp beside the start time. For example, a 10 ms pre-trigger and 40 ms
+post-trigger capture spans −10 to +40 ms, even as successive triggers arrive
+at different absolute times. Panning and zooming preserve the trigger origin.
+Subsequent captures retain the zoom and offset relative to the new trigger.
+The visible span is limited to the captured interval. Use Reset limits to
+fit the full capture.
+Run resumes consuming frames and restores the live anchor for rolling views.
+
+**Link time axes** shares the first plot's duration and held viewport across
+plots. Each stacked column aligns the plotting areas and shows time ticks and
+the axis label only on its bottom plot. Unlinked plots have individual controls
+and axes.
+Unlinking preserves each current view. A gesture on a later linked plot reaches
+previously drawn plots on the next render pass. `VisibleRange(id)` reports the
+current bounds in acquisition microseconds for export. There is no editable
+absolute time range or follow setting.
+
+`Autoscale` fits visible values once. `ResetLimits` restores the configured
+capture width for live views and fits the full interval for held views.
+Trigger edits take effect on Apply / rearm. Construction and `SetTrigger`
+queue settings with `Plot::RequestConfigure`. The next acquisition operation
+or visualization pass applies the most recent request between batches.
+
+## Layout and persistence
+
+The default is one column with vertically stacked plots. Open Layout to add
+columns or plots, edit titles, change relative widths and heights, or move
+plots with Up, Down, Left and Right. Removing a column moves its plots to a
+neighbor. Removing a plot redirects its signals to the first remaining plot.
+The last plot and column are protected.
+
+Save Layout and Load Layout use a JSON path on the GUI thread. The corresponding
+API returns a boolean and exposes errors through `LayoutError()`. A failed
+load preserves the current workspace. A layout-only load leaves capture and
+recording active. Changed trigger settings rearm acquisition. Changing decimation
+also clears retained history.
+
+Version 1 stores these fields.
+
+| Field | Contents |
+|---|---|
+| `version`, `linked` | Schema version and shared time-axis preference |
+| `columns` | Ordered IDs, relative widths and ordered `plots` |
+| `plots` | IDs, titles, relative heights, preferred `durationUs`, vertical ranges and fit flags |
+| `signals` | Stable keys, assigned plot IDs, zero-based axes, visibility and RGBA colors |
+| `trigger` | Source key, mode, edge, level, hysteresis, pre/post windows, holdoff, both timeouts and decimation |
+
+Mode values are Free 0, Auto 1, Normal 2 and Single 3. Edge values are Rising 0
+and Falling 1. Trigger durations use microseconds, except `timeoutMs` and
+`completionTimeoutMs`. The layout excludes samples, absolute time limits,
+held frames, recording sessions and transient GUI state.
+
+Provide a unique `Signal::key` when names can change or repeat. Otherwise the
+signal name serves as its key. Missing assignments are retained on resave.
+A missing trigger source temporarily selects Free mode. Reload the saved
+layout against a registry containing the missing signals to restore them.
+
+## Display ownership
+
 When an acquisition owner resets its timebase, call `Scope::Clear()` on the GUI
 thread to discard the displayed frame, restore live limits and request a Single
 rearm if needed. This also clears a paused frame. The acquisition owner calls
@@ -125,7 +186,7 @@ the incoming row and marks the next retained sample with a gap. Stop detaches th
 Start, stop and export can wait for file operations on the control thread.
 
 **Export window** takes the inclusive visible time interval from the current
-snapshot. With unlinked axes choose the panel that defines the interval.
+snapshot. With unlinked axes choose the plot that defines the interval.
 **Export trigger** uses the entire displayed trigger frame regardless of zoom.
 These operations use retained samples before pixel reduction, including paused
 frames. Acquisition decimation has already discarded skipped samples from the

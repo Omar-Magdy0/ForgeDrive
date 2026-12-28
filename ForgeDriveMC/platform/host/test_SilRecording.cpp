@@ -47,7 +47,7 @@ int main() {
   io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
   SilScope          source;
   RtPlot::Recording recording(source.plot);
-  RtPlot::Scope     scope(recording, 3, {.preUs = 100000, .decimation = 4});
+  RtPlot::Scope     scope(recording, 3, {.preUs = 4000, .decimation = 4});
   const auto        draw = [&] {
     ImGui::NewFrame();
     ImGui::SetNextWindowSize({1200, 1000});
@@ -81,14 +81,17 @@ int main() {
   Check(source.plot.Publish());
   draw();
   scope.SetRunning(false);
-  scope.SetTime(0, {1000, 5000});
+  Check(scope.SaveLayout("layout.json"));
+  const auto column = scope.AddColumn();
+  scope.MovePlot(0, column, 0);
+  Check(scope.LoadLayout("layout.json"));
+  Check(recording.Active());
   step(1053);
   Check(source.plot.Publish());
   draw();
   Check(scope.Snapshot().traces[0].size() == 250);
   Check(scope.ExportCapture("window.h5", selected));
-  scope.SetTime(0, {200000, 300000});
-  Check(!scope.ExportCapture("outside.h5", selected));
+  Check(!recording.Export("outside.h5", selected, scope.Snapshot(), {200000, 300000}));
   Check(!std::ifstream("outside.h5").good());
   Check(recording.Active() && recording.Duration() > 0);
   scope.SetRunning(true);
@@ -117,7 +120,7 @@ int main() {
   ImGui::End();
   ImGui::Render();
   Check(held.Snapshot().triggerUs == 3);
-  held.SetTime(0, {3, 4});
+  Check(held.VisibleRange(0).min == 1 && held.VisibleRange(0).max == 5);
   Check(held.ExportCapture("trigger.h5", {false, true}));
   Check(held.ExportCapture("trigger.h5", {true, false}));
   Check(capture.Start("live.h5", {true, true}));

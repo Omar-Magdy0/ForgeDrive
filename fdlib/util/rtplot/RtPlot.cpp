@@ -97,6 +97,7 @@ void Plot::Reset() {
   }
   armed = false;
   nowUs.reset();
+  originUs.reset();
   autoSince.reset();
   active.reset();
   ready.reset();
@@ -157,6 +158,7 @@ bool Plot::AdvanceTime(Time timeUs) {
 void Plot::Progress(Time timeUs) {
   if (nowUs && timeUs <= *nowUs) return;
   nowUs = timeUs;
+  if (!originUs) originUs = timeUs;
   if (!autoSince) autoSince = timeUs;
   if (active && (*nowUs - active->triggerUs) / 1000 >= config.completionTimeout.count()) Complete();
 }
@@ -216,6 +218,7 @@ void Plot::Append(std::size_t id, Time timeUs, const double* values, bool gapBef
   if (rawSink) rawSink(id, timeUs, values, gapBefore);
   Progress(timeUs);
   history.latest = timeUs;
+  ++revision;
   if (gapBefore) history.skip = 0;
   if (history.skip) {
     --history.skip;
@@ -232,7 +235,6 @@ void Plot::Append(std::size_t id, Time timeUs, const double* values, bool gapBef
     history.gaps[slot]  = gapBefore;
     std::copy_n(values, history.width, history.values.data() + slot * history.width);
     ++history.next;
-    ++revision;
     if (active && timeUs <= active->triggerUs + config.postUs) {
       auto& window = history.captures[active->slot];
       if (timeUs < active->triggerUs - config.preUs) {
@@ -295,19 +297,25 @@ bool Plot::Build(Frame& output) {
     ready.reset();
   }
   const auto version = revision;
+  Time       beginUs = 0;
   Time       endUs   = 0;
-  if (capture) endUs = capture->triggerUs + config.postUs;
-  else {
-    for (const auto& history : histories)
-      if (history.first != history.next) endUs = std::max(endUs, history.times[history.Slot(history.next - 1)]);
-  }
-  const Time beginUs = endUs - config.postUs - config.preUs;
-  if (!capture) {
+  if (capture) {
+    beginUs = capture->triggerUs - config.preUs;
+    endUs   = capture->triggerUs + config.postUs;
+  } else {
+    // A rolling snapshot exposes retained history independently of the GUI viewport.
+    bool hasSamples = false;
     for (auto& history : histories) {
-      history.viewFirst = history.Bound(beginUs, false);
-      history.viewEnd   = history.Bound(endUs, true);
+      history.viewFirst = history.first;
+      history.viewEnd   = history.next;
+      if (history.first == history.next) continue;
+      const auto first = history.times[history.Slot(history.first)];
+      beginUs          = hasSamples ? std::min(beginUs, first) : first;
+      endUs            = std::max(endUs, *history.latest);
+      hasSamples       = true;
     }
   }
+  output.originUs   = originUs;
   output.triggerUs  = capture ? std::optional<Time>(capture->triggerUs) : std::nullopt;
   output.timedOut   = capture && capture->timedOut;
   output.decimation = config.decimation;

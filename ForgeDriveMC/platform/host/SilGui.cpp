@@ -79,6 +79,9 @@ void SilGuiInit() {
     if (id >= SilScope::Van && id <= SilScope::Vcn) channel.color = colors[id - SilScope::Van];
     scope.SetChannel(id, channel);
   }
+  scope.SetTitle(0, "Phase currents");
+  scope.SetTitle(1, "Phase voltages");
+  scope.SetTitle(2, "Torque");
   scope.SetVertical(0, 0, {-20, 20});
   scope.SetVertical(1, 0, {-20, 20});
   scope.SetVertical(2, 0, {-2, 2});

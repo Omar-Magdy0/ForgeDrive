@@ -523,3 +523,22 @@ TEST_CASE("External time and holdoff are independent of publication cadence") {
   CHECK(delayed.traces[0][1].timeUs == 8);
   CHECK_FALSE(slow.Update(delayed));
 }
+TEST_CASE("Rolling history and source time survive decimation and wrap independently of viewport") {
+  Plot     plot({{"a", "V", 4}});
+  Settings settings;
+  settings.decimation = 2;
+  settings.preUs      = 1;
+  plot.Configure(settings);
+  for (int i = 0; i < 10; ++i) REQUIRE(plot.Push(0, {1000 + i * 10, double(i)}));
+  Frame frame;
+  REQUIRE(plot.Update(frame));
+  CHECK(frame.originUs == 1000);
+  CHECK(frame.beginUs == 1020);
+  CHECK(frame.endUs == 1090);
+  REQUIRE(frame.traces[0].size() == 4);
+  CHECK(frame.traces[0].back().timeUs == 1080);
+  plot.Reset();
+  REQUIRE(plot.Push(0, {10, 0}));
+  REQUIRE(plot.Update(frame));
+  CHECK(frame.originUs == 10);
+}

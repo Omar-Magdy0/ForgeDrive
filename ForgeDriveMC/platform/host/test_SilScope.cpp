@@ -71,7 +71,7 @@ void CheckSimulation() {
   publish();
   assert(scope.Snapshot().endUs == 50000);
   scope.SetRunning(false);
-  scope.SetTime(0, {1000, 5000});
+  const auto paused = scope.VisibleRange(0);
   scope.SetVertical(0, 0, {-2, 2});
   step(1000);
   publish();
@@ -79,9 +79,10 @@ void CheckSimulation() {
   assert(source.GetSummary().time == model.state.time);
   assert(std::abs(model.state.time - 0.1) < 1e-9);
   scope.SetRunning(true);
-  scope.SetFollow(0, true);
+  assert(scope.VisibleRange(0).max == paused.max);
   Draw(scope);
   assert(scope.Snapshot().endUs == 100000);
+  assert(scope.VisibleRange(0).max == 100000);
   RtPlot::Settings settings{.mode = RtPlot::Mode::Normal, .level = 1, .preUs = 100, .postUs = 100};
   scope.SetTrigger(settings);
   assert(!source.plot.Publish());

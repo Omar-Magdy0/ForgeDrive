@@ -38,7 +38,7 @@ def verify(directory):
     check_sil(directory / "continuous.h5", raw[:2060], "continuous")
     check_sil(directory / "second.h5", raw[2060:], "continuous")
     window = raw[:1000:4]
-    check_sil(directory / "window.h5", window[(window[:, 0] >= 1000) & (window[:, 0] <= 5000)], "capture")
+    check_sil(directory / "window.h5", window[(window[:, 0] >= 46000) & (window[:, 0] <= 50000)], "capture")
     with h5py.File(directory / "trigger.h5") as file:
         assert file["metadata"].attrs["trigger_us"] == "3"
         group = file["groups/shared"]

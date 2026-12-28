@@ -8,7 +8,9 @@ option(FD_RTPLOT_IMGUI "Build the Dear ImGui and ImPlot frontend" OFF)
 option(FD_RTPLOT_HDF "Enable HDF5 recording in the ImGui frontend" OFF)
 if(FD_RTPLOT_IMGUI)
     set(RTPLOT_THIRDPARTY "${CMAKE_CURRENT_SOURCE_DIR}/../../../thirdparty")
-    add_library(rtplot_imgui RtPlotImGui.cpp)
+    add_library(rtplot_imgui RtPlotImGui.cpp RtPlotWorkspace.cpp)
+    target_compile_features(rtplot_imgui PRIVATE cxx_std_23)
+    target_include_directories(rtplot_imgui SYSTEM PRIVATE "${RTPLOT_THIRDPARTY}/glaze/include")
     target_link_libraries(rtplot_imgui PUBLIC rtplot)
     target_include_directories(rtplot_imgui PUBLIC
         "${RTPLOT_THIRDPARTY}/imgui"

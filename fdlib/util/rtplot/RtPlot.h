@@ -28,6 +28,8 @@ struct Signal {
   std::string unit;
   std::size_t capacity;
   bool        enabled = true;
+  // Optional persistent identity for duplicate or changing display names.
+  std::string key{};
 };
 enum class Delivery { Independent, Shared };
 enum class Mode { Free, Auto, Normal, Single };
@@ -46,6 +48,7 @@ struct Settings {
   std::uint32_t             decimation = 1;
 };
 struct Frame {
+  std::optional<Time>              originUs;
   Time                             beginUs = 0;
   Time                             endUs   = 0;
   std::optional<Time>              triggerUs;
@@ -128,6 +131,7 @@ private:
   bool                       available = false;
   Settings                   config;
   std::optional<Time>        nowUs;
+  std::optional<Time>        originUs;
   std::optional<Time>        autoSince;
   std::optional<Capture>     active;
   std::optional<Capture>     ready;

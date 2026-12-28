@@ -29,7 +29,10 @@ RtPlot::Frame frame; // Keep this object between passes.
 group.TryTake(frame);
 ```
 
-A frame contains one trace per signal and a common time window. A frontend can
+A frame contains one trace per signal and a common time window. Rolling frames
+cover the available retained history. Triggered frames cover the requested
+capture interval. `Frame::originUs` is the first acquisition time supplied
+after construction or reset. It survives buffer wrap and reconfiguration. A frontend can
 overlay traces or distribute them across views, sharing horizontal limits when
 desired and scaling each vertical axis independently. Use separate instances for
 independent timebases or acquisition groups. Each has its own trigger, deadlines,
@@ -114,7 +117,7 @@ at or above the level. Falling reverses the comparisons. The crossing sample
 supplies the trigger timestamp. Holdoff measures sample time since the last
 accepted trigger. Detection runs during ingestion, including inside batches.
 
-- Free ends at the newest stored timestamp in the group.
+- Free ends at the newest accepted sample timestamp, including decimated inputs.
 - Normal selects the first eligible crossing. The inclusive window spans
   `triggerUs - preUs` through `triggerUs + postUs`.
 - Single captures once and holds. Ingestion continues.
