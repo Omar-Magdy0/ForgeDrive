@@ -6,7 +6,7 @@
 #include <thread>
 
 class DaqTool::Session {
-  FdrpcTool& rpc;
+  FdrpcSession& rpc;
   std::function<void()> send;
   Convert conversion;
   std::shared_ptr<DaqTool> daq = std::make_shared<DaqTool>();
@@ -26,7 +26,7 @@ class DaqTool::Session {
   RtPlot::Scope& Scope(size_t stream) { return *views[stream].scope; }
   Mcp::Json Call(const Mcp::Json& args);
 public:
-  Session(FdrpcTool& rpc, std::function<void()> send, Convert conversion = Physical)
+  Session(FdrpcSession& rpc, std::function<void()> send, Convert conversion = Physical)
       : rpc(rpc), send(std::move(send)), conversion(conversion) {}
   void Receive(std::span<const uint8_t> data) {
     if (auto tool = acquisition.load()) tool->Receive(data.data(), data.size());

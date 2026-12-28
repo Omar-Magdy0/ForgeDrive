@@ -1,14 +1,18 @@
 # FdrpcTool
 
-**Every RPC operation for a connected device must go through its FdrpcTool.** This includes discovery, reads, writes, synchronization requests and calls from custom dashboards, MCP or background tools. The launchable owns transport access and frame routing. FdrpcTool owns the RPC conversation. See the [ownership decision](adr/RpcOwnership.md).
+[FdrpcSession](@${fdBase}$@/ForgeTool/FdrpcSession.h) handles method lookup, invocation and replies for one connection. FdrpcTool presents the inspector. DAQ discovery and MCP use the same session. See the [ownership decision](adr/RpcOwnership.md).
 
 ## Runtime schema loading
 
-The [FdrpcTool constructor](@${fdBase}$@/ForgeTool/FdrpcTool.h) takes the application, a list of import roots and a root schema file. It maps the roots into a protobuf `DiskSourceTree`, imports the file and recursively visits its dependencies. `CollectServices` visits each file once. The resulting service descriptors drive both the inspector and method lookup.
+ForgeTool owns one registry. `SetPaths` sets ordered import roots and clears cached name resolutions. `Resolve` checks the name cache, then imports the first matching relative file. A malformed first match fails with diagnostics. `Load` imports an explicit path, including a new version at a previously used path. Imports search the root file’s directory first, then the configured roots.
 
-[LaunchFdmc](@${fdBase}$@/ForgeTool/Fdmc/Fdmc.h) currently supplies [Fdmc.proto](@${fdBase}$@/ForgeDriveMC/Fdmc/Fdmc.proto) and the application, Fdrpc, DAQ and system protobuf import directories. The imported [Daq.proto](@${fdBase}$@/fdlib/middleware/Daq/Daq.proto) contributes its own service. [Fdrpc.proto](@${fdBase}$@/fdlib/middleware/Fdrpc/Fdrpc.proto) defines the method option `Fdrpc.id` and the empty message type.
+The registry compares serialized descriptor graphs in root-first dependency order. Imported file names, dependency edges, definitions and method options including `Fdrpc.id` contribute to identity. Copies under different directories or root filenames share one handle. Parsing occurs outside the mutex. Concurrent resolutions of the same name share one import. Explicit imports deduplicate at registration. The registry retains each version until shutdown.
 
-The [desktop build](@${fdBase}$@/ForgeTool/CMakeLists.txt) compiles shared `Fdrpc.pb.cc` and `Daq.npb.c` bindings. The device service definitions are read at runtime. After changing a shared schema, [refresh the bindings](../CodeGeneration.md#shared-middleware-bindings) and rebuild. For a service change, check the [firmware registry](../ForgeDriveMC/CodeGeneration.md#rpc-registry-and-test-fixtures) and reopen the dashboard with matching source files.
+ForgeTool starts one asynchronous resolution of Fdmc.proto and shares the future. Each session polls readiness without waiting. A failed import appears in the inspector. Restart ForgeTool to refresh the default schema.
+
+[ForgeTool](@${fdBase}$@/ForgeTool/ForgeTool.cpp) currently supplies [Fdmc.proto](@${fdBase}$@/ForgeDriveMC/Fdmc/Fdmc.proto) and the application, Fdrpc, DAQ and system protobuf import directories. The imported [Daq.proto](@${fdBase}$@/fdlib/middleware/Daq/Daq.proto) contributes its own service. [Fdrpc.proto](@${fdBase}$@/fdlib/middleware/Fdrpc/Fdrpc.proto) defines the method option `Fdrpc.id` and the empty message type.
+
+The [desktop build](@${fdBase}$@/ForgeTool/CMakeLists.txt) compiles shared `Fdrpc.pb.cc` and `Daq.npb.c` bindings. The device service definitions are read at runtime. After changing a shared schema, [refresh the bindings](../CodeGeneration.md#shared-middleware-bindings) and rebuild. For a service change, check the [firmware registry](../ForgeDriveMC/CodeGeneration.md#rpc-registry-and-test-fixtures) and restart ForgeTool with matching source files.
 
 The importer owns descriptors. The dynamic message factory uses those descriptors to construct argument and return messages. Both must outlive the messages. A failed import leaves the inspector without a usable service catalog and displays file diagnostics. A successful import alone cannot prove that the connected firmware implements those IDs or message layouts.
 
@@ -16,7 +20,7 @@ The importer owns descriptors. The dynamic message factory uses those descriptor
 
 Runtime loading allows a discovered device to supply its schema. The current implementation reads local files and has no device schema transfer or negotiation protocol. A future discovery path must identify the schema for the connected device, make the root and imports available to the loader, and establish compatibility before enabling calls. A device advertising a name alone cannot establish the method IDs or field definitions.
 
-Keep the schema scoped to the device session. If it changes, stop outstanding work and rebuild the descriptors and messages together. Never retain a method pointer or a dynamic message across destruction of its importer. The [launchable lifecycle](Architecture.md#connection-and-launch-lifecycle) provides a natural boundary for reloading.
+Keep a schema handle alongside borrowed method pointers and dynamic messages. A session retains its schema through completion. Attaching a replacement requires an idle session and clears prepared messages and inspector state.
 
 ## Method lookup and selection
 
@@ -52,7 +56,7 @@ The [device schema](@${fdBase}$@/ForgeDriveMC/Fdmc/Fdmc.proto) declares `GetPid(
 
 A launchable with a known schema can provide a dedicated panel. For example, a speed controller panel could fix the controller type, label the gains and validate edits against the device's operating limits. The generic inspector remains useful for other methods. A schema describes the data shape. Device-specific controls supply the interpretation and validation.
 
-For the current ForgeDriveMC path, resolve the method against the active tool and check its input and output types. A custom panel can use `RpcTool().Prepare(method, args)` with protobuf JSON and then `Send(true)` on its launchable. The latter calls `FdrpcTool::Call` and frames the payload. `Prepare` alone sends nothing. Check `RpcTool().OperationId()` after a successful send and follow completion through the operation record. The current direct-call path exposes no typed result callback for a custom panel.
+For the current ForgeDriveMC path, resolve the method against the active tool and check its input and output types. A custom panel can use `RpcTool().Prepare(method, args)` with protobuf JSON and then `Send(true)` on its launchable. The latter calls `FdrpcSession::Call` and frames the payload. `Prepare` alone sends nothing. Check `RpcTool().OperationId()` after a successful send and follow completion through the operation record. The current direct-call path exposes no typed result callback for a custom panel.
 
 A panel must never allocate its own request IDs, serialize a separate RPC envelope, write an RPC directly to the transport or consume replies independently. The same request and reply rules apply to every panel. The [MCP adapter](@${fdBase}$@/ForgeTool/FdrpcMcp.cpp) demonstrates the direct path.
 

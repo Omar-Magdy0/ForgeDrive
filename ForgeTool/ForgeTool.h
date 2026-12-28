@@ -1,5 +1,5 @@
 #pragma once
-#include "Operations.h"
+#include "FdrpcSession.h"
 #include "Style.h"
 class Mcp;
 class LaunchFdmc;
@@ -57,6 +57,8 @@ private:
     ImVec4      statusCol;
     MainPage    currentPage = MainPage::Connections;
   };
+  FdrpcRegistry schemas;
+  std::shared_future<FdrpcRegistry::Handle> fdmcSchema;
   State                                    pState; // Pending state
   State                                    cState; // Current populated state
   std::mutex                               stateMutex;
@@ -80,7 +82,7 @@ private:
   std::condition_variable                  execCv;
   std::queue<std::function<void()>>        execQueue;
 public:
-  Operations  operations;
+  Operations operations;
   void        RegisterHistory(Mcp& mcp);
   void        RegisterRpc(Mcp& mcp);
   void        RegisterLaunch(Mcp& mcp);

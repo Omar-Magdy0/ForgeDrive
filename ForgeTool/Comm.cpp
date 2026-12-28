@@ -52,12 +52,13 @@ LaunchFdmc& ForgeTool::Start(IComm* comm) {
   for (auto& [resource, connection] : connectionPage.Connections())
     if (connection == comm) {
       auto  id   = operations.Begin("Launch", "start", resource);
-      auto& tool = Launch<LaunchFdmc>(resource);
-      if (!tool.Attach(comm)) {
-        tool.Close();
+      auto session=std::make_unique<FdrpcConnection>(&operations);
+      if(!session->Attach(comm)){
         operations.Finish(id, "transport", "Disconnected");
         throw std::runtime_error("Disconnected");
       }
+      session->rpc.AttachWhenReady(fdmcSchema);
+      auto& tool=Launch<LaunchFdmc>(resource,std::move(session));
       operations.Finish(id, "ok");
       SetStatus(Style().colors.Info, "Launch " + resource);
       return tool;

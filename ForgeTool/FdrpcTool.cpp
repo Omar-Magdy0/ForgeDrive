@@ -4,25 +4,20 @@
 #include <format>
 #include <google/protobuf/util/json_util.h>
 const FdrpcTool::Method* FdrpcTool::Selected() const {
-  if (services_.empty() || services_[selectedService_]->method_count() == 0) return nullptr;
-  return services_[selectedService_]->method(selectedMethod_);
+  if (!session.Schema() || selectedService_ >= session.Schema()->Services().size()) return nullptr;
+  if (selectedMethod_ >= session.Schema()->Services()[selectedService_]->method_count()) return nullptr;
+  return session.Schema()->Services()[selectedService_]->method(selectedMethod_);
 }
 void FdrpcTool::Select(const Method* method) {
-  auto it = std::ranges::find(services_, method->service());
-  if (it == services_.end()) throw std::invalid_argument("Unknown service");
-  selectedService_ = it - services_.begin();
+  if (!session.Schema()) throw std::invalid_argument("No schema");
+  auto it = std::ranges::find(session.Schema()->Services(), method->service());
+  if (it == session.Schema()->Services().end()) throw std::invalid_argument("Unknown service");
+  displayed        = session.Schema();
+  selectedService_ = it - session.Schema()->Services().begin();
   selectedMethod_  = method->index();
 }
-void FdrpcTool::Prepare(const Method* method, const std::string& args) {
-  if (Busy()) throw std::runtime_error("Conflict: RPC in flight");
-  direct.desc = method;
-  direct.arg.reset(factory.GetPrototype(method->input_type())->New());
-  direct.ret.reset(factory.GetPrototype(method->output_type())->New());
-  auto status = google::protobuf::util::JsonStringToMessage(args, direct.arg.get());
-  if (!status.ok()) throw std::invalid_argument("Invalid args: " + status.ToString());
-}
 const FdrpcTool::Method* FdrpcTool::MethodSelection() {
-  if (services_.empty()) return nullptr;
+  if (!session.Schema() || session.Schema()->Services().empty()) return nullptr;
   ImGui::InputTextWithHint("##search", "Search RPC", search, sizeof(search));
   if (*search) {
     auto matches = Search(search);
@@ -33,11 +28,11 @@ const FdrpcTool::Method* FdrpcTool::MethodSelection() {
       ImGui::EndCombo();
     }
   }
-  if (selectedService_ >= services_.size()) selectedService_ = 0;
-  const auto* service = services_[selectedService_];
+  if (selectedService_ >= session.Schema()->Services().size()) selectedService_ = 0;
+  const auto* service = session.Schema()->Services()[selectedService_];
   if (ImGui::BeginCombo("SERVICE", service->name().c_str())) {
-    for (size_t i = 0; i < services_.size(); ++i) {
-      const auto* item = services_[i];
+    for (size_t i = 0; i < session.Schema()->Services().size(); ++i) {
+      const auto* item = session.Schema()->Services()[i];
       if (ImGui::Selectable(item->name().c_str(), selectedService_ == i)) {
         selectedService_ = i;
         selectedMethod_  = 0;
@@ -46,7 +41,7 @@ const FdrpcTool::Method* FdrpcTool::MethodSelection() {
     }
     ImGui::EndCombo();
   }
-  service = services_[selectedService_];
+  service = session.Schema()->Services()[selectedService_];
   if (service->method_count() == 0) return nullptr;
   if (selectedMethod_ >= service->method_count()) selectedMethod_ = 0;
   const auto* method      = service->method(selectedMethod_);
@@ -286,10 +281,16 @@ bool FdrpcTool::RenderRpcEx(ImVec2 dim) {
     ImGui::EndChild();
     return false;
   }
-  if (!fdesc) {
-    ImGui::InputTextMultiline("##diagnostics", err.data(), err.size(), ImVec2(-1, -1), ImGuiInputTextFlags_ReadOnly | ImGuiInputTextFlags_WordWrap);
+  if (!session.Schema()) {
+    std::string err = session.err.empty() ? "Loading schema" : session.err;
+    ImGui::InputTextMultiline("##diagnostics", err.data(), err.size() + 1, ImVec2(-1, -1), ImGuiInputTextFlags_ReadOnly | ImGuiInputTextFlags_WordWrap);
     ImGui::EndChild();
     return false;
+  }
+  if (displayed != session.Schema()) {
+    displayed        = session.Schema();
+    selectedMethod_  = 0;
+    selectedService_ = 0;
   }
   bool send = false;
   ImGui::BeginDisabled(Busy());
@@ -302,8 +303,8 @@ bool FdrpcTool::RenderRpcEx(ImVec2 dim) {
       const bool chain = callHdl.desc && callHdl.ret && (callHdl.desc->output_type() == desc->input_type());
       callHdl.desc     = desc;
       if (chain) callHdl.arg.reset(callHdl.ret.release());
-      else callHdl.arg.reset(factory.GetPrototype(callHdl.desc->input_type())->New());
-      callHdl.ret.reset(factory.GetPrototype(callHdl.desc->output_type())->New());
+      else callHdl.arg = session.Schema()->New(desc->input_type());
+      callHdl.ret  = session.Schema()->New(desc->output_type());
       callHdl.desc = desc;
     }
     DrawMessageInput(callHdl.arg.get());
@@ -323,85 +324,16 @@ bool FdrpcTool::RenderRpcRet(ImVec2) {
   if (callHdl.ret) { DrawMessageOutput(callHdl.ret.get()); }
   ImGui::EndChild();
   ImGui::PushFont(fg.Style().fonts.S);
-  if (ImGui::SmallButton("Clear")) dispatchErr.clear();
+  if (ImGui::SmallButton("Clear")) session.dispatchErr.clear();
   DrawError(ImVec2(0, 0));
   ImGui::PopFont();
   ImGui::EndGroup();
   return false;
 }
-uint32_t FdrpcTool::GetRpcId(const Method* method) { return method->options().GetExtension(Fdrpc::id); }
-bool     FdrpcTool::Deserialize(Message* msg, const std::vector<uint8_t>& data) {
-  if (data.size() > INT_MAX) return false;
-  return msg->ParseFromArray(data.data(), static_cast<int>(data.size()));
-}
-void FdrpcTool::Finish(std::string status, std::string detail) {
-  fg.operations.Finish(active->operation, status, detail);
-  if (status != "ok") {
-    if (dispatchErr.size() == 64) dispatchErr.erase(dispatchErr.begin());
-    dispatchErr.push_back(status + " " + detail);
-  }
-  if (auto callback = std::move(active->completion)) callback(status == "ok" ? active->ret.get() : nullptr);
-  active->complete = true;
-  active           = nullptr;
-}
-void FdrpcTool::Cancel(std::string reason) {
-  if (active) Finish("transport", reason);
-}
-void FdrpcTool::Update() {
-  if (active && Clock::now() >= active->deadline) Finish("timeout", active->desc->full_name());
-}
-bool FdrpcTool::Call(std::vector<uint8_t>& data, bool byName) {
-  if (Busy()) return false;
-  auto& call = byName ? direct : callHdl;
-  if (!call.desc || !call.arg || !call.ret) return false;
-  const auto id  = GetRpcId(call.desc);
-  call.operation = fg.operations.Begin("RPCTool", "invoke", call.desc->full_name());
-  active         = &call;
-  if (!id || id > UINT16_MAX || call.arg->ByteSizeLong() > ABF_MAX_PAYLOAD - 4) {
-    Finish("invalid", "RPC ID or payload size");
-    return false;
-  }
-  google::protobuf::util::MessageToJsonString(*call.arg, &fg.operations.Parameters(call.operation));
-  call.rid = ++nextRequest;
-  data.resize(4 + call.arg->ByteSizeLong());
-  data[0] = id;
-  data[1] = id >> 8;
-  data[2] = call.rid;
-  data[3] = call.rid >> 8;
-  if (!call.arg->SerializeToArray(data.data() + 4, static_cast<int>(data.size() - 4))) {
-    Finish("invalid", "Cannot encode arguments");
-    return false;
-  }
-  call.deadline = Clock::now() + timeout;
-  call.complete = false;
-  return true;
-}
-Rpc::RpcType FdrpcTool::Process(std::span<uint8_t> data) {
-  if (!active || data.size() < 4) return Rpc::RpcType_None;
-  auto word = [&](int offset) -> uint16_t { return data[offset] | (data[offset + 1] << 8); };
-  auto type = Rpc::idRpcType(word(0));
-  if (type == Rpc::RpcType_Err) {
-    if (data.size() < 7 || word(2) != GetRpcId(active->desc) || word(4) != active->rid) return Rpc::RpcType_None;
-    errHdl = {static_cast<uint16_t>(word(2)), active->rid, static_cast<Rpc::DispatchSts>(data[6])};
-    Finish("device", Rpc::DispatchStsToString(errHdl.err));
-  } else if (type == Rpc::RpcType_Call) {
-    if (word(0) != GetRpcId(active->desc) || word(2) != active->rid) return Rpc::RpcType_None;
-    std::string result;
-    if (!active->ret->ParseFromArray(data.data() + 4, static_cast<int>(data.size() - 4)) ||
-        !google::protobuf::util::MessageToJsonString(*active->ret, &result).ok())
-      Finish("transport", "Invalid RPC reply");
-    else {
-      auto* field  = active->ret->GetDescriptor()->FindFieldByName("err");
-      bool  failed = field && field->cpp_type() == Field::CPPTYPE_ENUM && active->ret->GetReflection()->GetEnumValue(*active->ret, field) != 0;
-      Finish(failed ? "device" : "ok", result);
-    }
-  }
-  return type;
-}
 void FdrpcTool::DrawError(ImVec2 dim) {
   ImGui::BeginChild("DispatchErrors", dim, ImGuiChildFlags_Borders);
   ImGui::PushStyleColor(ImGuiCol_Text, fg.Style().colors.Error);
-  for (const auto& err : dispatchErr) ImGui::TextWrapped("%s", err.c_str());
+  for (const auto& err : session.dispatchErr) ImGui::TextWrapped("%s", err.c_str());
   ImGui::PopStyleColor();
   ImGui::EndChild();
 }

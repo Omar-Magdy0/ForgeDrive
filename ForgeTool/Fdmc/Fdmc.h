@@ -1,79 +1,31 @@
+#pragma once
 #include "DaqToolSession.h"
-#include "ForgeTool.h"
-#include <array>
-#include <atomic>
-#include <memory>
-#include <thread>
-extern "C" {
-#include "Abf.h"
-}
+#include "FdrpcConnection.h"
 class LaunchFdmc : public Launchable {
-  FdrpcTool                             rpctool;
-  DaqTool::Session daq{rpctool, [this] { Send(true); }, [](unsigned id, const DaqChannel& ch, uint32_t bits) {
-    if (id == 4 && ch.format == DaqFormat_Int16) bits &= 0x7fff;
-    if (id == 17 && ch.format == DaqFormat_Int32) bits &= 0x7fffffff;
-    return DaqTool::Physical(id, ch, bits);
-  }};
-  bool showDaq = true;
-  bool showRpc = true;
+  std::unique_ptr<FdrpcConnection>     connection;
+  FdrpcTool                            rpctool;
+  DaqTool::Session                     daq{connection->rpc, [this] { Send(true); },
+                                           [](unsigned id, const DaqChannel& ch, uint32_t bits) {
+                         if (id == 4 && ch.format == DaqFormat_Int16) bits &= 0x7fff;
+                         if (id == 17 && ch.format == DaqFormat_Int32) bits &= 0x7fffffff;
+                         return DaqTool::Physical(id, ch, bits);
+                                           }};
+  bool                                 showDaq = true;
+  bool                                 showRpc = true;
   std::array<bool, Daq::DaqMaxStreams> showPlots;
-  void DrawRpc();
-  struct Reply {
-    uint8_t data[ABF_MAX_PAYLOAD];
-    size_t  size;
-  };
-  Reply                                   replies[32]{};
-  Fd::Ring<Reply>                         incoming{replies};
-  std::atomic<bool>                       lost{}, overflow{};
-  std::jthread                            receiver;
-  void                                    Receive(std::stop_token stop);
-  Usbxch*                                 usb = nullptr;
-  std::shared_ptr<TcpClient>              tcpClient;
-  IComm*                                  comm = nullptr;
-  std::shared_ptr<const std::atomic_bool> disconnected;
-  AbfReader                               frame_reader;
-  AbfRead                                 frame;
-  std::vector<uint8_t>                    tx_buf;
-  std::vector<uint8_t>                    b_buf;
-  std::vector<uint8_t>                    rx_buf;
+  void                                 DrawRpc();
 public:
-  LaunchFdmc(ForgeTool& fg, std::string name)
-      : Launchable(fg, "ForgeDriveMC", name), rpctool(fg, {FDMC_DIR, MIDDLEWARE_DIR "/Fdrpc", MIDDLEWARE_DIR "/Daq", "/usr/include"}, "Fdmc.proto") {
+  LaunchFdmc(ForgeTool& fg, std::string name, std::unique_ptr<FdrpcConnection> session)
+      : Launchable(fg, "ForgeDriveMC", name), connection(std::move(session)), rpctool(fg, connection->rpc) {
     showPlots.fill(true);
-    tx_buf.resize(255);
-    b_buf.resize(255);
-    rx_buf.resize(1 << 15);
-    frame.bBuf   = b_buf.data();
-    frame.bBufSz = b_buf.capacity();
-    Abf_InitReader(&frame_reader);
+    connection->SetDaq([this](auto data) { daq.Receive(data); }, [this] { daq.Lost(); });
+    connection->Start();
   }
-  void FrameHdl(uint8_t id, std::span<uint8_t> data);
-  void SetComm(IComm* comm_) {
-    if (!comm_) return;
-    comm         = comm_;
-    disconnected = comm->DisconnectFlag();
-    receiver     = std::jthread([this](std::stop_token stop) { Receive(stop); });
-  }
-  bool CheckDisconnected() {
-    if (!disconnected || !disconnected->load()) return false;
-    receiver.request_stop();
-    if (receiver.joinable()) receiver.join();
-    comm = nullptr;
-    tcpClient.reset();
-    usb  = nullptr;
-    open = false;
-    return true;
-  }
-  IComm*         Connection() const { return comm; }
-  FdrpcTool&     RpcTool() { return rpctool; }
-  bool           Attach(IComm* connection);
-  void           Poll() override;
-  void           Send(bool byName = false);
-  void           RenderImpl() override;
+  IComm*            Connection() const { return connection->Connection(); }
+  FdrpcTool&        RpcTool() { return rpctool; }
+  void              Poll() override;
+  void              Send(bool byName = false) { connection->Send(byName); }
+  void              RenderImpl() override;
   DaqTool::Session& Daq() { return daq; }
-  ~LaunchFdmc() override {
-    receiver.request_stop();
-    if (receiver.joinable()) receiver.join();
-    rpctool.Cancel("Window closed");
-  }
+  ~LaunchFdmc() override { connection.reset(); }
 };

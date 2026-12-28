@@ -1,4 +1,4 @@
-# Route every device RPC through FdrpcTool
+# Share schemas and isolate RPC sessions
 
 **Status** Accepted
 
@@ -14,18 +14,16 @@ Generated forms alone would require a desktop rebuild for every new service. A s
 
 ## Decision and rationale
 
-Give each active device one FdrpcTool. All RPC operations must pass through that instance, including discovery and synchronization. It owns the service descriptors, method lookup, message construction, request IDs, outstanding call and reply matching. The launchable owns transport access and framing.
+ForgeTool retains dynamic schemas in one registry. Each schema owns its importer, descriptor pool and dynamic factory. The factory supports concurrent prototype lookup. Each session constructs its own messages and owns one outstanding call, request IDs, deadlines and completion callbacks.
 
-Load the device schema at runtime. Use reflection to populate editable arguments and a read-only return view. When the schema is known, a launchable may offer dedicated controls and domain validation. Those controls invoke the same FdrpcTool. This keeps a specialized interface compatible with generic inspection and MCP.
+FdrpcConnection owns the transport lease, receiver, ABF state and reply queue. Its control thread prepares and sends requests and polls replies. The receiver queues RPC frames and delivers DAQ samples to optional callbacks. Install callbacks before starting the receiver and join it before releasing their targets. The GUI and MCP share the application control thread and operation history. Independent headless sessions can run on separate control threads with separate histories.
 
 ## Consequences and reconsideration
 
-The current tool accepts one outstanding call per device. A second caller must wait or report a conflict. Direct calls keep their own argument and return messages so they preserve the inspector's edits. If concurrent requests become necessary, extend correlation inside FdrpcTool.
-
-The desktop currently imports local files. Device-provided schemas require a discovery and compatibility contract before use. The standalone DAQ receiver still constructs its own discovery requests. Integrating it requires routing those operations through FdrpcTool and delivering their results to the receiver. Sample decoding remains a separate responsibility.
+A headless client can attach a connection, start its receiver, attach a schema and invoke methods without a window. The desktop currently creates the session when opening a dashboard and releases it on close. TCP and USB writes enqueue data through the existing transport APIs. The standalone DAQ receiver retains its test-only encoder.
 
 ## Evidence and related records
 
-- [FdrpcTool contract](../FdrpcTool.md) and [descriptor and call ownership](@${fdBase}$@/ForgeTool/FdrpcTool.h)
-- [Frame routing](@${fdBase}$@/ForgeTool/Fdmc/Fdmc.cpp) and [lookup fixture](@${fdBase}$@/ForgeTool/test/RpcLookup.cpp)
+- [FdrpcTool contract](../FdrpcTool.md) and [descriptor and call ownership](@${fdBase}$@/ForgeTool/FdrpcSession.h)
+- [Frame routing](@${fdBase}$@/ForgeTool/FdrpcConnection.cpp) and [lookup fixture](@${fdBase}$@/ForgeTool/test/RpcLookup.cpp)
 - [Device launchables](DeviceLaunchables.md), [MCP integration](McpIntegration.md) and [RPC wire format](../../fdlib/middleware/Rpc.md#wire-format)

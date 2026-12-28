@@ -1,6 +1,6 @@
 # ForgeTool
 
-[ForgeTool](@${fdBase}$@/ForgeTool/ForgeTool.cpp) is the desktop application for connecting to devices, inspecting their services and operating device-specific tools. A **launchable** is the workspace for one connected device. It owns that device's dashboard and tools. Every RPC for the device goes through its **FdrpcTool** instance, including calls from custom controls and the Model Context Protocol (MCP) interface.
+[ForgeTool](@${fdBase}$@/ForgeTool/ForgeTool.cpp) is the desktop application for connecting to devices, inspecting their services and operating device-specific tools. A **launchable** is the workspace for one connected device. It owns that device's dashboard and tools. Each connection session handles RPC for custom controls, the FdrpcTool inspector and the Model Context Protocol (MCP) interface.
 
 | Guide | What to look up |
 |---|---|
@@ -19,14 +19,14 @@ Build the [desktop target](../Build.md) with `python3 tools/fd.py ForgeTool buil
 3. Search for a method or select a service and method. Check the argument fields, send the request and inspect the return pane. [Follow GetPid](FdrpcTool.md#follow-getpid) for a worked example.
 4. Close the dashboard to stop its tools. Disconnect separately to release the transport.
 
-The desktop currently imports local schemas when the dashboard starts. Device-provided schemas and automatic selection of different dashboards are [extension points](Architecture.md#device-specific-dashboards). Use the device window’s **View** menu to show or hide DAQ controls, RPC controls and individual stream plots. The default workspace stacks the controls on the left and places the first two plots side by side on the right. Drag the divider to resize the regions. Use **Layout** to split or group panels within a region, then drag tabs within a group to reorder them. Dear ImGui saves the docking layout per connection. Closing a panel leaves the device session running.
+The desktop currently resolves the local schema asynchronously at startup. Device-provided schemas and automatic selection of different dashboards are [extension points](Architecture.md#device-specific-dashboards). Use the device window’s **View** menu to show or hide DAQ controls, RPC controls and individual stream plots. The default workspace stacks the controls on the left and places the first two plots side by side on the right. Drag the divider to resize the regions. Use **Layout** to split or group panels within a region, then drag tabs within a group to reorder them. Dear ImGui saves the docking layout per connection. Closing a panel leaves the device session running.
 
 ## Related decisions
 
 | Decision | Scope |
 |---|---|
 | [One launchable per connected device](adr/DeviceLaunchables.md) | Device-specific dashboards and exclusive stream ownership |
-| [One RPC owner per device](adr/RpcOwnership.md) | Dynamic descriptors, generic and custom controls, request correlation |
+| [One RPC session per device](adr/RpcOwnership.md) | Dynamic descriptors, generic and custom controls, request correlation |
 | [MCP adapters share application operations](adr/McpIntegration.md) | Loopback access, registration and GUI-thread dispatch |
 
 The desktop uses the shared [RPC contract](../fdlib/middleware/Rpc.md), [ABF framing](../fdlib/middleware/adr/Abf.md), [independent packing and framing](../fdlib/middleware/adr/Framing.md) and [portable decoder](../fdlib/middleware/adr/Decoder.md). See the [repository architecture](../Architecture.md) for the dependency direction.

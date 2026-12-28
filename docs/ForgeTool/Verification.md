@@ -10,7 +10,7 @@ Build the Debug desktop target and run the standalone checks. Before the final c
 python3 tools/fd.py ForgeTool build
 g++ -std=c++23 -DFONTS_DIR='"thirdparty/fonts"' -DETL_THROW_EXCEPTIONS -Ithirdparty/etl/include -Ithirdparty/imgui -Ithirdparty/implot \
   -Ithirdparty/fonts/FontAwesome7 -Ifdlib/host/comm -Ifdlib/fd -Ifdlib/middleware/Fdrpc \
-  -Ifdlib/middleware/generated -Ifdlib -Ifdlib/driver ForgeTool/test/RpcLookup.cpp -lprotobuf -o /tmp/forge-lookup
+  -Ifdlib/middleware/generated -Ifdlib -Ifdlib/driver -Ifdlib/middleware ForgeTool/test/RpcLookup.cpp ForgeTool/FdrpcSession.cpp fdlib/middleware/generated/Fdrpc.pb.cc -pthread -lprotoc -lprotobuf -o /tmp/forge-lookup
 /tmp/forge-lookup
 g++ -std=c++23 -IForgeTool -Ithirdparty/glaze/include ForgeTool/test/McpRegistration.cpp ForgeTool/build/debug/CMakeFiles/ForgeTool.dir/Mcp.cpp.o -pthread -o /tmp/forge-registration
 /tmp/forge-registration
@@ -21,7 +21,7 @@ Use an idle instance for the loopback check. The client prints compact serialize
 
 | Check | Expected observation |
 |---|---|
-| [Lookup fixture](@${fdBase}$@/ForgeTool/test/RpcLookup.cpp) | A duplicate short name has two sorted matches. A service-qualified or fully qualified name resolves one method. A missing name yields no match. |
+| [Lookup fixture](@${fdBase}$@/ForgeTool/test/RpcLookup.cpp) | Concurrent imports share a schema. Different method IDs select distinct versions. Independent sessions exercise an echo, timeout and cancellation. A duplicate short name has two sorted matches. A service-qualified or fully qualified name resolves one method. A missing name yields no match. |
 | [Registration fixture](@${fdBase}$@/ForgeTool/test/McpRegistration.cpp) | A standalone server accepts a handler and rejects a duplicate name. |
 | [MCP loopback](@${fdBase}$@/ForgeTool/test/check_mcp.py) | Invalid credentials, host, origin and arguments fail. A direct call preserves the selected method. Check interface-specific actions, active connections and open windows. The first response completes the operation. The second expires after the 100 ms deadline, with history and logs correlating the failure. |
 | [Host middleware suite](../Verification.md#existing-host-infrastructure) | RPC dispatch, framing and DAQ tests exercise the shared contracts. The DAQ tests include the desktop receiver in isolation. |

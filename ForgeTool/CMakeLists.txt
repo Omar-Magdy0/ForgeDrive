@@ -77,6 +77,8 @@ add_executable(${PROJECT_NAME}
     McpArguments.cpp
     CommMcp.cpp
     FdrpcMcp.cpp
+    FdrpcSession.cpp
+    FdrpcConnection.cpp
     LaunchablesMcp.cpp
     ${FDLIB_DIR}/host/comm/Usbxch.cpp
     ${CMAKE_SOURCE_DIR}/ConnectionPage.cpp

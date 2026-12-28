@@ -15,7 +15,7 @@ bool DaqTool::Session::Refresh() {
 void DaqTool::Session::Poll() {
   daq->UpdateRecording();
   auto& registry = daq->registry;
-  if (DiscoveryFailed() || rpc.Busy()) return;
+  if (!rpc.Schema() || DiscoveryFailed() || rpc.Busy()) return;
   if (registry.Ready() && !acquisition.load()) {
     daq->Configure(conversion);
     acquisition.store(daq);
@@ -45,7 +45,7 @@ void DaqTool::Session::Poll() {
   try {
     const auto address = method ? registry.Address() : Daq::DaqMakeId(sync, 0);
     rpc.Prepare(matches.front(), method == 8000 ? "{}" : R"({"daqId":)" + std::to_string(address) + "}");
-    rpc.OnReply([this, method](const FdrpcTool::Message* result) {
+    rpc.OnReply([this, method](const FdrpcSession::Message* result) {
       if (!result) {
         syncFailed = true;
         return;
