@@ -53,7 +53,7 @@ int main() {
     ImGui::SetNextWindowSize({1200, 1000});
     ImGui::Begin("SIL");
     ImGui::PushID(&scope);
-    ImGui::GetStateStorage()->SetBool(ImGui::GetID("Recording"), true);
+    ImGui::OpenPopup("Recording");
     ImGui::PopID();
     scope.Draw();
     ImGui::End();
@@ -112,6 +112,11 @@ int main() {
   for (int i = 0; i < 20; ++i) {
     double row[] = {i < 3 ? 0. : 2., double(i)};
     Check(trigger.PushRow(i, row, 2));
+    if (i == 3) {
+      Check(!trigger.Publish());
+      Check(held.ExportCapture("partial.h5", {true, true}));
+      Check(std::ifstream("partial.h5").good());
+    }
   }
   Check(trigger.Publish());
   ImGui::NewFrame();
@@ -135,7 +140,7 @@ int main() {
     ImGui::SetNextWindowSize({900, 600});
     ImGui::Begin("Trigger export", nullptr, ImGuiWindowFlags_NoTitleBar);
     ImGui::PushID(&held);
-    ImGui::GetStateStorage()->SetBool(ImGui::GetID("Recording"), true);
+    ImGui::OpenPopup("Recording");
     ImGui::PopID();
     const auto origin = ImGui::GetCursorScreenPos();
     held.Draw();
@@ -145,7 +150,7 @@ int main() {
   };
   const auto origin = drawHeld();
   const float x = origin.x + ImGui::CalcTextSize("Start recording").x + 2 * ImGui::GetStyle().FramePadding.x + ImGui::GetStyle().ItemSpacing.x + 15;
-  const float y = origin.y + 3.5f * ImGui::GetFrameHeightWithSpacing() + 2 * ImGui::GetTextLineHeightWithSpacing();
+  const float y = origin.y + 2.5f * ImGui::GetFrameHeightWithSpacing() + ImGui::GetTextLineHeightWithSpacing();
   io.AddMousePosEvent(x, y);
   drawHeld();
   io.AddMouseButtonEvent(0, true);
@@ -164,6 +169,11 @@ int main() {
   Check(streams.Start("overflow.h5", {true, false}));
   Check(independent.Push(0, {INT64_MAX, 10}));
   streams.Poll();
+  Check(!streams.Active());
+  while (streams.Finalizing()) {
+    std::this_thread::yield();
+    streams.Poll();
+  }
   Check(!streams.Active() && !streams.Error().empty());
   Check(recording.Start("shutdown.h5", selected));
   std::atomic<bool>     running{true};

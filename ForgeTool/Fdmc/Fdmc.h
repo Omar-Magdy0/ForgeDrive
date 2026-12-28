@@ -28,6 +28,7 @@ class LaunchFdmc : public Launchable {
   size_t                                  sync{};
   bool                                    syncFailed{};
   std::jthread                            plotting;
+  int                                     bufferSeconds = 30;
   char                                    destination[512] = "daq.h5";
   void                                    Discover();
   void                                    RenderDaq();

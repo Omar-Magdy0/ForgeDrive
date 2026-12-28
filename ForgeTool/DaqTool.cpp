@@ -174,6 +174,7 @@ bool DaqTool::Stop() {
   if (!active || Busy()) return false;
   {
     std::lock_guard lock(mutex);
+    finalStats = recorder.Stats();
     active = false;
   }
   opening = false;
@@ -191,7 +192,7 @@ void DaqTool::UpdateRecording() {
     }
     if (!opening) finalStats = recorder.Stats();
   }
-  if (failed && active) {
+  if (active && (failed || recorder.Stats().failed)) {
     error = "Recording writer failed";
     Stop();
   }

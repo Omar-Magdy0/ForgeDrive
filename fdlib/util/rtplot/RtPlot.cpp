@@ -280,21 +280,30 @@ bool Plot::PushRow(Time timeUs, const double* values, std::size_t count, bool ga
   Append(0, timeUs, values, gapBefore);
   return true;
 }
-bool Plot::Build(Frame& output) {
+bool Plot::Build(Frame& output, bool snapshot) {
   std::unique_lock lock(mutex);
-  if (requested) {
+  if (!snapshot && requested) {
     // Never change the configuration partway through a producer batch.
     std::unique_lock writer(producer, std::try_to_lock);
     if (writer) ApplyPending();
   }
-  if (!ready) {
+  if (snapshot && !active && !ready) return false;
+  if (!snapshot && !ready) {
     if (active || held || revision == displayed) return false;
     if (config.mode != Mode::Free && (config.mode != Mode::Auto || !autoSince || (*nowUs - *autoSince) / 1000 < config.timeout.count())) return false;
   }
-  const auto capture = ready;
+  const auto capture = snapshot && active ? active : ready;
+  std::vector<Window> windows;
   if (capture) {
+    if (snapshot) {
+      windows.reserve(histories.size());
+      for (const auto& history : histories) {
+        auto window = history.captures[capture->slot];
+        if (active && history.latest < capture->triggerUs + config.postUs) window.incomplete = true;
+        windows.push_back(window);
+      }
+    } else ready.reset();
     reading = capture->slot;
-    ready.reset();
   }
   const auto version = revision;
   Time       beginUs = 0;
@@ -328,9 +337,11 @@ bool Plot::Build(Frame& output) {
     auto& trace = output.traces[id];
     trace.clear();
     if (!signals[id].enabled) continue;
-    const auto&  history    = histories[delivery == Delivery::Shared ? 0 : id];
+    const auto historyId = delivery == Delivery::Shared ? 0 : id;
+    const auto& history = histories[historyId];
     const auto   column     = delivery == Delivery::Shared ? id : 0;
-    const Window window     = capture ? history.captures[capture->slot] : Window{history.viewFirst, history.viewEnd};
+    const Window window = snapshot ? windows[historyId] :
+                          capture ? history.captures[capture->slot] : Window{history.viewFirst, history.viewEnd};
     auto         index      = window.first;
     const auto   end        = window.end;
     bool         incomplete = window.incomplete;
@@ -358,6 +369,10 @@ bool Plot::Build(Frame& output) {
   reading.reset();
   if (!capture) displayed = version;
   return true;
+}
+bool Plot::SnapshotTrigger(Frame& output) {
+  std::lock_guard work(processing);
+  return Build(output, true);
 }
 bool Plot::Update(Frame& output) {
   std::lock_guard work(processing);

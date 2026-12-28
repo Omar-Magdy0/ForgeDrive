@@ -1,5 +1,7 @@
 #include "Fdmc.h"
 #include "Abf.h"
+#include <ImGuiFileDialog.h>
+#include <cstdio>
 void LaunchFdmc::FrameHdl(uint8_t id, std::span<uint8_t> data) {
   if (id == AbfId_Rpc) {
     Reply reply{};
@@ -193,22 +195,92 @@ void LaunchFdmc::RenderDaq() {
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("Packets %llu  Errors %llu  Waiting %llu  Displayed rows %llu", (unsigned long long)packets, (unsigned long long)errors,
                       (unsigned long long)waiting, (unsigned long long)plotted);
-  ImGui::InputText("Recording path", destination, sizeof destination);
-  ImGui::BeginDisabled(daq->Busy());
-  if (daq->Recording()) {
+  const bool active = daq->Recording();
+  const bool busy = daq->Busy();
+  ImGui::SameLine();
+  if (ImGui::Button("Recording")) ImGui::OpenPopup("Recording");
+  if (active) {
+    ImGui::SameLine();
     if (ImGui::Button("Stop recording")) daq->Stop();
     ImGui::SameLine();
     ImGui::Text("%.5g s", std::chrono::duration<double>(DaqTool::Clock::now() - daq->recordingStart).count());
-  } else if (ImGui::Button("Start recording") && !daq->Start(destination)) daq->error = "Select signals and a destination";
-  ImGui::EndDisabled();
-  ImGui::Text("Accepted %s  Written %s  Dropped %s  Queue %s  Peak %s", RtPlot::FormatCount(stats.acceptedRows).c_str(),
-              RtPlot::FormatCount(stats.persistedRows).c_str(), RtPlot::FormatCount(stats.droppedRows).c_str(),
-              RtPlot::FormatCount(stats.queuedRows).c_str(), RtPlot::FormatCount(stats.peakRows).c_str());
-  if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("Accepted %llu  Written %llu  Dropped %llu  Queue %llu  Peak %llu", (unsigned long long)stats.acceptedRows,
-                      (unsigned long long)stats.persistedRows, (unsigned long long)stats.droppedRows, (unsigned long long)stats.queuedRows,
-                      (unsigned long long)stats.peakRows);
-  if (daq->Busy()) ImGui::TextUnformatted("Updating recording");
+  } else if (busy) {
+    ImGui::SameLine();
+    ImGui::TextUnformatted("Updating recording");
+  }
+  if (stats.capacityRows) {
+    ImGui::SameLine();
+    ImGui::Text("Written %s  Dropped %s  Queue %.1f%%", RtPlot::FormatCount(stats.persistedRows).c_str(),
+                RtPlot::FormatCount(stats.droppedRows).c_str(), 100.0 * stats.queuedRows / stats.capacityRows);
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Accepted %llu  Written %llu  Dropped %llu\nQueue %llu / %zu  Peak %llu  %.0f rows/s",
+                        (unsigned long long)stats.acceptedRows, (unsigned long long)stats.persistedRows, (unsigned long long)stats.droppedRows,
+                        (unsigned long long)stats.queuedRows, stats.capacityRows, (unsigned long long)stats.peakRows, stats.rowsPerSecond);
+  }
+  const auto key = "DAQ recording path##" + std::to_string(ImGui::GetID("path"));
+  auto* dialog = ImGuiFileDialog::Instance();
+  if (ImGui::BeginPopup("Recording")) {
+    ImGui::BeginDisabled(active || busy);
+    ImGui::SetNextItemWidth(260);
+    ImGui::InputText("##destination", destination, sizeof destination);
+    ImGui::SameLine();
+    if (ImGui::Button("Browse")) {
+      IGFD::FileDialogConfig config;
+      config.path = ".";
+      config.fileName = "daq.h5";
+      config.flags = ImGuiFileDialogFlags_Modal;
+      dialog->OpenDialog(key, "Select a new HDF5 file", ".h5", config);
+    }
+    size_t selected = 0;
+    for (size_t i = 0; i < daq->registry.Count(); ++i)
+      for (size_t j = 0; j < daq->registry[i].desc.channelCount; ++j) selected += daq->streams[i].selected[j];
+    ImGui::SetNextItemWidth(180);
+    const auto label = std::to_string(selected) + " selected";
+    if (ImGui::BeginCombo("Record signals", label.c_str())) {
+      for (size_t i = 0; i < daq->registry.Count(); ++i) {
+        const auto& source = daq->registry[i];
+        ImGui::PushID(int(i));
+        ImGui::SeparatorText(source.desc.name);
+        for (size_t j = 0; j < source.desc.channelCount; ++j) {
+          ImGui::PushID(int(j));
+          ImGui::Checkbox(source.channels[j].name, &daq->streams[i].selected[j]);
+          ImGui::PopID();
+        }
+        ImGui::PopID();
+      }
+      ImGui::EndCombo();
+    }
+    ImGui::SetNextItemWidth(120);
+    ImGui::InputInt("Buffer seconds", &bufferSeconds);
+    bufferSeconds = std::clamp(bufferSeconds, 1, 60);
+    size_t maxRate = 0, width = 0, throughput = 0;
+    for (size_t i = 0; i < daq->registry.Count(); ++i) {
+      const auto& stream = daq->streams[i];
+      size_t channels = 0;
+      for (size_t j = 0; j < daq->registry[i].desc.channelCount; ++j) channels += stream.selected[j];
+      if (!channels) continue;
+      const size_t row = 17 + 4 * channels;
+      const size_t rate = stream.rate.load();
+      width += row;
+      throughput += row * rate;
+      maxRate = std::max(maxRate, rate);
+    }
+    const size_t batches = std::clamp<size_t>((maxRate * bufferSeconds + 1023) / 1024, 8, 1024);
+    ImGui::Text("Estimated %.2f MiB  %.2f MiB/s", (batches * 1024 + 1) * width / 1048576.0, throughput / 1048576.0);
+    ImGui::BeginDisabled(!selected || !destination[0]);
+    if (ImGui::Button("Start recording") && daq->Start(destination, batches)) ImGui::CloseCurrentPopup();
+    ImGui::EndDisabled();
+    ImGui::EndDisabled();
+    ImGui::EndPopup();
+  }
+  if (dialog->Display(key)) {
+    if (dialog->IsOk() && !active && !busy) {
+      const auto path = dialog->GetFilePathName();
+      if (path.size() < sizeof destination) std::snprintf(destination, sizeof destination, "%s", path.c_str());
+      else destination[0] = 0;
+    }
+    dialog->Close();
+  }
   if (!daq->error.empty()) ImGui::TextWrapped("%s", daq->error.c_str());
   for (size_t i = 0; i < daq->registry.Count(); ++i) {
     auto& stream = daq->streams[i];
@@ -225,10 +297,6 @@ void LaunchFdmc::RenderDaq() {
     if (open) {
       for (size_t j = 0; j < source.desc.channelCount; ++j) {
         ImGui::PushID(int(j));
-        ImGui::BeginDisabled(daq->Recording() || daq->Busy());
-        ImGui::Checkbox("Record", &stream.selected[j]);
-        ImGui::EndDisabled();
-        ImGui::SameLine();
         const auto& ch = source.channels[j];
         ImGui::Text("%s [%s]  Format %d  Scale %s  Offset %s", ch.name, ch.unit, ch.format, RtPlot::FormatNumber(ch.scale).c_str(), RtPlot::FormatNumber(ch.offset).c_str());
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Scale %.17g  Offset %.17g", ch.scale, ch.offset);

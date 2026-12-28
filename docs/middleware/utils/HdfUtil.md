@@ -50,16 +50,28 @@ for ring bookkeeping. The usable capacity must cover at least one maximum
 submission. This budget covers the column arrays, including the spare slots.
 It excludes allocator overhead, stream descriptors and HDF5 caches.
 
+For finite snapshots, set `synchronous` to write caller-owned columns
+directly during Append. This mode allocates no queue and starts no worker.
+Append can block on storage. Close flushes and finalizes the file.
+
 The writer gathers contiguous rows without a second staging copy. It writes
 full chunks or multiples of chunks when available and splits a wrap into
-two contiguous writes. A partial group becomes eligible after 50 ms even
+two contiguous writes. Set `writerRows` independently of the submission limit
+to bound each drain (default 4096). Full drains prefer multiples of `chunkRows`.
+Deflate uses byte shuffle before compression. A partial group becomes eligible
+after `latencyMs` (default 50 ms) even
 if other groups are idle. The worker checks idle queues every millisecond.
-Flush and close drain partial chunks immediately. HDF5 calls are serialized
+This is an accumulation deadline, subject to writer stalls. Set `flushMs` to
+request periodic HDF5 flushes. Zero disables periodic flushes. Flush and close
+drain partial chunks immediately. HDF5 calls are serialized
 across recorders. Coordinate external HDF5 access separately when using a
 non-thread-safe library.
 
 `Stats()` exposes aggregate queued, peak, accepted, persisted and dropped rows,
-per-group capacity and allocated column bytes. These counters are safe to
+per-group capacity and allocated column bytes. Submitted rows count accepted
+and full submissions. Pending rows count accepted rows awaiting complete writes.
+Divide persisted rows by batches for mean drain size. Maximum write time includes
+waiting for the HDF5 lock. Throughput is the session average in rows per second. These counters are safe to
 sample during acquisition and remain available after Close. A live sample
 reads individual counters independently. Use the final snapshot for exact
 accounting. Persisted means all columns were written through HDF5, with final

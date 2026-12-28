@@ -187,14 +187,23 @@ evaluation and display reduction. Pause, zoom, a held trigger and publication
 cadence have no effect. There is one raw consumer per plot. The callback runs
 under the producer lock and must neither block nor reenter the plot. Recording
 submits individual samples to HdfUtil. Its worker batches them into 1,024-row
-chunks with 32,768 queued rows per timebase. Continuous files use uncompressed
-storage for throughput. Capture exports use gzip level 3. A full queue rejects
+chunks. The popup defaults to a 64 MiB queue budget. Each shared row uses
+eight bytes per selected signal plus nine for time and gap. Independent
+signals each use 17 bytes per row. Each timebase reserves one extra slot.
+Stop detaches the producer and finalizes asynchronously. Poll reports the
+result and updates the final statistics. Explicit Stop waits for completion. Continuous files use uncompressed
+storage for throughput. Capture exports use gzip level 3.
+Export traverses the frame once, converting up to 1024 rows at a time into
+reusable columns. It writes directly without a recording queue or worker. A full queue rejects
 the incoming row and marks the next retained sample with a gap. Stop detaches the callback before draining.
-Start, stop and export can wait for file operations on the control thread.
+Start and export can wait for file operations on the control thread.
 
 **Export window** takes the inclusive visible time interval from the current
 snapshot. With unlinked axes choose the plot that defines the interval.
-**Export trigger** uses the entire displayed trigger frame regardless of zoom.
+While running, export takes the available rows of an in-progress trigger
+without waiting for post-trigger completion or consuming the capture.
+Unfinished channels are marked incomplete. Otherwise **Export trigger**
+uses the displayed trigger frame regardless of zoom.
 These operations use retained samples before pixel reduction, including paused
 frames. Acquisition decimation has already discarded skipped samples from the
 frame. The export records its decimation factor. Use 1 for full-rate captures.

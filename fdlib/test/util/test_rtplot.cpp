@@ -557,3 +557,31 @@ TEST_CASE("Rolling history and source time survive decimation and wrap independe
   REQUIRE(plot.Update(frame));
   CHECK(frame.originUs == 10);
 }
+
+TEST_CASE("Trigger snapshots preserve the active capture and its eventual publication") {
+  Plot plot({{"a", "V", 16}});
+  Settings settings;
+  settings.mode = Mode::Single;
+  settings.level = 1;
+  settings.preUs = 2;
+  settings.postUs = 4;
+  plot.Configure(settings);
+  Frame frame;
+  CHECK_FALSE(plot.SnapshotTrigger(frame));
+  REQUIRE(plot.Push(0, {1, 0}));
+  REQUIRE(plot.Push(0, {2, 2}));
+  REQUIRE(plot.Push(0, {3, 3}));
+  REQUIRE(plot.SnapshotTrigger(frame));
+  CHECK(frame.triggerUs == 2);
+  REQUIRE(frame.traces[0].size() == 3);
+  CHECK(frame.traces[0].back().timeUs == 3);
+  CHECK(frame.incomplete.size() == 1);
+  CHECK_FALSE(plot.Publish());
+  REQUIRE(plot.Push(0, {6, 4}));
+  REQUIRE(plot.SnapshotTrigger(frame));
+  CHECK(frame.incomplete.empty());
+  REQUIRE(plot.Publish());
+  REQUIRE(plot.TryTake(frame));
+  CHECK(frame.traces[0].size() == 4);
+  CHECK(frame.traces[0].back().timeUs == 6);
+}

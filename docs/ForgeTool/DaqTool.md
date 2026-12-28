@@ -18,6 +18,18 @@ The protocol carries no shared epoch. Compare intervals within a stream. Cross-s
 
 Start opens an exclusive file asynchronously. The first accepted batch follows successful opening. Stop disables appends under the same short mutex used for batch submission, then closes and drains asynchronously. Session destruction waits for pending work and finalizes the recorder. Select channels before opening. Each selected stream has its own group under /groups, with time_ns and signal datasets under signals. Float columns carry physical units. Counter, rate and gap columns preserve timing evidence. Original descriptors are in /metadata. A full queue drops the incoming batch and increments dropped rows. Check persisted rows and errors after closing.
 
+Open **Recording** to choose the HDF5 path, signals and buffer duration.
+The toolbar shows elapsed time and Stop during recording. Hover over the
+recording counters for exact row counts, queue peak and throughput.
+The GUI defaults to 30 seconds of buffering. It rounds the fastest selected
+stream's observed rate up to whole blocks of 1024 rows per group, with a
+minimum of eight blocks and a maximum of 1024. Before rates arrive the
+minimum applies. The estimate includes one reserved slot per group and
+17 bytes of timing and gap data plus four bytes per selected channel per
+row. The uncompressed throughput estimate uses each stream's own rate.
+The queue size is fixed at Start. During finalization the display shows
+the snapshot taken at Stop until the final result is available.
+
 The receiver submits to HdfUtil before offering the batch to the display ring. Its default capacity is 256 batches. A full ring drops the display copy and marks the next displayed batch. A separate worker pushes independent traces to one rtplot group per stream and publishes frames. Each [scope](../middleware/utils/RtPlotImGui.md) controls visibility, trigger, acquisition decimation and its own saved layout. Live zoom preserves the latest timestamp. Pause holds the displayed frame. Capture export uses rtplot's HDF integration and can take time on the control thread. The scope's continuous recording button is disabled.
 
 ## Automation

@@ -21,10 +21,9 @@ struct Recording::Session {
   std::atomic<bool>     failed{false};
   const bool            shared;
   const bool            exporting;
-  size_t                exportRows = 0;
   std::string           error;
   Session(const Plot& plot, bool exporting) : shared(plot.DeliveryMode() == Delivery::Shared), exporting(exporting) {}
-  bool Open(const Plot& plot, const std::string& path, const std::vector<bool>& selected, bool overwrite, const Frame* frame = nullptr) {
+  bool Open(const Plot& plot, const std::string& path, const std::vector<bool>& selected, bool overwrite, const Frame* frame = nullptr, size_t queueBytes = 0) {
     const auto& signals = plot.Signals();
     if (selected.size() != signals.size() || std::none_of(selected.begin(), selected.end(), [](bool on) { return on; })) {
       error = "Select at least one signal";
@@ -32,7 +31,9 @@ struct Recording::Session {
     }
     HdfUtil::Options options;
     options.batchRows = options.chunkRows = BatchRows;
-    options.queueBatches                  = 32;
+    options.synchronous = exporting;
+    options.queueBatches = 32;
+    options.queueBytes = queueBytes;
     options.deflate                       = exporting ? 3 : 0;
     options.overwrite                     = overwrite;
     options.metadata["source"]            = "rtplot";
@@ -87,29 +88,23 @@ struct Recording::Session {
     batch.gap            = result == HdfUtil::Result::Full;
     if (batch.gap) {
       ++dropped;
-      if (exporting) failed = true;
     } else if (result != HdfUtil::Result::Accepted) failed = true;
-    if (exporting && !failed && ++exportRows == BatchRows) {
-      if (!recorder.Flush()) failed = true;
-      exportRows = 0;
-    }
   }
   bool Close() {
     if (!recorder.Close()) error = recorder.Error();
-    else if (exporting && dropped) error = "Capture export lost rows";
     else if (failed) error = "Recording failed or timestamp exceeds nanosecond range";
     return error.empty();
   }
 };
 Recording::Recording(Plot& source) : plot(source) {}
 Recording::~Recording() { Stop(); }
-bool Recording::Start(const std::string& path, const std::vector<bool>& selected, bool overwrite) {
-  if (session) {
+bool Recording::Start(const std::string& path, const std::vector<bool>& selected, bool overwrite, size_t queueBytes) {
+  if (session || Finalizing()) {
     error = "Already recording";
     return false;
   }
   auto next = std::make_unique<Session>(plot, false);
-  if (!next->Open(plot, path, selected, overwrite)) {
+  if (!next->Open(plot, path, selected, overwrite, nullptr, queueBytes)) {
     error = next->error;
     return false;
   }
@@ -124,24 +119,38 @@ bool Recording::Start(const std::string& path, const std::vector<bool>& selected
   error.clear();
   return true;
 }
-bool Recording::Stop() {
-  if (!session) return error.empty();
+void Recording::StopAsync() {
+  if (!session) return;
   plot.DetachRaw();
-  elapsed       = Duration();
-  const bool ok = session->Close();
-  error         = session->error;
-  dropped       = session->dropped;
-  session.reset();
-  return ok;
+  elapsed = Duration();
+  finalStats = session->recorder.Stats();
+  dropped = session->dropped;
+  closing = std::async(std::launch::async, [target = std::move(session)]() mutable {
+    target->Close();
+    return std::move(target);
+  });
+}
+bool Recording::Stop() {
+  StopAsync();
+  if (Finalizing()) {
+    auto result = closing.get();
+    finalStats = result->recorder.Stats();
+    error = result->error;
+  }
+  return error.empty();
+}
+HdfUtil::Statistics Recording::Stats() const {
+  return session ? session->recorder.Stats() : finalStats;
 }
 void Recording::Poll() {
-  if (session && session->failed) Stop();
+  if (session && (session->failed || Stats().failed)) StopAsync();
+  if (Finalizing() && closing.wait_for(std::chrono::seconds(0)) == std::future_status::ready) Stop();
 }
 bool     Recording::Active() const { return bool(session); }
 uint64_t Recording::Dropped() const { return session ? session->dropped.load() : dropped; }
 double   Recording::Duration() const { return session ? std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count() : elapsed; }
 bool     Recording::Export(const std::string& path, const std::vector<bool>& selected, const Frame& frame, Range window, bool overwrite) {
-  if (frame.traces.size() != plot.Signals().size() || !(window.min < window.max)) {
+  if (frame.traces.size() != plot.Signals().size() || (!frame.triggerUs && !(window.min < window.max))) {
     error = "No capture available";
     return false;
   }
@@ -150,12 +159,13 @@ bool     Recording::Export(const std::string& path, const std::vector<bool>& sel
     return false;
   }
   const auto inWindow   = [&](const Sample& sample) { return frame.triggerUs || (sample.timeUs >= window.min && sample.timeUs <= window.max); };
-  bool       hasSamples = false;
+  std::vector<size_t> first(selected.size());
+  bool hasSamples = false;
   for (size_t id = 0; id < selected.size(); ++id) {
-    if (selected[id] && std::any_of(frame.traces[id].begin(), frame.traces[id].end(), inWindow)) {
-      hasSamples = true;
-      break;
-    }
+    if (!selected[id]) continue;
+    const auto& trace = frame.traces[id];
+    first[id] = std::find_if(trace.begin(), trace.end(), inWindow) - trace.begin();
+    hasSamples |= first[id] < trace.size();
   }
   if (!hasSamples) {
     error = "No selected samples in capture";
@@ -166,26 +176,45 @@ bool     Recording::Export(const std::string& path, const std::vector<bool>& sel
     error = output.error;
     return false;
   }
-  std::vector<double> values(frame.traces.size());
-  for (size_t id = 0; id < output.batches.size(); ++id) {
-    const auto& batch = output.batches[id];
+  std::vector<int64_t> times(BatchRows);
+  std::vector<uint8_t> gaps(BatchRows);
+  std::vector<double> values;
+  for (auto& batch : output.batches) {
     if (batch.ids.empty()) continue;
     const auto& trace = frame.traces[batch.ids.front()];
-    for (size_t row = 0; row < trace.size(); ++row) {
+    values.resize(batch.ids.size() * BatchRows);
+    for (size_t i = 0; i < batch.ids.size(); ++i) batch.columns[i] = values.data() + i * BatchRows;
+    batch.columns.back() = gaps.data();
+    size_t used = 0;
+    const auto write = [&] {
+      if (output.recorder.Append(batch.group, times.data(), used, batch.columns.data(), batch.columns.size()) != HdfUtil::Result::Accepted)
+        output.failed = true;
+      used = 0;
+    };
+    for (size_t row = first[batch.ids.front()]; row < trace.size(); ++row) {
       const auto& sample = trace[row];
       if (!inWindow(sample)) continue;
-      if (output.shared) {
-        for (auto channel : batch.ids) {
-          const auto& other = frame.traces[channel];
-          if (row >= other.size() || other[row].timeUs != sample.timeUs || other[row].gapBefore != sample.gapBefore) {
-            output.failed = true;
-            break;
-          }
-          values[channel] = other[row].value;
+      if (sample.timeUs < 0 || sample.timeUs > std::numeric_limits<int64_t>::max() / 1000) {
+        output.failed = true;
+        break;
+      }
+      for (size_t i = 0; i < batch.ids.size(); ++i) {
+        const auto& channel = frame.traces[batch.ids[i]];
+        if (row >= channel.size() || channel[row].timeUs != sample.timeUs || channel[row].gapBefore != sample.gapBefore) {
+          output.failed = true;
+          break;
         }
-        output.Append(id, sample.timeUs, values.data(), sample.gapBefore);
-      } else output.Append(id, sample.timeUs, &sample.value, sample.gapBefore);
+        values[i * BatchRows + used] = channel[row].value;
+      }
+      if (output.failed) break;
+      times[used] = sample.timeUs * 1000;
+      gaps[used] = sample.gapBefore || (batch.previous && sample.timeUs < *batch.previous);
+      batch.previous = sample.timeUs;
+      if (++used == BatchRows) write();
+      if (output.failed) break;
     }
+    if (used && !output.failed) write();
+    if (output.failed) break;
   }
   const bool ok = output.Close();
   error         = output.error;

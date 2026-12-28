@@ -76,6 +76,7 @@ public:
   void                       RequestConfigure(Settings settings);
   void                       Read(std::size_t id, Time beginUs, Time endUs, std::vector<Sample>& output) const;
   bool                       Update(Frame& output);
+  bool                       SnapshotTrigger(Frame& output);
   bool                       Publish();
   bool                       TryTake(Frame& output);
 private:
@@ -116,7 +117,7 @@ private:
   void                       Append(std::size_t id, Time timeUs, const double* values, bool gapBefore);
   void                       Observe(Sample sample);
   void                       Complete();
-  bool                       Build(Frame& output);
+  bool                       Build(Frame& output, bool snapshot = false);
   const std::vector<Signal>  signals;
   const Delivery             delivery;
   std::vector<History>       histories;

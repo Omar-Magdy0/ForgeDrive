@@ -88,7 +88,9 @@ bool Scope::ExportCapture(const std::string& path, const std::vector<bool>& enab
   for (size_t suffix = 1; std::filesystem::is_regular_file(candidate, ec); ++suffix) {
     candidate = requested.parent_path() / (requested.stem().string() + "-" + std::to_string(suffix) + requested.extension().string());
   }
-  if (!recording->Export(candidate.string(), enabled, frame, VisibleRange(id))) return false;
+  Frame snapshot;
+  const bool current = running && plot.SnapshotTrigger(snapshot);
+  if (!recording->Export(candidate.string(), enabled, current ? snapshot : frame, VisibleRange(id))) return false;
   lastExport = candidate.string();
   return true;
 }
@@ -98,7 +100,14 @@ void Scope::RecordingControls() {
   if (active) {
     ImGui::Text("Recording %.5g s", recording->Duration());
     ImGui::SameLine();
-    if (ImGui::Button("Stop recording")) recording->Stop();
+    if (ImGui::Button("Stop recording")) recording->StopAsync();
+  }
+  if (recording->Finalizing()) ImGui::TextUnformatted("Finalizing recording");
+  const auto stats = recording->Stats();
+  if (stats.capacityRows) {
+    ImGui::Text("Queue %.1f%%  Peak %.1f%%  Written %.0f rows/s  Pending %llu",
+                100.0 * stats.queuedRows / stats.capacityRows, 100.0 * stats.peakRows / stats.capacityRows,
+                stats.rowsPerSecond, static_cast<unsigned long long>(stats.pendingRows));
   }
   if (const auto dropped = recording->Dropped()) ImGui::Text("Dropped rows %s", FormatCount(dropped).c_str());
   if (!recording->Error().empty()) ImGui::TextWrapped("%s", recording->Error().c_str());
@@ -133,10 +142,14 @@ void Scope::RecordingControls() {
       ImGui::EndCombo();
     }
     ImGui::BeginDisabled(!count || !destination[0]);
-    if (!captureOnly && !active && ImGui::Button("Start recording")) recording->Start(destination, selected);
-    if (!captureOnly && !active) ImGui::SameLine();
-    ImGui::BeginDisabled(frame.traces.empty());
-    if (ImGui::Button(frame.triggerUs ? "Export trigger" : "Export window")) ExportCapture(destination, selected, exportPanel);
+    const bool canStart = !captureOnly && !active && !recording->Finalizing();
+    const size_t bytes = size_t(bufferMiB) * 1024 * 1024;
+    if (canStart) {
+      if (ImGui::Button("Start recording")) recording->Start(destination, selected, false, bytes);
+      ImGui::SameLine();
+    }
+    ImGui::BeginDisabled(frame.traces.empty() && !running);
+    if (ImGui::Button(frame.triggerUs || (running && trigger.mode != Mode::Free) ? "Export trigger" : "Export window")) ExportCapture(destination, selected, exportPanel);
     ImGui::EndDisabled();
     if (!frame.triggerUs && !linked && PlotCount() > 1) {
       ImGui::SameLine();
@@ -154,6 +167,14 @@ void Scope::RecordingControls() {
     }
     if (frame.decimation > 1) ImGui::Text("Capture retains 1 in %u samples", frame.decimation);
     ImGui::EndDisabled();
+    if (canStart) {
+      ImGui::InputInt("Buffer MiB", &bufferMiB);
+      bufferMiB = std::clamp(bufferMiB, 1, 1024);
+      const size_t groups = plot.DeliveryMode() == Delivery::Shared ? 1 : count;
+      const size_t width = 8 * count + 9 * groups;
+      const size_t slots = size_t(bufferMiB) * 1024 * 1024 / std::max<size_t>(1, width);
+      if (width && slots > 1) ImGui::Text("%zu rows/group  %.2f MiB allocated", slots - 1, (slots * width) / 1048576.0);
+    }
     ImGui::EndPopup();
   }
   if (dialog->Display(key)) {

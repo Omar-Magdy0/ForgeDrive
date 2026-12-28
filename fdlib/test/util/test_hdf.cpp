@@ -52,7 +52,9 @@ TEST_CASE("HDF5 independent clocks, typed channels and final drain") {
   hsize_t chunk;
   properties.getChunk(1, &chunk);
   CHECK(chunk == 2);
-  CHECK(properties.getNfilters() == 1);
+  REQUIRE(properties.getNfilters() == 2);
+  CHECK(H5Pget_filter2(properties.getId(), 0, nullptr, nullptr, nullptr, 0, nullptr, nullptr) == H5Z_FILTER_SHUFFLE);
+  CHECK(H5Pget_filter2(properties.getId(), 1, nullptr, nullptr, nullptr, 0, nullptr, nullptr) == H5Z_FILTER_DEFLATE);
   int16_t values[3];
   float   volts[3];
   int64_t times[3];
@@ -179,4 +181,69 @@ TEST_CASE("HDF5 sparse rows drain without waiting for another group") {
   while (!recorder.Stats().persistedRows && std::chrono::steady_clock::now() < limit) std::this_thread::sleep_for(std::chrono::milliseconds(1));
   CHECK(recorder.Stats().persistedRows == 1);
   REQUIRE(recorder.Close());
+}
+
+TEST_CASE("HDF5 drains a sustained burst with independent writer and submission sizes") {
+  Recording recording;
+  Recorder recorder;
+  Options options;
+  options.queueBatches = 128;
+  options.batchRows = 256;
+  options.writerRows = 4096;
+  options.latencyMs = 1000;
+  REQUIRE(recorder.Open(recording.path, {{"g", {{"v", "", static_cast<const int64_t*>(nullptr)}}}}, options));
+  std::vector<int64_t> samples(32761);
+  for (size_t i = 0; i < samples.size(); ++i) samples[i] = i * 17;
+  for (size_t i = 0; i < samples.size(); i += 256) {
+    Column data = samples.data() + i;
+    REQUIRE(recorder.Append(0, samples.data() + i, std::min<size_t>(256, samples.size() - i), &data, 1) == Result::Accepted);
+  }
+  REQUIRE(recorder.Close());
+  const auto stats = recorder.Stats();
+  CHECK(stats.submittedRows == samples.size());
+  CHECK(stats.persistedRows == samples.size());
+  CHECK(stats.pendingRows == 0);
+  CHECK(stats.batches == 8);
+  CHECK(stats.maxBatchRows == 4096);
+  CHECK_FALSE(stats.failed);
+  H5::H5File file(recording.path, H5F_ACC_RDONLY);
+  std::vector<int64_t> readback(samples.size());
+  for (const char* path : {"groups/g/time_ns", "groups/g/signals/v"}) {
+    auto dataset = file.openDataSet(path);
+    REQUIRE(dataset.getSpace().getSimpleExtentNpoints() == samples.size());
+    dataset.read(readback.data(), H5::PredType::NATIVE_INT64);
+    CHECK(readback == samples);
+  }
+}
+
+TEST_CASE("Synchronous HDF5 writes use caller columns without a queue") {
+  Recording recording;
+  Recorder recorder;
+  Options options;
+  options.synchronous = true;
+  options.queueBatches = 0;
+  options.deflate = 3;
+  REQUIRE(recorder.Open(recording.path, {{"g", {{"v", "", static_cast<const double*>(nullptr)}}}}, options));
+  std::vector<int64_t> times(1024);
+  std::vector<double> values(1024);
+  Column column = values.data();
+  for (size_t block = 0; block < 33; ++block) {
+    for (size_t i = 0; i < times.size(); ++i) {
+      times[i] = block * 1024 + i;
+      values[i] = times[i] + 0.25;
+    }
+    REQUIRE(recorder.Append(0, times.data(), block == 32 ? 7 : 1024, &column, 1) == Result::Accepted);
+  }
+  const auto stats = recorder.Stats();
+  CHECK(stats.bufferBytes == 0);
+  CHECK(stats.capacityRows == 0);
+  CHECK(stats.persistedRows == 32775);
+  CHECK(stats.batches == 33);
+  REQUIRE(recorder.Close());
+  H5::H5File file(recording.path, H5F_ACC_RDONLY);
+  auto dataset = file.openDataSet("groups/g/signals/v");
+  REQUIRE(dataset.getSpace().getSimpleExtentNpoints() == 32775);
+  values.resize(32775);
+  dataset.read(values.data(), H5::PredType::NATIVE_DOUBLE);
+  for (size_t i = 0; i < values.size(); ++i) REQUIRE(values[i] == i + 0.25);
 }

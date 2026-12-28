@@ -27,9 +27,21 @@ struct Options {
   std::map<std::string, std::string> metadata;
   bool                               overwrite  = false;
   size_t                             queueBytes = 0;
+  size_t writerRows = 4096;
+  unsigned latencyMs = 50;
+  unsigned flushMs = 0;
+  bool synchronous = false; // Write caller-owned columns directly during Append.
 };
 enum class Result { Accepted, Invalid, Full, Failed, Closed };
 struct Statistics {
+  uint64_t submittedRows = 0;
+  uint64_t batches = 0;
+  uint64_t maxBatchRows = 0;
+  uint64_t maxWriteNs = 0;
+  uint64_t pendingRows = 0;
+  size_t capacityRows = 0;
+  double rowsPerSecond = 0;
+  bool failed = false;
   uint64_t queuedRows           = 0;
   uint64_t peakRows             = 0;
   uint64_t acceptedRows         = 0;

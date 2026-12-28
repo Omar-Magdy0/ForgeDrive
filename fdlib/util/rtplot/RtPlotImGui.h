@@ -138,6 +138,7 @@ private:
   void              RecordingControls();
   Recording*        recording = nullptr;
   std::vector<bool> selected;
+  int bufferMiB = 64;
   char              destination[1024] = "signals.h5";
   std::string       lastExport;
   PlotId            exportPanel = 0;
