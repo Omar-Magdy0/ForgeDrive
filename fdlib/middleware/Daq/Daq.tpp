@@ -29,10 +29,9 @@ template <const auto& Streams, size_t S, size_t Len> bool StreamCodec<Streams, S
   const auto h    = head.load(std::memory_order_relaxed);
   const auto next = Next(h);
   const auto t    = tail.load(std::memory_order_acquire);
-  if (!Accept(next == t, h == t, counter)) return false;
+  if (!Accept(next == t, counter)) return false;
   WriteSample(h, sample, std::make_index_sequence<N>{});
-  Fd::AtomicGuard guard;
-  lastCounter = counter;
+  counters[h] = counter;
   head.store(next, std::memory_order_release);
   return true;
 }
@@ -61,10 +60,21 @@ template <const auto& Streams, size_t S, size_t Len> CodecEvent StreamCodec<Stre
   if (!target || batch.count > target) return CodecEvent::Error;
   if (!batch.count) {
     BatchState snapshot;
-    {
-      Fd::AtomicGuard guard;
-      Reserve(snapshot.i1, snapshot.c1, snapshot.i2, snapshot.c2);
-      snapshot.firstCounter = lastCounter;
+    Reserve(snapshot.i1, snapshot.c1, snapshot.i2, snapshot.c2);
+    // Only the reserved prefix is readable. A gap ends the current run even
+    // when the producer has already filled the slots after it.
+    const size_t available = snapshot.c1 + snapshot.c2;
+    if (available) {
+      snapshot.firstCounter = counters[snapshot.i1];
+      size_t slot = snapshot.i1;
+      for (size_t i = 1; i < available && i < target; ++i) {
+        slot = Next(slot);
+        if (counters[slot] == snapshot.firstCounter + uint32_t(i)) continue;
+        snapshot.c1 = std::min(snapshot.c1, i);
+        snapshot.c2 = i - snapshot.c1;
+        snapshot.endsAtGap = true;
+        break;
+      }
     }
     switch (BeginBatch(snapshot, now, target, out.capacity(), SyncSize())) {
     case BatchAction::Wait: return CodecEvent::None;

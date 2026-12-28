@@ -104,40 +104,62 @@ TEST_CASE("DAQ freezes both spans and commits only after all channels", "[daq]")
   REQUIRE(codec.Process(2, b.out) == Event::None);
   REQUIRE(codec.Process(5, b.out) == Event::None);
 }
-TEST_CASE("DAQ drops through drain and resynchronizes counters and rate", "[daq]") {
-  StreamCodec<streams, 1, 6> codec({2, 0, 0});
+TEST_CASE("DAQ resumes on the first freed slot and splits queued counter gaps", "[daq]") {
+  StreamCodec<streams, 1, 6> codec({2, 0, 2});
   Buffer                     b;
+  StreamDecoder              rx;
+  Byte                       storage[128];
+  REQUIRE(rx.Configure(1, single, 1, storage, sizeof storage));
   REQUIRE(codec.Process(0, b.out) == Event::Error);
   REQUIRE_FALSE(codec.SetSampleRate(0));
   REQUIRE(codec.SetSampleRate(50));
-  for (uint32_t i = 0; i < 5; ++i) REQUIRE(codec.Push({i}, 100 + i));
+  for (uint32_t i = 0; i < 5; ++i) REQUIRE(codec.Push({i}, UINT32_MAX - 2 + i));
   REQUIRE_FALSE(codec.Push({5}));
-  b.Frame(codec);
-  REQUIRE(ReadLE(b.bytes + 3, 4) == 100);
-  b.Frame(codec);
+  auto decode = [&](DecodeEvent event) {
+    b.Frame(codec);
+    REQUIRE(rx.Decode(b.bytes, b.out.size()) == event);
+  };
+  auto samples = [&](uint32_t first, uint32_t value, size_t count) {
+    decode(DecodeEvent::Complete);
+    REQUIRE(rx.FirstCounter() == first);
+    REQUIRE(rx.Count() == count);
+    for (size_t i = 0; i < count; ++i) {
+      uint32_t bits;
+      REQUIRE(rx.SampleBits(0, i, bits));
+      REQUIRE(bits == value + i);
+    }
+  };
+  decode(DecodeEvent::Sync);
+  samples(UINT32_MAX - 2, 0, 2);
   REQUIRE(codec.Size() == 3);
-  REQUIRE_FALSE(codec.Push({6}));
-  b.Frame(codec);
-  b.Frame(codec);
+  REQUIRE(codec.Push({6}));
+  REQUIRE(codec.Push({9}, 100));
+  REQUIRE_FALSE(codec.Push({10}));
+  samples(UINT32_MAX, 2, 2);
+  REQUIRE(codec.Push({11}));
+  samples(1, 4, 1);
+  decode(DecodeEvent::Sync);
+  samples(3, 6, 1);
+  decode(DecodeEvent::Sync);
+  samples(100, 9, 1);
+  REQUIRE(codec.Push({12}));
+  decode(DecodeEvent::Sync);
+  samples(102, 11, 2);
   REQUIRE(codec.Size() == 0);
   REQUIRE(codec.Dropped() == 2);
-  REQUIRE(codec.Push({7}));
-  REQUIRE_FALSE(codec.Push({9}, 109));
-  REQUIRE_FALSE(codec.Push({8}, 108));
-  b.Frame(codec);
-  b.Equals({16, 64, 4, 107, 0, 0, 0, 50, 0, 0, 0, 7, 0, 0, 0});
-  b.Frame(codec);
+  REQUIRE(rx.Stats().counterGaps == 3);
   REQUIRE(codec.SetSampleRate(100));
   REQUIRE(codec.Push({42}, 108));
-  b.Frame(codec);
-  b.Equals({16, 64, 6, 108, 0, 0, 0, 100, 0, 0, 0, 42, 0, 0, 0});
-  codec.ForceSync();
-  b.Frame(codec);
   REQUIRE(codec.Push({43}));
-  b.Frame(codec);
-  REQUIRE(b.bytes[1] == 64);
-  REQUIRE(ReadLE(b.bytes + 11, 4) == 42);
-  REQUIRE(codec.Dropped() == 4);
+  decode(DecodeEvent::Sync);
+  REQUIRE(rx.Rate() == 100);
+  codec.ForceSync();
+  samples(108, 42, 2);
+  REQUIRE(codec.Push({44}));
+  REQUIRE(codec.Push({45}));
+  decode(DecodeEvent::Sync);
+  REQUIRE(ReadLE(b.bytes + 11, 4) == 43);
+  samples(110, 44, 2);
 }
 TEST_CASE("DAQ integer round trips through raw, packed and sequence wrap", "[daq]") {
   StreamCodec<streams, 2, 37> codec({32, 0, 0});

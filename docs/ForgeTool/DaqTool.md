@@ -36,4 +36,13 @@ The receiver submits to HdfUtil before offering the batch to the display ring. I
 
 Use the [MCP](Mcp.md) tool daq with the connection ID. Status reports discovery, recording transitions, queue high water, accepted, persisted and dropped rows. Signals pages through metadata and per-stream diagnostics. Refresh restarts discovery. Select takes stream, channel and enabled as 0 or 1. Start takes path and optional batches for the writer queue. Poll status after start and stop.
 
+Use `daq` with `layout/save` or `layout/load` to save or restore one stream’s [scope layout](../middleware/utils/RtPlotImGui.md#layout-and-persistence). Supply the connection ID, zero-based stream index and JSON path. Relative paths resolve from ForgeTool’s working directory. Saving overwrites the destination. Loading applies the saved trigger settings and may rearm acquisition or clear retained history if decimation changes.
+
+```json
+{"action":"layout/save","id":"tcp:127.0.0.1:5001","stream":0,"path":"pwm.json"}
+```
+
+Both actions return the path in `id` and a status of `saved` or `loaded`. A failed load returns the scope error and preserves the current layout.
+
+
 Configure takes stream, channel and optional enabled, decimation, preUs, postUs and mode. Modes 0 through 3 select free, auto, normal and single acquisition. Recent returns up to 128 retained plot samples for a stream and channel, defaulting to 16. Display history can omit samples. Export takes a stream and path and uses the current plot acquisition with the recording selection. Use continuous recording for complete acquisition windows.

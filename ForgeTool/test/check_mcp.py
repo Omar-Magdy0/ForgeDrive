@@ -57,6 +57,7 @@ async def verify(listener):
             assert set(schemas["comm"]["properties"]["action"]["enum"]) == {
                 "list", "usb/discover", "usb/connect", "usb/disconnect", "tcp/connect", "tcp/disconnect"
             }
+            assert {"layout/save", "layout/load"} <= set(schemas["daq"]["properties"]["action"]["enum"])
             assert set(schemas["state"]["properties"]["action"]["enum"]) == {"summary", "gui", "comm"}
             assert (await call("comm", "list"))["items"] == []
             assert (await call("state", "gui"))["windows"] == []

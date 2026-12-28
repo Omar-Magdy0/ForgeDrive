@@ -26,7 +26,7 @@ flowchart LR
 
 ## Timing and deployment
 
-The initial configuration uses 20 kHz PWM and 4 kHz XMC. Check the applied configuration for runtime rates. The requested task periods are 1 ms for communication and 5 ms for control. DrainDaq budgets up to 12 processing attempts per pass. A call may return None while waiting for samples. Two consecutive idle results, a pending write or an error end the pass early.
+The initial configuration uses 20 kHz PWM and 4 kHz XMC. Check the applied configuration for runtime rates. The requested task periods are 1 ms for communication and 5 ms for control. DrainDaq budgets up to 12 processing attempts per pass. A call may return None while waiting for samples. Two consecutive idle results, a pending write or an error end the pass early. PWM targets 64 rows per batch to cover the 40 kHz maximum with five channels and six alternating attempts per pass. XMC targets 32 rows. Both retain the 2 ms partial-batch timeout.
 
 Both targets call FdDrv_Init and FdDrv_CCntInit before application setup. The generated drivers resolve device behavior. The application calls platform_init before Sys::init and platform_run afterward. The [Host launcher](@${fdBase}$@/ForgeDriveMC/platform/host/platform.cpp) keeps the simulation UI on the main thread and runs FreeRTOS on a worker. The [STM32 launcher](@${fdBase}$@/ForgeDriveMC/platform/STM32/platform.c) starts FreeRTOS directly.
 
@@ -57,7 +57,7 @@ The test compares raw model values with continuous recordings and a paused windo
 
 On both targets the communication task initializes USB once after scheduling starts. The shared FdDrv_Delay polls the [driver clock](../fdlib/driver/Drv.md#millisecond-clock). STM32 USB mode selection can therefore defer the lower-priority control task during startup. Keep scheduler interrupts enabled.
 
-The [FreeRTOS configuration](@${fdBase}$@/ForgeDriveMC/FreeRTOSConfig.h) enables the tick hook on both targets. Each hook passes 1 ms through `portTICK_PERIOD_MS` to FdDrv_IncTick. The [Host port](@${fdBase}$@/ForgeDriveMC/platform/HOST/port.cpp) processes scheduler ticks in a signal handler, so tick updates must remain lock-free. Revisit elapsed time accounting if the scheduler rate changes or tickless idle is enabled.
+The [FreeRTOS configuration](@${fdBase}$@/ForgeDriveMC/FreeRTOSConfig.h) enables the tick hook on both targets. Each hook passes 1 ms through `portTICK_PERIOD_MS` to FdDrv_IncTick. The [Host port](@${fdBase}$@/ForgeDriveMC/platform/host/port.cpp) counts pending simulation ticks with a lock-free atomic. The signal handler takes one snapshot and advances FreeRTOS once per elapsed tick before rescheduling. The SIL worker waits for the idle hook after each tick so ready tasks finish before the next simulated millisecond. The idle hook acknowledges completion without waiting. Scheduler shutdown releases the worker. Host delays can slow simulation relative to wall time. Tasks must yield rather than poll for future simulation ticks. Revisit elapsed time accounting if the scheduler rate changes or tickless idle is enabled.
 
 Follow [ownership](#ownership-and-concurrency) when sharing state. On the desktop, check [current receiver integration](../ForgeTool/index.md) before tracing a frame into a plot.
 
@@ -88,7 +88,7 @@ Stall transmission mid-frame, wrap the ring while a reservation is live, then re
 
 See [control numerics](../ControlNumerics.md) for conversions and axis signs. Device configuration lives in [FdDrvCfg.py](@${fdBase}$@/ForgeDriveMC/FdDrvCfg.py). For a peripheral change, [regenerate the drivers](CodeGeneration.md) and follow the selected template to the generated instance and its callback.
 
-[Sys.h](@${fdBase}$@/ForgeDriveMC/PmsmControl/Sys.h) owns stream order and channel descriptors. Check the tuple order at each Push when extending discovery. The five PWM fields take ten bytes per slot before state and alignment. See the [DAQ contract](../fdlib/middleware/Daq.md) for ring capacity, compression and loss.
+[Sys.h](@${fdBase}$@/ForgeDriveMC/PmsmControl/Sys.h) owns stream order and channel descriptors. Check the tuple order at each Push when extending discovery. The five PWM fields take ten bytes per slot plus four bytes for the tick counter, before state and alignment. See the [DAQ contract](../fdlib/middleware/Daq.md) for ring capacity, compression and loss.
 
 [Fdmc.proto](@${fdBase}$@/ForgeDriveMC/Fdmc/Fdmc.proto) imports services for [registry generation](CodeGeneration.md#rpc-registry-and-test-fixtures). The [StreamSync handler](@${fdBase}$@/ForgeDriveMC/PmsmControl/FdmcRpcDef.cpp) checks the packed byte range, extracts the stream and indexes the codec by that stream. It ignores the channel nibble. Thus 0x02 requests PWM and 0x10 requests XMC. Test an out-of-range stream and a value above 255 as well as valid requests. Distinguish dispatch success from the returned DAQ error.
 

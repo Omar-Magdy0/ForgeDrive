@@ -153,6 +153,14 @@ Json DaqCall(LaunchFdmc& tool, const Json& args) {
   if (i == UINT64_MAX) throw std::invalid_argument("Expected stream");
   auto& stream = daq.streams[i];
   auto& scope  = tool.Scope(i);
+  if (action == "layout/save" || action == "layout/load") {
+    Fields(args, {"id", "stream", "path"});
+    const auto path = String(args, "path");
+    if (path.find('\0') != std::string::npos) throw std::invalid_argument("Invalid layout path");
+    const bool save = action == "layout/save";
+    if (!(save ? scope.SaveLayout(path) : scope.LoadLayout(path))) throw std::runtime_error(scope.LayoutError());
+    return Status(path, save ? "saved" : "loaded");
+  }
   if (action == "export") {
     Fields(args, {"id", "stream", "path"});
     auto              path = String(args, "path");
@@ -208,13 +216,13 @@ Json DaqCall(LaunchFdmc& tool, const Json& args) {
 void ForgeTool::RegisterRpc(Mcp& mcp) {
   mcp.Register<DaqInput>("daq",
                          "id=connection. status, refresh, signals [offset,limit], select stream channel enabled (0/1), start path [batches], stop, recent "
-                         "stream channel [limit], configure stream channel [decimation,enabled], export stream path.",
+                         "stream channel [limit], configure stream channel [decimation,enabled], export, layout/save and layout/load each take stream path.",
                          [this](const Json& args) {
                            auto* tool = FindTool(String(args, "id"));
                            if (!tool) throw std::invalid_argument("Start a device window first");
                            return DaqCall(*tool, args);
                          },
-                         {"status", "refresh", "signals", "select", "start", "stop", "recent", "export", "configure"});
+                         {"status", "refresh", "signals", "select", "start", "stop", "recent", "export", "configure", "layout/save", "layout/load"});
   mcp.Register<
       RpcInput>("rpc",
                 "id=connection, name=method. search substring [limit,offset], describe/select exact, invoke exact with args object. Read history by operation.",

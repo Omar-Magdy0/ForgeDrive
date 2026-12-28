@@ -31,7 +31,9 @@ inline constexpr Daq::StreamInfo Streams[] = {
     {{"PWM"}, PwmChannels},
     {{"XMC"}, XmcChannels},
 };
-inline Daq::StreamCodec<Streams, 0, 256> pwmCodec;
+// At 40 kHz, six PWM attempts per millisecond cannot sustain five
+// channels in 32-row batches. Keep the partial-batch timeout at 2 ms.
+inline Daq::StreamCodec<Streams, 0, 256> pwmCodec{Daq::CodecConfig{.samplesPerBlock = 64}};
 inline Daq::StreamCodec<Streams, 1, 128> xmcCodec;
 void                                     onPmsmFault(void*, PmsmFault err);
 class Sys {

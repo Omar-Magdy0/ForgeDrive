@@ -18,7 +18,7 @@ FdDrv_Delay polls the shared counter. The [driver clock](../Drv.md#millisecond-c
 
 ## Usbxch
 
-[Usbxch.cpp](@${fdBase}$@/fdlib/driver/host/Usbxch.cpp) registers the shared [SilServer](@${fdBase}$@/fdlib/driver/host/SilServer.h) TCP port 5001. The atomic connection flag publishes the first accepted socket. It does not serialize replacement by a second peer or detect disconnection. Registration failure is logged. Write uses synchronous `write_some`, which can block or accept a prefix. WriteAvailable returns UINT32_MAX regardless of socket capacity. Flush returns zero.
+[Usbxch.cpp](@${fdBase}$@/fdlib/driver/host/Usbxch.cpp) registers the shared [SilServer](@${fdBase}$@/fdlib/driver/host/SilServer.h) TCP port 5001. The atomic connection flag publishes the first accepted socket. It does not serialize replacement by a second peer or detect disconnection. Registration failure is logged. Accepted sockets use nonblocking mode. Write uses `write_some` and can accept a prefix or return zero when the peer is stalled. The caller retains the unsent suffix for retry. WriteAvailable returns UINT32_MAX regardless of socket capacity. Flush returns zero.
 
 Update, ReadAvailable, ReadReserve and nonempty copying reads pull available TCP bytes into the configured RX ring. The ring holds up to `rxBufSz - 1` bytes. Excess input stays queued in TCP. ReadAvailable reports ring occupancy after polling. Reservations split at wraparound and partial commits retain the unread suffix. Clear discards the ring and drains the socket backlog observed at entry. It returns zero and leaves transmission alone.
 

@@ -68,6 +68,10 @@ public:
             }
             new_sock.set_option(asio::socket_base::send_buffer_size(tx_buf_kb * 1024), ec);
             new_sock.set_option(asio::socket_base::receive_buffer_size(rx_buf_kb * 1024), ec);
+            // A stalled peer must not block the SIL scheduler. The caller
+            // retains any unsent suffix and retries it on the next pass.
+            new_sock.non_blocking(true, ec);
+            if (ec) continue;
             if (chan->socket.is_open())
                 chan->socket.close();
             chan->socket = std::move(new_sock);

@@ -14,6 +14,6 @@ Retain registry-derived tuples and non-interleaved typed arrays. Publish all fie
 
 ## Consequences and reconsideration
 
-A delayed consumer holds all fields. Overflow drains the consecutive run before admitting new samples. Revisit the ownership model if independent clocks or multiple consumers become requirements.
+A delayed consumer holds all fields. Each slot also holds a 32-bit tick. This permits immediate reuse after overflow and lets the consumer split batches at gaps without a second sample buffer. Revisit the ownership model if independent clocks or multiple consumers become requirements.
 
 See the [producer contract](../Daq.md#producer-and-consumer-contract), [implementation](@${fdBase}$@/fdlib/middleware/Daq/Daq.tpp) and [framing decision](Framing.md).

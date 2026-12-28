@@ -46,6 +46,8 @@ if(FD_SIL_HDF)
     endif()
 endif()
 
+target_compile_definitions(fd_freertos PUBLIC FD_SIL_SCHEDULER)
+
 target_sources(fd_freertos PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/port.cpp
     ${FREERTOS_DIR}/portable/ThirdParty/GCC/Posix/utils/wait_for_event.c

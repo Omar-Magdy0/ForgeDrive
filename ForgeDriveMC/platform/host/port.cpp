@@ -61,6 +61,7 @@
 #include "Atomic.h"
 #include "SilTick.h"
 #include "portmacro.h"
+#include <atomic>
 #include <errno.h>
 #include <limits.h>
 #include <pthread.h>
@@ -108,7 +109,9 @@ static sigset_t            xSchedulerOriginalSignalMask;
 static pthread_t           hMainThread = (pthread_t)NULL;
 static volatile BaseType_t uxCriticalNesting;
 static BaseType_t          xSchedulerEnd = pdFALSE;
-static uint64_t            prvStartTimeNs;
+static FdAtomicU32         pendingTicks{};
+static std::atomic<bool>   tickOutstanding{};
+static std::atomic<bool>   schedulerStopping{};
 static pthread_key_t       xThreadKey = 0;
 /*-----------------------------------------------------------*/
 static void       prvSetupSignalsAndSchedulerPolicy(void);
@@ -257,6 +260,9 @@ void vPortEndScheduler(void) {
    * its loop to prevent data races on the thread key. */
   xIsFreeRTOSThread = prvIsFreeRTOSThread();
   /* Signal the scheduler to exit its loop. */
+  schedulerStopping.store(true);
+  tickOutstanding.store(false);
+  tickOutstanding.notify_one();
   xSchedulerEnd = pdTRUE;
   (void)pthread_kill(hMainThread, SIG_RESUME);
   /* Waiting to be deleted here. */
@@ -312,19 +318,29 @@ UBaseType_t xPortSetInterruptMask(void) {
 /*-----------------------------------------------------------*/
 void vPortClearInterruptMask(UBaseType_t uxMask) { (void)uxMask; }
 /*-----------------------------------------------------------*/
-static uint64_t prvGetTimeNs(void) { return SilTick::Instance().Now(); }
-/*-----------------------------------------------------------*/
-/* commented as part of the code below in vPortSystemTickHandler,
- * to adjust timing according to full demo requirements */
-/* static uint64_t prvTickCount; */
+// The idle task runs only after all work released by the tick has yielded.
+// Never wait in a signal handler or on the FreeRTOS task threads.
+void vApplicationIdleHook() {
+  if (tickOutstanding.load() && !FdAtomicU32_Load(&pendingTicks)) {
+    tickOutstanding.store(false);
+    tickOutstanding.notify_one();
+  }
+}
 static void prvTimerTickHandler() {
+  if (schedulerStopping.load()) return;
   /*
    * signal to the active task to cause tick handling or
    * preemption (if enabled)
    */
   Thread_t* thread = prvGetThreadFromTask(xTaskGetCurrentTaskHandle());
-  pthread_kill(thread->pthread, SIGALRM);
-  prvStartTimeNs = SilTick::Instance().Now();
+  // Standard signals can coalesce while the task is descheduled or masks
+  // interrupts. Count simulated ticks independently of the wake-up signal.
+  FdAtomicU32_FetchAdd(&pendingTicks, 1);
+  tickOutstanding.store(true);
+  if (schedulerStopping.load() || pthread_kill(thread->pthread, SIGALRM) != 0) return;
+  // Keep the SIL worker from advancing another millisecond while lcom or
+  // ctrl is still runnable. Wall time can slip without losing simulated ticks.
+  tickOutstanding.wait(true);
   SilTick::Instance().RegisterEvent(portTICK_RATE_MICROSECONDS * 1000ULL, prvTimerTickHandler);
 }
 /*-----------------------------------------------------------*/
@@ -333,8 +349,8 @@ static void prvTimerTickHandler() {
  * frequency.
  */
 void prvSetupTimerInterrupt(void) {
+  schedulerStopping.store(false);
   SilTick::Instance().RegisterEvent(portTICK_RATE_MICROSECONDS * 1000ULL, prvTimerTickHandler);
-  prvStartTimeNs = SilTick::Instance().Now();
 }
 /*-----------------------------------------------------------*/
 static void vPortSystemTickHandler(int sig) {
@@ -346,7 +362,13 @@ static void vPortSystemTickHandler(int sig) {
     (void)sig;
     uxCriticalNesting++; /* Signals are blocked in this signal handler. */
     pxThreadToSuspend = prvGetThreadFromTask(xTaskGetCurrentTaskHandle());
-    if (xTaskIncrementTick() != pdFALSE) {
+    // Take one snapshot so new arrivals cannot extend the handler indefinitely.
+    const uint32_t elapsed = FdAtomicU32_Exchange(&pendingTicks, 0);
+    BaseType_t switchRequired = pdFALSE;
+    for (uint32_t tick = 0; tick < elapsed; ++tick) {
+      if (xTaskIncrementTick() != pdFALSE) switchRequired = pdTRUE;
+    }
+    if (switchRequired != pdFALSE) {
       /* Select Next Task. */
       vTaskSwitchContext();
       pxThreadToResume = prvGetThreadFromTask(xTaskGetCurrentTaskHandle());

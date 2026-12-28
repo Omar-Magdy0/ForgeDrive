@@ -24,7 +24,7 @@ Every tool takes an `action`. The table gives the remaining arguments. The slash
 |---|---|---|
 | [comm](@${fdBase}$@/ForgeTool/CommMcp.cpp) | `list` active connections, `usb/discover`, `usb/connect` or `usb/disconnect` with `id`, `tcp/connect` with `address` and `port`, `tcp/disconnect` with `id` | Endpoint IDs, USB product names or connection status |
 | [launch](@${fdBase}$@/ForgeTool/LaunchablesMcp.cpp) | `list`, `start` or `stop` by connection `id` | Active IDs or window status. Current starts open ForgeDriveMC. |
-| [daq](DaqTool.md#automation) | Supply the connection ID. Inspect signals, configure plot and recording selection, start or stop recording, retrieve recent samples and export a capture. | Acquisition state, paged metadata, bounded samples or file path |
+| [daq](DaqTool.md#automation) | Supply the connection ID. Inspect signals, configure plot and recording selection, start or stop recording, retrieve recent samples, export a capture and save or load a stream layout. | Acquisition state, paged metadata, bounded samples or file path |
 | [rpc](@${fdBase}$@/ForgeTool/FdrpcMcp.cpp) | Supply `id` and `name`. Use `search` for a substring, `describe` for fields, `select` for GUI selection or `invoke` with an `args` object. | Full names, argument metadata, selection or pending operation ID |
 | [state](@${fdBase}$@/ForgeTool/LaunchablesMcp.cpp) | `summary`, `gui` or `comm` | Application overview, GUI context or communication state |
 | [history](@${fdBase}$@/ForgeTool/ToolRegistration.cpp) | `list` with optional `component`, `after`, `limit`. Use `get` with operation `id` and optional `diagnostics: true`. | Recent rows or one operation with its available arguments and result |

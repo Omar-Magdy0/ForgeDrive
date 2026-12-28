@@ -52,6 +52,7 @@ struct BatchState {
   size_t   i1 = 0, c1 = 0, i2 = 0, c2 = 0;
   size_t   count = 0, nextChannel = 0;
   uint32_t firstCounter = 0;
+  bool     endsAtGap    = false;
 };
 struct StreamCodecBase {
   explicit StreamCodecBase(CodecConfig config = {}) : config(config) {}
@@ -62,11 +63,9 @@ protected:
   const CodecConfig config;
   BatchState        batch;
   uint32_t          sampleRate   = 0;
-  uint32_t          lastCounter  = 0; // Published with head under AtomicGuard.
   uint32_t          producerNext = 0;
-  bool              draining     = false;
   bool              reseed       = true;
-  bool              Accept(bool full, bool empty, uint32_t counter);
+  bool              Accept(bool full, uint32_t counter);
   size_t            Target(size_t capacity, size_t usable, size_t width) const;
   enum class BatchAction { Wait, Sync, Samples, Error };
   BatchAction BeginBatch(BatchState& snapshot, uint32_t now, size_t target, size_t capacity, size_t syncSize);
@@ -127,6 +126,7 @@ private:
   static constexpr size_t SyncSize();
   static_assert(SyncSize() && SyncSize() <= MaxPayload, "Unsupported DAQ format or compression");
   Storage                       buff;
+  etl::array<uint32_t, bufLen>  counters;
   etl::array<PredictorState, N> predictor{};
   Fd::Atomic<size_t>            head{0}, tail{0};
   template <size_t... I> void   Seed(std::index_sequence<I...>);

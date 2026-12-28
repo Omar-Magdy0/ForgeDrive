@@ -107,11 +107,10 @@ bool Pack(Payload& out, const Samples& samples, size_t count, const ChannelInfo&
 } // namespace
 size_t StreamCodecBase::Dropped() const { return dropped.load(); }
 void   StreamCodecBase::ForceSync() { forced = true; }
-bool   StreamCodecBase::Accept(bool full, bool empty, uint32_t counter) {
+bool   StreamCodecBase::Accept(bool full, uint32_t counter) {
   producerNext = counter + 1u;
-  draining     = full || (!empty && (draining || counter != lastCounter + 1u));
-  if (draining) dropped.store(dropped.load() + 1);
-  return !draining;
+  if (full) dropped.store(dropped.load() + 1);
+  return !full;
 }
 size_t StreamCodecBase::Target(size_t capacity, size_t usable, size_t width) const {
   if (!sampleRate || capacity < 3 || config.samplesPerBlock > 64) return 0;
@@ -123,13 +122,10 @@ StreamCodecBase::BatchAction StreamCodecBase::BeginBatch(BatchState& snapshot, u
     waiting = false;
     return BatchAction::Wait;
   }
-  // The guarded snapshot contains the newest counter. Derive the oldest
-  // before clipping the reservation to the batch size.
-  snapshot.firstCounter -= uint32_t(available - 1);
   const bool reset       = reseed || snapshot.firstCounter != expected;
   const bool sync        = reset || forced || (config.blocksPerSync && blocks >= config.blocksPerSync);
   if (sync && capacity < syncSize) return BatchAction::Error;
-  if (available < target) {
+  if (available < target && !snapshot.endsAtGap) {
     if (!waiting) pendingSince = now;
     waiting = true;
     if (now - pendingSince < config.maxLatency_ms) return BatchAction::Wait;

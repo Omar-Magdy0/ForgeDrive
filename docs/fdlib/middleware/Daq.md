@@ -85,7 +85,7 @@ For manual consumption, `Reserve(i1,c1,i2,c2)` returns two index/count pairs in 
 
 The effective target is the minimum of the requested count, usable ring slots and `floor((min(out.capacity(), 254) - 3) / widestChannelBytes)`. The buffer must also fit each required Sync. Keep its capacity constant across calls. A smaller buffer cannot shrink an active batch.
 
-The consumer snapshots the published head and newest counter together under `Fd::AtomicGuard`. For a nonempty snapshot, the oldest tick is `lastCounter - (available - 1)` modulo 2³². This calculation uses the entire queue before clipping. The chosen spans stay reserved until the last channel's payload is produced.
+The producer stores a 32-bit counter alongside each tuple before publishing the head. The consumer reads the oldest counter and checks at most one target batch for consecutive ticks modulo 2³². The chosen spans stay reserved until the last channel’s payload is produced. A known gap ends a partial batch immediately.
 
 ### Handle each event
 
@@ -97,7 +97,7 @@ The consumer snapshots the published head and newest counter together under `Fd:
 
 ### Overflow and rate changes
 
-A full ring or a nonconsecutive tick arriving while data is queued starts a drain. The producer rejects all attempts until the ring is empty, even if individual slots become free. This keeps queued ticks consecutive without storing per-sample counters. A new run whose first tick differs from the expected tick causes a fresh Sync.
+A full ring rejects the incoming tick. The next push can use any released slot. A discontinuity splits the queued data into consecutive runs. The consumer emits a fresh Sync before the next run, including when a counter jumps while space is available. Counter storage costs four bytes per allocated slot.
 
 To change rates, pause capture, finish pending writes and drain old samples through the final channel. Call `SetSampleRate` and resume only on success. The next Sync carries the new rate. Counter and sequence arithmetic wrap independently.
 
