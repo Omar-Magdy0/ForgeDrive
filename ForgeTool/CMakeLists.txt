@@ -70,6 +70,7 @@ set_source_files_properties(Mcp.cpp PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Debug
 add_executable(${PROJECT_NAME}
     ${CMAKE_SOURCE_DIR}/ForgeTool.cpp
     DaqTool.cpp
+    DaqToolSession.cpp
     Mcp.cpp
     Comm.cpp
     ToolRegistration.cpp
@@ -82,7 +83,7 @@ add_executable(${PROJECT_NAME}
     ${CMAKE_SOURCE_DIR}/LaunchablesPage.cpp
     ${CMAKE_SOURCE_DIR}/FdrpcTool.cpp
     ${CMAKE_SOURCE_DIR}/Fdmc/Fdmc.cpp
-    ${CMAKE_SOURCE_DIR}/Fdmc/DaqReceiver.cpp
+    ${CMAKE_SOURCE_DIR}/DaqReceiver.cpp
     ${MIDDLEWARE_SRC}
     ${IMGUI_SRC}
     ${CORE_SRC}

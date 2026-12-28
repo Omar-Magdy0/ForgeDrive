@@ -1,5 +1,5 @@
 #pragma once
-#include "Fdmc/DaqReceiver.h"
+#include "DaqReceiver.h"
 #include "HdfUtil.h"
 #include "Ring.h"
 #include "util/rtplot/RtPlot.h"
@@ -9,6 +9,7 @@
 // One receiver thread, one control thread. Publish only after Configure.
 class DaqTool {
 public:
+  class Session;
   using Clock = std::chrono::steady_clock;
   struct Stream {
     std::atomic<uint64_t>         rows{}, missing{}, discontinuities{}, skipped{};

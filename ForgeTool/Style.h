@@ -128,9 +128,9 @@ struct ForgeStyle {
     s.Colors[ImGuiCol_Border]       = colors.Border;
     s.Colors[ImGuiCol_BorderShadow] = colors.Shadow;
     // ---------- Frames ----------
-    s.Colors[ImGuiCol_FrameBg]        = colors.A1.Base;
-    s.Colors[ImGuiCol_FrameBgHovered] = colors.A1.Hover;
-    s.Colors[ImGuiCol_FrameBgActive]  = colors.A1.Selected;
+    s.Colors[ImGuiCol_FrameBg]        = colors.A3.Base;
+    s.Colors[ImGuiCol_FrameBgHovered] = colors.A3.Hover;
+    s.Colors[ImGuiCol_FrameBgActive]  = colors.A3.Selected;
     // ---------- Buttons ----------
     s.Colors[ImGuiCol_Button]        = colors.A3.Base;
     s.Colors[ImGuiCol_ButtonHovered] = colors.A3.Hover;
@@ -297,6 +297,9 @@ inline bool CardBegin(ImGuiID id, const ForgeStyle& style, bool& selected, ImVec
   ImGui::PushStyleColor(ImGuiCol_Button, style.colors.A4.Base);
   ImGui::PushStyleColor(ImGuiCol_ButtonHovered, style.colors.A4.Hover);
   ImGui::PushStyleColor(ImGuiCol_ButtonActive, style.colors.A4.Selected);
+  ImGui::PushStyleColor(ImGuiCol_FrameBg, style.colors.A4.Base);
+  ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, style.colors.A4.Hover);
+  ImGui::PushStyleColor(ImGuiCol_FrameBgActive, style.colors.A4.Selected);
   if (ImGui::BeginChild(id, size, cf, wf)) {
     bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
     bool clicked = hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
@@ -319,7 +322,7 @@ inline bool CardBegin(ImGuiID id, const ForgeStyle& style, ImVec2 size = ImVec2(
 }
 inline void CardEnd() {
   ImGui::PopStyleVar();
-  ImGui::PopStyleColor(3);
+  ImGui::PopStyleColor(6);
   ImGui::EndChild();
 }
 #include <algorithm>

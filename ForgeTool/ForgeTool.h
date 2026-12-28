@@ -112,7 +112,7 @@ protected:
   ImGuiViewport*    viewport;
 public:
   Launchable(ForgeTool& fg_, std::string launchableName_, std::string name_)
-      : fg(fg_), windowName(launchableName_ + ":" + name_ + "##" + std::to_string(reinterpret_cast<std::uintptr_t>(this))), resource(std::move(name_)) {}
+      : fg(fg_), windowName(launchableName_ + ":" + name_ + "##" + name_), resource(std::move(name_)) {}
   virtual ~Launchable()           = default;
   virtual void       RenderImpl() = 0;
   virtual void       Poll() {}

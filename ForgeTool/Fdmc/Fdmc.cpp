@@ -1,7 +1,7 @@
 #include "Fdmc.h"
 #include "Abf.h"
-#include <ImGuiFileDialog.h>
-#include <cstdio>
+#include <imgui_internal.h>
+#include <span>
 void LaunchFdmc::FrameHdl(uint8_t id, std::span<uint8_t> data) {
   if (id == AbfId_Rpc) {
     Reply reply{};
@@ -9,7 +9,7 @@ void LaunchFdmc::FrameHdl(uint8_t id, std::span<uint8_t> data) {
     std::copy(data.begin(), data.end(), reply.data);
     if (!incoming.Push(reply)) overflow = true;
   } else if (id == AbfId_DaqCodec) {
-    if (auto tool = acquisition.load()) tool->Receive(data.data(), data.size());
+    daq.Receive(data);
   }
 }
 bool LaunchFdmc::Attach(IComm* connection) {
@@ -53,7 +53,7 @@ void LaunchFdmc::Receive(std::stop_token stop) {
         const auto header = Abf_HdrDecode(frame.hdr);
         FrameHdl(header.id, {frame.bBuf, header.sz});
       } else if (event == AbfReadEvent_Err) {
-        if (auto tool = acquisition.load()) tool->Lost();
+        daq.Lost();
       }
     }
   }
@@ -68,70 +68,7 @@ void LaunchFdmc::Poll() {
   Reply reply;
   while (incoming.Pop(reply)) rpctool.Process({reply.data, reply.size});
   rpctool.Update();
-  daq->UpdateRecording();
-  Discover();
-}
-bool LaunchFdmc::Refresh() {
-  if (rpctool.Busy() || daq->Busy() || daq->Recording()) return false;
-  acquisition.store(nullptr);
-  plotting = {};
-  for (auto& view : views) view = {};
-  daq        = std::make_shared<DaqTool>();
-  sync       = 0;
-  syncFailed = false;
-  return true;
-}
-void LaunchFdmc::Discover() {
-  auto& registry = daq->registry;
-  if (DiscoveryFailed() || rpctool.Busy()) return;
-  if (registry.Ready() && !acquisition.load()) {
-    daq->Configure([](unsigned id, const DaqChannel& ch, uint32_t bits) {
-      if (id == 4 && ch.format == DaqFormat_Int16) bits &= 0x7fff;
-      if (id == 17 && ch.format == DaqFormat_Int32) bits &= 0x7fffffff;
-      return DaqTool::Physical(id, ch, bits);
-    });
-    acquisition.store(daq);
-    if (registry.Count()) {
-      for (size_t i = 0; i < registry.Count(); ++i) {
-        auto& view              = views[i];
-        view.capture            = std::make_unique<RtPlot::Recording>(*daq->streams[i].plot);
-        view.scope              = std::make_unique<RtPlot::Scope>(*view.capture);
-        view.scope->captureOnly = true;
-      }
-      plotting = std::jthread([tool = daq](std::stop_token stop) {
-        while (!stop.stop_requested()) {
-          tool->UpdatePlot();
-          std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        }
-      });
-    }
-  }
-  if (registry.Ready() && sync >= registry.Count()) return;
-  const auto  method  = registry.Method();
-  const char* name    = method == 8000 ? "Daq.GetRegistry" : method == 8001 ? "Daq.GetStream" : method == 8002 ? "Daq.GetChannel" : "Daq.StreamSync";
-  const auto  matches = rpctool.Search(name, true);
-  if (matches.size() != 1) {
-    syncFailed = true;
-    return;
-  }
-  try {
-    const auto address = method ? registry.Address() : Daq::DaqMakeId(sync, 0);
-    rpctool.Prepare(matches.front(), method == 8000 ? "{}" : R"({"daqId":)" + std::to_string(address) + "}");
-    rpctool.OnReply([this, method](const FdrpcTool::Message* result) {
-      if (!result) {
-        syncFailed = true;
-        return;
-      }
-      auto bytes = result->SerializeAsString();
-      if (method) daq->registry.Descriptor(reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size());
-      else if (bytes.empty()) ++sync;
-      else syncFailed = true;
-    });
-    Send(true);
-  } catch (const std::exception& e) {
-    syncFailed = true;
-    daq->error = e.what();
-  }
+  daq.Poll();
 }
 void LaunchFdmc::Send(bool byName) {
   if (!rpctool.Call(tx_buf, byName)) throw std::runtime_error("Cannot encode RPC or busy");
@@ -147,174 +84,193 @@ void LaunchFdmc::Send(bool byName) {
     throw std::runtime_error("Transport write failed");
   }
 }
-void LaunchFdmc::RenderImpl() {
-  if (!ImGui::BeginTabBar("Tools")) return;
-  if (ImGui::BeginTabItem("DAQ")) {
-    RenderDaq();
-    ImGui::EndTabItem();
-  }
-  if (ImGui::BeginTabItem("RPC")) {
-    const float spacing       = ImGui::GetStyle().ItemSpacing.x;
-    const auto  avail         = ImGui::GetContentRegionAvail();
-    const float minWidth      = 300.0f;
-    const auto  renderRequest = [this](ImVec2 size) {
-      if (rpctool.RenderRpcEx(size)) try {
-          Send();
-        } catch (const std::exception& e) { fg.SetStatus(Style().colors.Error, e.what()); }
-    };
-    if (avail.x >= 2.0f * minWidth + spacing) {
-      // Horizontal
-      const float width = (avail.x - spacing) * 0.5f;
-      renderRequest(ImVec2(width, 0));
-      ImGui::SameLine();
-      rpctool.RenderRpcRet(ImVec2(width, 0));
-    } else {
-      // Vertical
-      renderRequest(ImVec2(0, avail.y * 0.5f));
-      ImGui::Separator();
-      rpctool.RenderRpcRet(ImVec2(0, 0));
-    }
-    ImGui::EndTabItem();
-  }
-  ImGui::EndTabBar();
+namespace {
+struct Panel {
+  std::string name;
+  bool& shown;
+};
+
+ImGuiWindowClass RegionClass(ImGuiID region) {
+  ImGuiWindowClass result;
+  result.ClassId = region;
+  result.DockingAllowUnclassed = false;
+  return result;
 }
-void LaunchFdmc::RenderDaq() {
-  if (ImGui::Button("Refresh registry")) Refresh();
-  if (DiscoveryFailed()) ImGui::TextUnformatted("DAQ discovery or synchronization failed");
-  if (!daq->configured || !daq->registry.Count()) {
-    ImGui::TextUnformatted(daq->registry.Ready() ? "No streams" : "Discovering streams");
+
+void ReclaimEmptySpace(ImGuiDockNode* root) {
+  // ImGui keeps the central leaf visible even when its last tab moves elsewhere.
+  ImGuiDockNode* empty = nullptr;
+  ImGuiDockNode* occupied = nullptr;
+  const auto visit = [&](auto&& self, ImGuiDockNode* node) -> void {
+    if (node->IsSplitNode()) {
+      self(self, node->ChildNodes[0]);
+      self(self, node->ChildNodes[1]);
+    } else if (node->IsCentralNode() && node->IsEmpty()) {
+      empty = node;
+    } else if (!node->IsEmpty()) {
+      occupied = node;
+    }
+  };
+  visit(visit, root);
+  if (!empty || !occupied) return;
+  empty->SetLocalFlags(empty->LocalFlags & ~ImGuiDockNodeFlags_CentralNode);
+  occupied->SetLocalFlags(occupied->LocalFlags | ImGuiDockNodeFlags_CentralNode);
+  ImGui::DockBuilderRemoveNode(empty->ID);
+}
+
+void DockRegion(ImGuiID region, ImGuiDir direction, const std::string& first, const std::string& second) {
+  if (auto* root = ImGui::DockBuilderGetNode(region)) {
+    ReclaimEmptySpace(root);
+  } else {
+    ImGui::DockBuilderAddNode(region, ImGuiDockNodeFlags_DockSpace);
+    ImGui::DockBuilderSetNodeSize(region, ImGui::GetContentRegionAvail());
+    ImGuiID a, b;
+    ImGui::DockBuilderSplitNode(region, direction, 0.5f, &a, &b);
+    ImGui::DockBuilderDockWindow(first.c_str(), a);
+    ImGui::DockBuilderDockWindow(second.c_str(), b);
+    ImGui::DockBuilderFinish(region);
+  }
+  const auto cls = RegionClass(region);
+  ImGui::DockSpace(region, {}, ImGuiDockNodeFlags_NoUndocking, &cls);
+}
+
+bool BeginPanel(ImGuiID region, const Panel& panel) {
+  // Reject stale floating or foreign placements before Begin can create a platform window.
+  const auto* window = ImGui::FindWindowByName(panel.name.c_str());
+  const auto* settings = window ? nullptr : ImGui::FindWindowSettingsByID(ImHashStr(panel.name.c_str()));
+  const ImGuiID dock = window ? window->DockId : (settings ? settings->DockId : 0);
+  auto* node = ImGui::DockBuilderGetNode(dock);
+  if (!node || !node->IsLeafNode() || ImGui::DockNodeGetRootNode(node)->ID != region) {
+    node = ImGui::DockBuilderGetCentralNode(region);
+    if (!node) {
+      node = ImGui::DockBuilderGetNode(region);
+      while (node->IsSplitNode()) node = node->ChildNodes[0];
+    }
+    ImGui::SetNextWindowDockID(node->ID, ImGuiCond_Always);
+  }
+  const auto cls = RegionClass(region);
+  ImGui::SetNextWindowClass(&cls);
+  ImGui::SetNextWindowViewport(ImGui::GetWindowViewport()->ID);
+  return ImGui::Begin(panel.name.c_str(), &panel.shown, ImGuiWindowFlags_NoMove);
+}
+
+// Native tab dragging starts by undocking. Offer the same split and tab operations
+// through the menu while keeping both source and destination inside one dockspace.
+void LayoutMenu(const char* label, ImGuiID region, std::span<const Panel> panels) {
+  if (!ImGui::BeginMenu(label)) return;
+  for (const auto& source : panels) {
+    if (!source.shown || !ImGui::BeginMenu(source.name.c_str())) continue;
+    for (const auto& target : panels) {
+      if (&source == &target || !target.shown || !ImGui::BeginMenu(target.name.c_str())) continue;
+      auto* from = ImGui::FindWindowByName(source.name.c_str());
+      auto* to = ImGui::FindWindowByName(target.name.c_str());
+      if (from && to && from->DockNode && to->DockNode &&
+          ImGui::DockNodeGetRootNode(from->DockNode)->ID == region && ImGui::DockNodeGetRootNode(to->DockNode)->ID == region) {
+        const auto move = [&](const char* action, ImGuiDir direction) {
+          if (!ImGui::MenuItem(action, nullptr, false, direction != ImGuiDir_None || from->DockId != to->DockId)) return;
+          // Removing the last tab can merge nodes and change the target's ID.
+          ImGui::DockBuilderDockWindow(source.name.c_str(), 0);
+          ImGuiID destination = to->DockId;
+          if (direction != ImGuiDir_None)
+            destination = ImGui::DockBuilderSplitNode(destination, direction, 0.5f, nullptr, nullptr);
+          ImGui::DockBuilderDockWindow(source.name.c_str(), destination);
+          ImGui::DockBuilderFinish(region);
+        };
+        move("Group as tabs", ImGuiDir_None);
+        move("Left of", ImGuiDir_Left);
+        move("Right of", ImGuiDir_Right);
+        move("Above", ImGuiDir_Up);
+        move("Below", ImGuiDir_Down);
+      }
+      ImGui::EndMenu();
+    }
+    ImGui::EndMenu();
+  }
+  ImGui::EndMenu();
+}
+} // namespace
+
+void LaunchFdmc::RenderImpl() {
+  const ImGuiID tools = ImGui::GetID("Tools");
+  const ImGuiID plots = ImGui::GetID("Visualization");
+  const auto available = ImGui::GetContentRegionAvail();
+  const float width = available.x - ImGui::GetStyle().ItemSpacing.x;
+  if (!visible || available.y <= 0 || width < 200) {
+    for (ImGuiID region : {tools, plots})
+      if (ImGui::DockBuilderGetNode(region)) ImGui::DockSpace(region, {}, ImGuiDockNodeFlags_KeepAliveOnly);
     return;
   }
-  auto stats = daq->Stats();
-  const auto packets = daq->packets.load();
-  const auto errors = daq->errors.load();
-  const auto waiting = daq->waiting.load();
-  const auto plotted = daq->plotted.load();
-  ImGui::Text("Packets %s  Errors %s  Waiting %s  Displayed rows %s", RtPlot::FormatCount(packets).c_str(), RtPlot::FormatCount(errors).c_str(),
-              RtPlot::FormatCount(waiting).c_str(), RtPlot::FormatCount(plotted).c_str());
-  if (ImGui::IsItemHovered())
-    ImGui::SetTooltip("Packets %llu  Errors %llu  Waiting %llu  Displayed rows %llu", (unsigned long long)packets, (unsigned long long)errors,
-                      (unsigned long long)waiting, (unsigned long long)plotted);
-  const bool active = daq->Recording();
-  const bool busy = daq->Busy();
+
+  const auto panelName = [this](const char* title, const std::string& id) {
+    return std::string(title) + "###" + windowName + "/" + id;
+  };
+  const Panel controls[] = {{panelName("DAQ", "daq"), showDaq}, {panelName("RPC", "rpc"), showRpc}};
+  const auto plotName = [&](size_t i) {
+    return panelName(i < daq.StreamCount() ? daq.StreamName(i) : "Plot", "plot/" + std::to_string(i));
+  };
+  std::vector<Panel> streams;
+  streams.reserve(daq.StreamCount());
+  for (size_t i = 0; i < daq.StreamCount(); ++i) streams.push_back({plotName(i), showPlots[i]});
+
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(100, 100));
+  if (ImGui::BeginMenuBar()) {
+    if (ImGui::BeginMenu("View")) {
+      for (const auto& panel : controls) ImGui::MenuItem(panel.name.c_str(), nullptr, &panel.shown);
+      ImGui::Separator();
+      for (const auto& panel : streams) ImGui::MenuItem(panel.name.c_str(), nullptr, &panel.shown);
+      ImGui::EndMenu();
+    }
+    if (ImGui::BeginMenu("Layout")) {
+      LayoutMenu("Tools", tools, controls);
+      LayoutMenu("Visualization", plots, streams);
+      ImGui::EndMenu();
+    }
+    ImGui::EndMenuBar();
+  }
+
+  ImGui::SetNextWindowSizeConstraints({100, 0}, {width - 100, FLT_MAX});
+  ImGui::BeginChild("Tool region", {width * 0.25f, 0}, ImGuiChildFlags_ResizeX, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+  DockRegion(tools, ImGuiDir_Up, controls[0].name, controls[1].name);
+  ImGui::EndChild();
   ImGui::SameLine();
-  if (ImGui::Button("Recording")) ImGui::OpenPopup("Recording");
-  if (active) {
-    ImGui::SameLine();
-    if (ImGui::Button("Stop recording")) daq->Stop();
-    ImGui::SameLine();
-    ImGui::Text("%.5g s", std::chrono::duration<double>(DaqTool::Clock::now() - daq->recordingStart).count());
-  } else if (busy) {
-    ImGui::SameLine();
-    ImGui::TextUnformatted("Updating recording");
+  DockRegion(plots, ImGuiDir_Left, plotName(0), plotName(1));
+  ImGui::PopStyleVar();
+
+  if (showDaq) {
+    if (BeginPanel(tools, controls[0])) daq.DrawControls(Style());
+    ImGui::End();
   }
-  if (stats.capacityRows) {
+  if (showRpc) {
+    if (BeginPanel(tools, controls[1])) DrawRpc();
+    ImGui::End();
+  }
+  for (size_t i = 0; i < streams.size(); ++i) {
+    if (!streams[i].shown) continue;
+    if (BeginPanel(plots, streams[i])) daq.DrawPlots(i);
+    ImGui::End();
+  }
+}
+
+void LaunchFdmc::DrawRpc() {
+  const float spacing       = ImGui::GetStyle().ItemSpacing.x;
+  const auto  avail         = ImGui::GetContentRegionAvail();
+  const float minWidth      = 300.0f;
+  const auto  renderRequest = [this](ImVec2 size) {
+    if (!rpctool.RenderRpcEx(size)) return;
+    try {
+      Send();
+    } catch (const std::exception& e) { fg.SetStatus(Style().colors.Error, e.what()); }
+  };
+  if (avail.x >= 2.0f * minWidth + spacing) {
+    // Horizontal
+    const float width = (avail.x - spacing) * 0.5f;
+    renderRequest(ImVec2(width, 0));
     ImGui::SameLine();
-    ImGui::Text("Written %s  Dropped %s  Queue %.1f%%", RtPlot::FormatCount(stats.persistedRows).c_str(),
-                RtPlot::FormatCount(stats.droppedRows).c_str(), 100.0 * stats.queuedRows / stats.capacityRows);
-    if (ImGui::IsItemHovered())
-      ImGui::SetTooltip("Accepted %llu  Written %llu  Dropped %llu\nQueue %llu / %zu  Peak %llu  %.0f rows/s",
-                        (unsigned long long)stats.acceptedRows, (unsigned long long)stats.persistedRows, (unsigned long long)stats.droppedRows,
-                        (unsigned long long)stats.queuedRows, stats.capacityRows, (unsigned long long)stats.peakRows, stats.rowsPerSecond);
-  }
-  const auto key = "DAQ recording path##" + std::to_string(ImGui::GetID("path"));
-  auto* dialog = ImGuiFileDialog::Instance();
-  if (ImGui::BeginPopup("Recording")) {
-    ImGui::BeginDisabled(active || busy);
-    ImGui::SetNextItemWidth(260);
-    ImGui::InputText("##destination", destination, sizeof destination);
-    ImGui::SameLine();
-    if (ImGui::Button("Browse")) {
-      IGFD::FileDialogConfig config;
-      config.path = ".";
-      config.fileName = "daq.h5";
-      config.flags = ImGuiFileDialogFlags_Modal;
-      dialog->OpenDialog(key, "Select a new HDF5 file", ".h5", config);
-    }
-    size_t selected = 0;
-    for (size_t i = 0; i < daq->registry.Count(); ++i)
-      for (size_t j = 0; j < daq->registry[i].desc.channelCount; ++j) selected += daq->streams[i].selected[j];
-    ImGui::SetNextItemWidth(180);
-    const auto label = std::to_string(selected) + " selected";
-    if (ImGui::BeginCombo("Record signals", label.c_str())) {
-      for (size_t i = 0; i < daq->registry.Count(); ++i) {
-        const auto& source = daq->registry[i];
-        ImGui::PushID(int(i));
-        ImGui::SeparatorText(source.desc.name);
-        for (size_t j = 0; j < source.desc.channelCount; ++j) {
-          ImGui::PushID(int(j));
-          ImGui::Checkbox(source.channels[j].name, &daq->streams[i].selected[j]);
-          ImGui::PopID();
-        }
-        ImGui::PopID();
-      }
-      ImGui::EndCombo();
-    }
-    ImGui::SetNextItemWidth(120);
-    ImGui::InputInt("Buffer seconds", &bufferSeconds);
-    bufferSeconds = std::clamp(bufferSeconds, 1, 60);
-    size_t maxRate = 0, width = 0, throughput = 0;
-    for (size_t i = 0; i < daq->registry.Count(); ++i) {
-      const auto& stream = daq->streams[i];
-      size_t channels = 0;
-      for (size_t j = 0; j < daq->registry[i].desc.channelCount; ++j) channels += stream.selected[j];
-      if (!channels) continue;
-      const size_t row = 17 + 4 * channels;
-      const size_t rate = stream.rate.load();
-      width += row;
-      throughput += row * rate;
-      maxRate = std::max(maxRate, rate);
-    }
-    const size_t batches = std::clamp<size_t>((maxRate * bufferSeconds + 1023) / 1024, 8, 1024);
-    ImGui::Text("Estimated %.2f MiB  %.2f MiB/s", (batches * 1024 + 1) * width / 1048576.0, throughput / 1048576.0);
-    ImGui::BeginDisabled(!selected || !destination[0]);
-    if (ImGui::Button("Start recording") && daq->Start(destination, batches)) ImGui::CloseCurrentPopup();
-    ImGui::EndDisabled();
-    ImGui::EndDisabled();
-    ImGui::EndPopup();
-  }
-  if (dialog->Display(key)) {
-    if (dialog->IsOk() && !active && !busy) {
-      const auto path = dialog->GetFilePathName();
-      if (path.size() < sizeof destination) std::snprintf(destination, sizeof destination, "%s", path.c_str());
-      else destination[0] = 0;
-    }
-    dialog->Close();
-  }
-  if (!daq->error.empty()) ImGui::TextWrapped("%s", daq->error.c_str());
-  for (size_t i = 0; i < daq->registry.Count(); ++i) {
-    auto& stream = daq->streams[i];
-    auto& source = daq->registry[i];
-    ImGui::PushID(int(i));
-    const auto rows = stream.rows.load();
-    const auto missing = stream.missing.load();
-    const auto skipped = stream.skipped.load();
-    const bool open = ImGui::TreeNode(source.desc.name, "%s  %s Hz  Rows %s  Missing %s  Display skips %s", source.desc.name,
-                                      RtPlot::FormatCount(stream.rate.load()).c_str(), RtPlot::FormatCount(rows).c_str(),
-                                      RtPlot::FormatCount(missing).c_str(), RtPlot::FormatCount(skipped).c_str());
-    if (ImGui::IsItemHovered())
-      ImGui::SetTooltip("Rows %llu  Missing %llu  Display skips %llu", (unsigned long long)rows, (unsigned long long)missing, (unsigned long long)skipped);
-    if (open) {
-      for (size_t j = 0; j < source.desc.channelCount; ++j) {
-        ImGui::PushID(int(j));
-        const auto& ch = source.channels[j];
-        ImGui::Text("%s [%s]  Format %d  Scale %s  Offset %s", ch.name, ch.unit, ch.format, RtPlot::FormatNumber(ch.scale).c_str(), RtPlot::FormatNumber(ch.offset).c_str());
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Scale %.17g  Offset %.17g", ch.scale, ch.offset);
-        ImGui::PopID();
-      }
-      ImGui::TreePop();
-    }
-    ImGui::PopID();
-  }
-  if (ImGui::BeginTabBar("Streams")) {
-    for (size_t i = 0; i < daq->registry.Count(); ++i) {
-      ImGui::PushID(int(i));
-      if (ImGui::BeginTabItem(daq->registry[i].desc.name)) {
-        Scope(i).Draw();
-        ImGui::EndTabItem();
-      }
-      ImGui::PopID();
-    }
-    ImGui::EndTabBar();
+    rpctool.RenderRpcRet(ImVec2(width, 0));
+  } else {
+    // Vertical
+    renderRequest(ImVec2(0, avail.y * 0.5f));
+    ImGui::Separator();
+    rpctool.RenderRpcRet(ImVec2(0, 0));
   }
 }

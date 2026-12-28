@@ -251,17 +251,19 @@ void ForgeTool::DrawMainPanel() {
   ImGui::EndChild();
 }
 void Launchable::Render() {
-  visible = ImGui::Begin(windowName.c_str(), &open, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoTitleBar);
+  ImGui::SetNextWindowSize(ImVec2(1440, 900), ImGuiCond_FirstUseEver);
+  visible = ImGui::Begin(windowName.c_str(), &open, ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_MenuBar |
+                                                    ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse |
+                                                    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
+                                                    ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
   viewport = ImGui::GetWindowViewport();
   auto* native = static_cast<GLFWwindow*>(viewport->PlatformHandle);
   focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && native && glfwGetWindowAttrib(native, GLFW_FOCUSED);
   if (native && glfwGetWindowAttrib(native, GLFW_ICONIFIED)) visible = false;
-  if (visible) {
-    if (native) {
-      ImGuiStyle& imstyle = ImGui::GetStyle();
-      glfwSetWindowSizeLimits(native, imstyle.WindowMinSize.x, imstyle.WindowMinSize.x, GLFW_DONT_CARE, GLFW_DONT_CARE);
-    }
-    RenderImpl();
+  if (visible && native) {
+    ImGuiStyle& imstyle = ImGui::GetStyle();
+    glfwSetWindowSizeLimits(native, imstyle.WindowMinSize.x, imstyle.WindowMinSize.y, GLFW_DONT_CARE, GLFW_DONT_CARE);
   }
+  if (open) RenderImpl();
   ImGui::End();
 }

@@ -1,7 +1,6 @@
-#include "DaqTool.h"
-#include "FdrpcTool.h"
+#include "DaqToolSession.h"
 #include "ForgeTool.h"
-#include "util/rtplot/RtPlotImGui.h"
+#include <array>
 #include <atomic>
 #include <memory>
 #include <thread>
@@ -10,13 +9,15 @@ extern "C" {
 }
 class LaunchFdmc : public Launchable {
   FdrpcTool                             rpctool;
-  std::shared_ptr<DaqTool>              daq = std::make_shared<DaqTool>();
-  std::atomic<std::shared_ptr<DaqTool>> acquisition;
-  struct View {
-    std::unique_ptr<RtPlot::Recording> capture;
-    std::unique_ptr<RtPlot::Scope>     scope;
-  };
-  View views[Daq::DaqMaxStreams];
+  DaqTool::Session daq{rpctool, [this] { Send(true); }, [](unsigned id, const DaqChannel& ch, uint32_t bits) {
+    if (id == 4 && ch.format == DaqFormat_Int16) bits &= 0x7fff;
+    if (id == 17 && ch.format == DaqFormat_Int32) bits &= 0x7fffffff;
+    return DaqTool::Physical(id, ch, bits);
+  }};
+  bool showDaq = true;
+  bool showRpc = true;
+  std::array<bool, Daq::DaqMaxStreams> showPlots;
+  void DrawRpc();
   struct Reply {
     uint8_t data[ABF_MAX_PAYLOAD];
     size_t  size;
@@ -25,13 +26,6 @@ class LaunchFdmc : public Launchable {
   Fd::Ring<Reply>                         incoming{replies};
   std::atomic<bool>                       lost{}, overflow{};
   std::jthread                            receiver;
-  size_t                                  sync{};
-  bool                                    syncFailed{};
-  std::jthread                            plotting;
-  int                                     bufferSeconds = 30;
-  char                                    destination[512] = "daq.h5";
-  void                                    Discover();
-  void                                    RenderDaq();
   void                                    Receive(std::stop_token stop);
   Usbxch*                                 usb = nullptr;
   std::shared_ptr<TcpClient>              tcpClient;
@@ -45,6 +39,7 @@ class LaunchFdmc : public Launchable {
 public:
   LaunchFdmc(ForgeTool& fg, std::string name)
       : Launchable(fg, "ForgeDriveMC", name), rpctool(fg, {FDMC_DIR, MIDDLEWARE_DIR "/Fdrpc", MIDDLEWARE_DIR "/Daq", "/usr/include"}, "Fdmc.proto") {
+    showPlots.fill(true);
     tx_buf.resize(255);
     b_buf.resize(255);
     rx_buf.resize(1 << 15);
@@ -75,10 +70,7 @@ public:
   void           Poll() override;
   void           Send(bool byName = false);
   void           RenderImpl() override;
-  bool           Refresh();
-  bool           DiscoveryFailed() const { return syncFailed || daq->registry.Failed(); }
-  DaqTool&       Daq() { return *daq; }
-  RtPlot::Scope& Scope(size_t stream) { return *views[stream].scope; }
+  DaqTool::Session& Daq() { return daq; }
   ~LaunchFdmc() override {
     receiver.request_stop();
     if (receiver.joinable()) receiver.join();

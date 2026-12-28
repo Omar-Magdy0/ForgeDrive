@@ -106,7 +106,7 @@ add_fd_test(daq_tests
     "${FDLIB_DIR}/driver/host/Drv.cpp"
     "${FDLIB_DIR}/middleware/Daq/DaqDecoder.cpp"
     ${NANOPB_TEST_SOURCES}
-    "${FDLIB_DIR}/../ForgeTool/Fdmc/DaqReceiver.cpp"
+    "${FDLIB_DIR}/../ForgeTool/DaqReceiver.cpp"
     test/middleware/test_daq.cpp
     "${FDLIB_DIR}/middleware/Daq/Daq.cpp"
     "${FDLIB_DIR}/middleware/Abf.c"
@@ -115,7 +115,7 @@ target_include_directories(daq_tests SYSTEM PRIVATE "${FDLIB_DIR}/driver")
 target_include_directories(daq_tests PRIVATE
     "${FDLIB_DIR}/fd" "${FDLIB_DIR}/middleware"
     "${FDLIB_DIR}/middleware/Daq" "${FDLIB_DIR}/middleware/generated"
-    ../thirdparty/nanopb ../ForgeTool/Fdmc ../ForgeDriveMC/PmsmControl
+    ../thirdparty/nanopb ../ForgeTool ../ForgeDriveMC/PmsmControl
 )
 target_link_libraries(daq_tests PRIVATE etl::etl Threads::Threads)
 foreach(target atomic_tests atomic_fallback_tests)

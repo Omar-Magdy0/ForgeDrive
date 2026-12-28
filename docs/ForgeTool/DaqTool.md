@@ -4,7 +4,7 @@
 
 ## Device session
 
-The [FDMC binding](@${fdBase}$@/ForgeTool/Fdmc/Fdmc.cpp) owns the connection and [discovery](FdrpcTool.md#daq-discovery). The GUI thread publishes a completed registry to the receiver before requesting fresh Sync frames. The receiver reads TCP or USB, parses ABF and routes codec payloads directly to the decoder. The RPC reply ring holds 31 frames. Overflow cancels the outstanding call. Closing joins the receiver before releasing its transport. Reopening creates a fresh session. Refresh replaces the registry when RPC and recording are idle. Use it after a device configuration change that alters descriptors.
+The [FDMC binding](@${fdBase}$@/ForgeTool/Fdmc/Fdmc.cpp) owns the connection and supplies RPC transport and conversion to [DaqTool::Session](@${fdBase}$@/ForgeTool/DaqToolSession.h). The session manages [discovery](FdrpcTool.md#daq-discovery). The GUI thread publishes a completed registry to the receiver before requesting fresh Sync frames. The receiver reads TCP or USB, parses ABF and routes codec payloads directly to the decoder. The RPC reply ring holds 31 frames. Overflow cancels the outstanding call. Closing joins the receiver before releasing its transport. Reopening creates a fresh session. Refresh replaces the registry when RPC and recording are idle. Use it after a device configuration change that alters descriptors.
 
 The receiver converts each completed batch once. Signed integer fractions use divisors 2¹⁵ and 2³¹. Unsigned fractions use 2¹⁶ and 2³². Float32 uses its decoded IEEE value. Apply scale and offset to the normalized value. FDMC masks phase bits for PWM ETheta and XMC Theta. The Omega descriptor includes the Q15 correction for its 32-bit container. Other applications can supply their own conversion function.
 
@@ -19,8 +19,7 @@ The protocol carries no shared epoch. Compare intervals within a stream. Cross-s
 Start opens an exclusive file asynchronously. The first accepted batch follows successful opening. Stop disables appends under the same short mutex used for batch submission, then closes and drains asynchronously. Session destruction waits for pending work and finalizes the recorder. Select channels before opening. Each selected stream has its own group under /groups, with time_ns and signal datasets under signals. Float columns carry physical units. Counter, rate and gap columns preserve timing evidence. Original descriptors are in /metadata. A full queue drops the incoming batch and increments dropped rows. Check persisted rows and errors after closing.
 
 Open **Recording** to choose the HDF5 path, signals and buffer duration.
-The toolbar shows elapsed time and Stop during recording. Hover over the
-recording counters for exact row counts, queue peak and throughput.
+The line below the recording button shows elapsed time and written rows during recording. Hover over the information icon for acquisition counters, exact row counts, queue peak and throughput. Expand a stream to see its rate and channels, then expand a channel to inspect its metadata.
 The GUI defaults to 30 seconds of buffering. It rounds the fastest selected
 stream's observed rate up to whole blocks of 1024 rows per group, with a
 minimum of eight blocks and a maximum of 1024. Before rates arrive the
