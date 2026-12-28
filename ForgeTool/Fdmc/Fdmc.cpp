@@ -3,8 +3,7 @@
 #include <imgui_internal.h>
 #include <span>
 void LaunchFdmc::Poll(){
-  if(!connection->Poll())Close();
-  else daq.Poll();
+  daq.Poll();
 }
 namespace {
 struct Panel {

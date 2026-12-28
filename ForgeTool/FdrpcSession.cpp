@@ -2,6 +2,7 @@
 #include "Abf.h"
 #include <zlib.h>
 #include <fstream>
+#include <format>
 #include <google/protobuf/util/json_util.h>
 void FdrpcRegistry::SetPaths(std::vector<Path> roots) {
   std::lock_guard lock(mutex);
@@ -83,6 +84,33 @@ FdrpcRegistry::Handle FdrpcRegistry::Import(const Path& file, const std::vector<
   candidate->fingerprint_ = crc32_z(0, reinterpret_cast<const Bytef*>(identity.data()), identity.size());
   std::lock_guard lock(mutex);
   return schemas.try_emplace(std::move(identity), candidate).first->second;
+}
+FdrpcRegistry::Handle FdrpcRegistry::ResolveDevice(const std::string& product, uint32_t fingerprint) {
+  if (product.empty() || product.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != std::string::npos)
+    throw std::invalid_argument("Invalid schema product");
+  std::vector<Path> roots;
+  {
+    std::lock_guard lock(mutex);
+    roots = paths;
+  }
+  bool matched = false;
+  std::string error;
+  for (const auto* extension : {".desc", ".proto"}) {
+    for (const auto& root : roots) {
+      const auto file = root / (product + extension);
+      std::error_code status;
+      if (!std::filesystem::is_regular_file(file, status)) continue;
+      try {
+        const auto schema = Import(file, roots);
+        if (schema->Fingerprint() == fingerprint) matched = true;
+        else error = std::format("Schema fingerprint mismatch for {} (expected {:#010x}, found {:#010x})", file.string(), fingerprint, schema->Fingerprint());
+      } catch (const std::exception& e) {
+        if (error.empty()) error = e.what();
+      }
+    }
+  }
+  if (matched) return ResolveFingerprint(fingerprint);
+  throw std::runtime_error(error.empty() ? "Schema missing: " + product : error);
 }
 FdrpcRegistry::Handle FdrpcRegistry::ResolveFingerprint(uint32_t fingerprint) {
   std::lock_guard lock(mutex);

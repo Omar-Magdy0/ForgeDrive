@@ -69,6 +69,7 @@ public:
   Handle Resolve(const Path& name);
   Handle Load(const Path& file);
   Handle ResolveFingerprint(uint32_t fingerprint);
+  Handle ResolveDevice(const std::string& product, uint32_t fingerprint);
 private:
   std::mutex                                 mutex;
   std::vector<Path>                          paths;

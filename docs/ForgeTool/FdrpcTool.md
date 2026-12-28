@@ -10,9 +10,9 @@ The registry compares serialized descriptor graphs in root-first dependency orde
 
 The registry accepts source schemas and generated `.desc` sets with dependencies first and the root last. `ResolveFingerprint` searches registered identities and throws on zero or multiple matches. To bootstrap independently, resolve [FdDev](../fdlib/middleware/FdDev.md) by name before attaching a session.
 
-ForgeTool starts one asynchronous resolution of Fdmc.proto and shares the future. Each session polls readiness without waiting. A failed import appears in the inspector. Restart ForgeTool to refresh the default schema.
+ForgeTool attaches only FdDev.desc for identification. The worker searches the configured roots in order for `<product>.desc`, then `<product>.proto`. It compares each candidate’s canonical CRC-32 with the advertised fingerprint. A mismatch allows the next candidate to match. Identical graphs share a handle. Distinct graphs with the same fingerprint cause an ambiguity error. If no candidate matches, the information popup reports the failure and offers manual schema loading.
 
-[ForgeTool](@${fdBase}$@/ForgeTool/ForgeTool.cpp) currently supplies [Fdmc.proto](@${fdBase}$@/ForgeDriveMC/Fdmc/Fdmc.proto) and the application, Fdrpc, DAQ, FdDev and system protobuf import directories. The imported [Daq.proto](@${fdBase}$@/fdlib/middleware/Daq/Daq.proto) contributes its own service alongside [FdDev](../fdlib/middleware/FdDev.md). [Fdrpc.proto](@${fdBase}$@/fdlib/middleware/Fdrpc/Fdrpc.proto) defines the method option `Fdrpc.id` and the empty message type.
+[ForgeTool](@${fdBase}$@/ForgeTool/ForgeTool.cpp) includes the host Debug build’s `Fdmc.desc`, [Fdmc.proto](@${fdBase}$@/ForgeDriveMC/Fdmc/Fdmc.proto) and the application, Fdrpc, DAQ, FdDev and system protobuf import directories. The imported [Daq.proto](@${fdBase}$@/fdlib/middleware/Daq/Daq.proto) contributes its own service alongside [FdDev](../fdlib/middleware/FdDev.md). [Fdrpc.proto](@${fdBase}$@/fdlib/middleware/Fdrpc/Fdrpc.proto) defines the method option `Fdrpc.id` and the empty message type.
 
 The [desktop build](@${fdBase}$@/ForgeTool/CMakeLists.txt) compiles shared `Fdrpc.pb.cc` and `Daq.npb.c` bindings. The device service definitions are read at runtime. After changing a shared schema, [refresh the bindings](../CodeGeneration.md#shared-middleware-bindings) and rebuild. For a service change, check the [firmware registry](../ForgeDriveMC/CodeGeneration.md#rpc-registry-and-test-fixtures) and restart ForgeTool with matching source files.
 
@@ -20,7 +20,7 @@ The importer owns descriptors. The dynamic message factory uses those descriptor
 
 ### Device-provided schemas
 
-Runtime loading allows a discovered device to supply its schema. The current implementation reads local files and has no device schema transfer or negotiation protocol. A future discovery path must identify the schema for the connected device, make the root and imports available to the loader, and establish compatibility before enabling calls. A device advertising a name alone cannot establish the method IDs or field definitions.
+The device supplies a fingerprint. The desktop loads local descriptors and uses the attached application contract for service discovery. A standalone middleware descriptor only describes a possible service.
 
 Keep a schema handle alongside borrowed method pointers and dynamic messages. A session retains its schema through completion. Attaching a replacement requires an idle session and clears prepared messages and inspector state.
 
@@ -66,7 +66,7 @@ A panel must never allocate its own request IDs, serialize a separate RPC envelo
 
 1. **Prepare.** The GUI uses `callHdl`. A named call uses `direct`. Both share one `active` pointer. A second call on the same device fails while the first is pending. Other devices have independent tools.
 2. **Encode.** `Call` obtains the method ID from `Fdrpc.id`, starts an operation record and allocates a 16-bit request ID. The [RPC prefix](../fdlib/middleware/Rpc.md#wire-format) contains the method and request IDs in little-endian order. The serialized argument follows. The [ABF limit](../fdlib/middleware/Abf.md#wire-format) leaves 250 bytes for the argument after the four-byte prefix.
-3. **Send.** [LaunchFdmc::Send](@${fdBase}$@/ForgeTool/Fdmc/Fdmc.cpp) wraps the payload with `AbfId_Rpc` and submits one packet to the connection. A successful write means the transport accepted the packet. A framing or write failure cancels the call.
+3. **Send.** [FdrpcConnection::Send](@${fdBase}$@/ForgeTool/FdrpcConnection.cpp) wraps the payload with `AbfId_Rpc` and submits one packet to the connection. A successful write means the transport accepted the packet. A framing or write failure cancels the call.
 4. **Receive.** `Poll` feeds bytes into the ABF reader. `FrameHdl` passes RPC payloads to `Process`. A matching reply must carry both IDs. A dispatch error carries the original IDs and status. Unmatched replies leave the active call pending.
 5. **Complete.** The tool decodes the return message, records the result and releases the active slot. Dispatch errors and nonzero enum fields named `err` produce a device failure. Invalid reply data produces a transport failure. Other application-specific status fields require interpretation by the caller.
 6. **Recover.** `Update` checks a steady-clock deadline on each poll. The default RPC timeout is 100 ms from request preparation. The first poll at or after the deadline reports expiry, so the observed delay depends on the GUI loop. Closure or disconnection cancels the call. A timeout leaves the device outcome uncertain. Check device state before repeating a write.

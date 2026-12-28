@@ -29,8 +29,7 @@ Json Describe(const FdrpcTool::Method* method) {
   }
   return result;
 }
-Json RpcCall(LaunchFdmc& tool, const Json& args) {
-  auto& rpc    = tool.RpcTool();
+Json RpcCall(FdrpcConnection& connection, FdrpcTool& rpc, const Json& args) {
   auto  action = String(args, "action");
   auto  name   = String(args, "name");
   if (action == "search") {
@@ -59,7 +58,7 @@ Json RpcCall(LaunchFdmc& tool, const Json& args) {
   }
   if (!args.contains("args") || !args["args"].is_object()) throw std::invalid_argument("Expected args object. Use describe");
   rpc.Prepare(method, glz::write_json(args["args"]).value());
-  tool.Send(true);
+  connection.Send(true);
   Json result;
   result["operation"] = rpc.OperationId();
   result["status"]    = "pending";
@@ -75,8 +74,9 @@ void ForgeTool::RegisterRpc(Mcp& mcp) {
       RpcInput>("rpc",
                 "id=connection, name=method. search substring [limit,offset], describe/select exact, invoke exact with args object. Read history by operation.",
                 [this](const Json& args) {
-                  auto* tool = FindTool(String(args, "id"));
-                  if (!tool) throw std::invalid_argument("Start FdRpc with launch first");
-                  return RpcCall(*tool, args);
+                  const auto id = String(args, "id");
+                  for (auto& [comm, device] : devices)
+                    if (device.resource == id) return RpcCall(*device.connection, *device.inspector, args);
+                  throw std::invalid_argument("Unknown connection");
                 });
 }

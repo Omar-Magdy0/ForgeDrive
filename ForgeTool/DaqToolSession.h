@@ -16,6 +16,7 @@ class DaqTool::Session {
     std::unique_ptr<RtPlot::Scope> scope;
   };
   View views[Daq::DaqMaxStreams];
+  unsigned long long pending{};
   size_t sync{};
   bool syncFailed{};
   std::jthread plotting;
@@ -33,6 +34,9 @@ public:
   }
   void Lost() {
     if (auto tool = acquisition.load()) tool->Lost();
+  }
+  void Detach() {
+    if (pending && rpc.Busy() && rpc.OperationId() == pending) rpc.Cancel("DAQ closed");
   }
   void Poll();
   void DrawControls(const ForgeStyle& style);

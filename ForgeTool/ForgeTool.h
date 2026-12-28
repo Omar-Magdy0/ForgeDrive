@@ -3,6 +3,8 @@
 #include "Style.h"
 class Mcp;
 class LaunchFdmc;
+class FdrpcTool;
+class FdrpcConnection;
 #include "TcpClient.h"
 #include "Usbxch.h"
 #include <GLFW/glfw3.h>
@@ -58,7 +60,16 @@ private:
     MainPage    currentPage = MainPage::Connections;
   };
   FdrpcRegistry schemas;
+  std::shared_future<FdrpcRegistry::Handle> bootstrap;
   std::shared_future<FdrpcRegistry::Handle> fdmcSchema;
+  struct Device {
+    std::shared_ptr<FdrpcConnection> connection;
+    std::shared_ptr<FdrpcTool> inspector;
+    std::string resource;
+    char path[512] = {};
+  };
+  std::map<IComm*, Device> devices;
+  void PollDevices();
   State                                    pState; // Pending state
   State                                    cState; // Current populated state
   std::mutex                               stateMutex;
@@ -87,6 +98,8 @@ public:
   void        RegisterRpc(Mcp& mcp);
   void        RegisterLaunch(Mcp& mcp);
   void        RegisterState(Mcp& mcp);
+  void LoadSchema(IComm* comm, std::string path);
+  Device* FindDevice(IComm* comm);
   LaunchFdmc* FindTool(const std::string& id);
   void        Register(Mcp& mcp);
   LaunchFdmc& Start(IComm* comm);

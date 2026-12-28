@@ -63,7 +63,7 @@ For a known TCP endpoint, use these `tools/call` parameters in order. Replace th
 
 The example assumes operation 3. The actual invocation returns a value such as `{"operation":3,"status":"pending"}`. Query that ID until the status is terminal. If the connection and dashboard already exist, start with the invocation. For an unfamiliar schema, search for `Pid` and describe the chosen method. A method with no arguments still requires `"args":{}`.
 
-`rpc select` changes the GUI selection. `rpc invoke` resolves the supplied name independently and preserves the selection. Both use the [device's FdrpcTool](FdrpcTool.md). The server rejects a conflicting invocation while the device is busy.
+`rpc select` changes the GUI selection. `rpc invoke` resolves the supplied name independently and preserves the selection. Both use the [device's FdrpcTool](FdrpcTool.md) even when its dashboard is closed. Check the per-device resolution in state summary before invoking application methods. The server rejects a conflicting invocation while the device is busy.
 
 ## State, history and diagnostics
 
@@ -71,7 +71,7 @@ Use `state` with one of the following actions. Each view reads the running appli
 
 | Action | Context returned |
 |---|---|
-| `summary` | Main page, focused window when known, connection count and per-device RPC selection and busy state |
+| `summary` | Main page, focused window when known, connection count and per-device RPC selection, busy state, identification, product, fingerprint and resolution |
 | `gui` | Main page, active USB or TCP tab on Connections, current status text when present, focused window when known and open launchables with their resource IDs, titles and visibility |
 | `comm` | Supported interfaces, active connection IDs and the number of USB devices in the last discovery result |
 

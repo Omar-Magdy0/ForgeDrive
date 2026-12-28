@@ -6,6 +6,7 @@ void FdrpcConnection::FrameHdl(uint8_t id, std::span<uint8_t> data) {
     std::copy(data.begin(), data.end(), reply.data);
     if (!incoming.Push(reply)) overflow = true;
   } else if (id == AbfId_DaqCodec) {
+    std::lock_guard lock(daqMutex);
     if (samples) samples(data);
   }
 }
@@ -51,6 +52,7 @@ void FdrpcConnection::Receive(std::stop_token stop) {
         const auto header = Abf_HdrDecode(frame.hdr);
         FrameHdl(header.id, {frame.bBuf, header.sz});
       } else if (event == AbfReadEvent_Err) {
+        std::lock_guard lock(daqMutex);
         if (lostFrame) lostFrame();
       }
     }
@@ -80,4 +82,50 @@ void FdrpcConnection::Send(bool byName) {
     rpc.Cancel("Write failed");
     throw std::runtime_error("Transport write failed");
   }
+}
+void FdrpcConnection::Identify() {
+  auto methods = rpc.Search("fddev.v1.FdDev.GetDeviceInfo", true);
+  if (methods.size() != 1 || FdrpcSession::GetRpcId(methods.front()) != 8032) throw std::runtime_error("Invalid FdDev bootstrap");
+  const auto* type             = methods.front()->output_type();
+  const auto* productField     = type->FindFieldByName("product");
+  const auto* fingerprintField = type->FindFieldByName("schemaFingerprint");
+  if (!productField || productField->is_repeated() || productField->type() != FdrpcSession::Field::TYPE_STRING || !fingerprintField ||
+      fingerprintField->is_repeated() || fingerprintField->type() != FdrpcSession::Field::TYPE_UINT32)
+    throw std::runtime_error("Invalid FdDev DeviceInfo");
+  identification = "Identifying";
+  rpc.Prepare(methods.front(), "{}");
+  rpc.OnReply([this, productField, fingerprintField](const FdrpcSession::Message* message) {
+    if (!message) {
+      identification = rpc.dispatchErr.back();
+      automatic      = false;
+      return;
+    }
+    info.reset(message->New());
+    info->CopyFrom(*message);
+    const auto* reflection = info->GetReflection();
+    product                = reflection->GetString(*info, productField);
+    fingerprint            = reflection->GetUInt32(*info, fingerprintField);
+    identification         = "Identified";
+  });
+  Send(true);
+}
+bool FdrpcConnection::Compatible() const {
+  struct RequiredMethod {
+    const char* name;
+    uint32_t    id;
+    const char* input;
+    const char* output;
+  };
+  constexpr RequiredMethod required[] = {
+      {"Fdmc.Fdmc.GetPid", 13, "Fdmc.GetPidArg", "Fdmc.Pid"},         {"Daq.Daq.GetRegistry", 8000, "Fdrpc.Empty", "Daq.RegistryInfo"},
+      {"Daq.Daq.GetStream", 8001, "Daq.DaqId", "Daq.StreamRet"},      {"Daq.Daq.GetChannel", 8002, "Daq.DaqId", "Daq.ChannelRet"},
+      {"Daq.Daq.StreamSync", 8003, "Daq.DaqId", "Daq.StreamSyncRet"},
+  };
+  for (const auto& [name, id, input, output] : required) {
+    auto methods = rpc.Search(name, true);
+    if (methods.size() != 1) return false;
+    auto* method = methods.front();
+    if (FdrpcSession::GetRpcId(method) != id || method->input_type()->full_name() != input || method->output_type()->full_name() != output) return false;
+  }
+  return true;
 }

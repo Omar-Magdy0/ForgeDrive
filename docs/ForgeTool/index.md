@@ -15,11 +15,11 @@
 Build the [desktop target](../Build.md) with `python3 tools/fd.py ForgeTool build`. Run `ForgeTool/build/debug/ForgeTool` in a graphical session with the source schemas available.
 
 1. Open **Connections**. Scan for USB devices or enter a TCP address and port. Connect to the intended endpoint.
-2. Use the launch button on its connection card. The current launcher opens a ForgeDriveMC dashboard. Starting it again reuses the active window.
+2. Wait for automatic identification and schema resolution. Use the information button to inspect the reply and lookup status or load a local schema after lookup fails. Use MCP for generic RPC without a dashboard. The launch button opens ForgeDriveMC manually.
 3. Search for a method or select a service and method. Check the argument fields, send the request and inspect the return pane. [Follow GetPid](FdrpcTool.md#follow-getpid) for a worked example.
 4. Close the dashboard to stop its tools. Disconnect separately to release the transport.
 
-The desktop currently resolves the local schema asynchronously at startup. Device-provided schemas and automatic selection of different dashboards are [extension points](Architecture.md#device-specific-dashboards). Use the device window’s **View** menu to show or hide DAQ controls, RPC controls and individual stream plots. The default workspace stacks the controls on the left and places the first two plots side by side on the right. Drag the divider to resize the regions. Use **Layout** to split or group panels within a region, then drag tabs within a group to reorder them. Dear ImGui saves the docking layout per connection. Closing a panel leaves the device session running.
+Use the device window’s **View** menu to show or hide DAQ controls, RPC controls and individual stream plots. The default workspace stacks the controls on the left and places the first two plots side by side on the right. Drag the divider to resize the regions. Use **Layout** to split or group panels within a region, then drag tabs within a group to reorder them. Dear ImGui saves the docking layout per connection. Closing a panel leaves the device session running.
 
 ## Related decisions
 

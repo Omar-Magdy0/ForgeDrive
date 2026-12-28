@@ -4,7 +4,7 @@ Use the [desktop build workflow](../Build.md) from the repository root. Record t
 
 ## Build and run the checks
 
-Build the Debug desktop target and run the standalone checks. Before the final command, start `ForgeTool/build/debug/ForgeTool` in a graphical session with [MCP enabled](Mcp.md#enable-local-access). Run the Python client in another terminal with the same token and MCP SDK 2.x installed.
+Build the Debug desktop target and run the standalone checks. Build the host Debug firmware to provide the generated Fdmc.rpc.h fingerprint for the loopback peer. Start ForgeTool in a graphical session with [MCP enabled](Mcp.md#enable-local-access). Run the Python client with the same token and MCP SDK 2.x installed.
 
 ```sh
 python3 tools/fd.py ForgeTool build
@@ -17,11 +17,11 @@ g++ -std=c++23 -IForgeTool -Ithirdparty/glaze/include ForgeTool/test/McpRegistra
 python3 ForgeTool/test/check_mcp.py
 ```
 
-Use an idle instance for the loopback check. The client prints compact serialized byte counts for tool definitions, individual schemas and text results. Its simulated device listens on an ephemeral loopback port, returns an empty DAQ registry, echoes the first interactive request and withholds the second interactive reply to exercise timeout reporting.
+Use an idle instance for the loopback check. The client prints compact serialized byte counts for tool definitions, individual schemas and text results. The simulated device advertises product `Fdmc` and the generated application fingerprint, returns an empty DAQ registry and echoes a request. The client checks automatic identification without a window, explicit launch, timeout reporting, generic RPC after close and DAQ rediscovery after reopening. A second peer exercises disconnect during identification, missing schemas, unknown products, fingerprint mismatches, unsupported FdDev and timeouts.
 
 | Check | Expected observation |
 |---|---|
-| [Lookup fixture](@${fdBase}$@/ForgeTool/test/RpcLookup.cpp) | Concurrent imports share a schema. Different method IDs select distinct versions. Independent sessions exercise an echo, timeout and cancellation. A duplicate short name has two sorted matches. A service-qualified or fully qualified name resolves one method. A missing name yields no match. |
+| [Lookup fixture](@${fdBase}$@/ForgeTool/test/RpcLookup.cpp) | Descriptor and source discovery return the same handle. A mismatched descriptor falls through to another root or the source. Missing products, mismatches and collisions fail. Concurrent imports share a schema. Different method IDs select distinct versions. Independent sessions exercise an echo, timeout and cancellation. A duplicate short name has two sorted matches. A service-qualified or fully qualified name resolves one method. A missing name yields no match. |
 | [Registration fixture](@${fdBase}$@/ForgeTool/test/McpRegistration.cpp) | A standalone server accepts a handler and rejects a duplicate name. |
 | [MCP loopback](@${fdBase}$@/ForgeTool/test/check_mcp.py) | Invalid credentials, host, origin and arguments fail. A direct call preserves the selected method. Check interface-specific actions, active connections and open windows. The first response completes the operation. The second expires after the 100 ms deadline, with history and logs correlating the failure. |
 | [Host middleware suite](../Verification.md#existing-host-infrastructure) | RPC dispatch, framing and DAQ tests exercise the shared contracts. The DAQ tests include the desktop receiver in isolation. |
@@ -30,7 +30,7 @@ The echo test checks routing and correlation. It sends an empty argument object 
 
 ## Inspect a device session
 
-Use a compatible simulator or an approved test device. Check the source schema against the deployed registry before sending a command. Record the connection ID, device build and schema revision alongside the result.
+Use a compatible simulator or an approved test device. Check the source schema against the deployed registry before sending a command. Record the connection ID, device build and schema fingerprint alongside the result.
 
 1. Connect and start the dashboard twice. Verify that the same connection has one active launchable. With two endpoints, verify that selections and busy flags are independent.
 2. Search for `GetPid`. Select the speed controller and check the generated input and return fields against [the schema](FdrpcTool.md#follow-getpid). Compare the displayed gains with the known configuration.

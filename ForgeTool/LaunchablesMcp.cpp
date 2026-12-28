@@ -78,12 +78,17 @@ void ForgeTool::RegisterState(Mcp& mcp) {
                              result["connections"] = connections.size();
                              for (auto& [id, connection] : connections) {
                                auto* tool = FindTool(id);
-                               if (!tool) continue;
-                               if (tool->Focused()) result["focused"] = tool->Title();
-                               auto& rpc  = tool->RpcTool();
+                               auto* device = FindDevice(connection);
+                               if (!device) continue;
+                               if (tool && tool->Focused()) result["focused"] = tool->Title();
+                               auto& rpc = *device->inspector;
                                auto& item = result["rpc"][id];
                                if (auto* selected = rpc.Selected()) item["selected"] = selected->full_name();
                                item["busy"] = rpc.Busy();
+                               item["identification"] = device->connection->identification;
+                               item["resolution"] = device->connection->resolution;
+                               item["product"] = device->connection->product;
+                               item["fingerprint"] = device->connection->fingerprint;
                              }
                              return result;
                            },

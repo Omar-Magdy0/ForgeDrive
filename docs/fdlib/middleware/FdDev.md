@@ -9,7 +9,7 @@ Link [FdDev.cpp](@${fdBase}$@/fdlib/middleware/FdDev/FdDev.cpp) and the generate
 | Field | Tag | Meaning |
 |---|---:|---|
 | `uid` | 1 | Fixed64 instance identifier read from the driver on each request. Zero indicates unavailable identity. |
-| `schemaFingerprint` | 2 | uint32 generated for the complete application registry. |
+| `schemaFingerprint` | 2 | uint32 identifying the application contract within the product. |
 | `hardwareRevision` | 3 | Application-defined uint32 hardware revision. |
 | `product` | 4 | Product or device family. |
 | `firmwareVersion` | 5 | Informational installed version. Use the schema fingerprint for RPC lookup. |
@@ -19,9 +19,9 @@ The maximum encoded body is 72 bytes. The fixed64 takes 9 bytes, the two uint32 
 
 ## Schema lookup
 
-Use the application namespace's generated `SchemaFingerprint` constant. The FdRPC plugin computes CRC-32 over the serialized root-first descriptor graph, visiting each dependency once in import order. It clears the root filename, source locations and implicit JSON names to match the host registry. Method options and imported definitions contribute to the identity. The compact value can collide and provides no authentication.
+Use the application namespace's generated `SchemaFingerprint` constant. ForgeDriveMC advertises product `Fdmc` and the generated `Fdmc::SchemaFingerprint`. The FdRPC plugin computes CRC-32 over the serialized root-first descriptor graph, visiting each dependency once in import order. It clears the root filename, source locations and implicit JSON names to match the host registry. Method options and imported definitions contribute to the identity. The compact value can collide and provides no authentication.
 
-Load the standalone `FdDev.desc` from the generated middleware directory through the [host registry](../../ForgeTool/FdrpcTool.md#runtime-schema-loading). The reply identifies the application schema. Resolve that value among locally loaded schemas. Unknown and ambiguous fingerprints raise errors. The registry retains the full graph for deduplication.
+Load the standalone `FdDev.desc` from the generated middleware directory through the [host registry](../../ForgeTool/FdrpcTool.md#runtime-schema-loading). The reply identifies the application schema. Resolve the product and value against local schemas. ForgeTool checks product-named descriptor and source files against the advertised CRC. Unknown and ambiguous fingerprints raise errors. The registry retains the full graph for deduplication.
 
 ## Verification
 

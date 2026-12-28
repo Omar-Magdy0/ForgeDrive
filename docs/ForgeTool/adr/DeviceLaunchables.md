@@ -14,9 +14,9 @@ A single dashboard with device-specific branches would concentrate unrelated pre
 
 ## Decision and rationale
 
-Start one launchable for each connected device whose tools are open. The application owns the launchable. The transport registry owns the connection. The launchable selects the device's tools, owns its dashboard and routes incoming frames to the appropriate tool. It polls independently of the window's visibility.
+ForgeTool owns a session for each active connection and at most one launchable for that session. The receiver routes frames to the RPC queue and optional DAQ callbacks. The dashboard owns its controls and plots and borrows the shared session and inspector.
 
-Keep the connection page responsible for transport access. Let the device family determine the dashboard. Different launchables can use different layouts, widgets and protocols. A second start for the same connection reuses the active instance.
+Open a dashboard only on an explicit launch request from the connection page or MCP. Keep the connection page responsible for transport access. Let the device family determine the dashboard. Different launchables can use different layouts, widgets and protocols. A second start for the same connection reuses the active instance.
 
 ## Consequences and reconsideration
 

@@ -10,22 +10,22 @@ The desktop shell manages connections and windows. A launchable owns the tools f
 | [ConnectionPage](@${fdBase}$@/ForgeTool/Comm.cpp) | Discovery, connection setup and resource IDs | `Scan`, `Connect`, `Connections`, `Disconnect` |
 | [Host transports](@${fdBase}$@/fdlib/host/comm/IComm.h) | Byte transfer and disconnect notification | `IComm::Read`, `Write`, `DisconnectFlag` |
 | [Launchable](@${fdBase}$@/ForgeTool/ForgeTool.h) | Window identity, polling, rendering and closure | `Poll`, `Render`, `RenderImpl`, `Close` |
-| [LaunchFdmc](@${fdBase}$@/ForgeTool/Fdmc/Fdmc.h) | ForgeDriveMC dashboard, connection attachment, framing and service routing | `Attach`, `Poll`, `FrameHdl`, `Send` |
+| [LaunchFdmc](@${fdBase}$@/ForgeTool/Fdmc/Fdmc.h) | ForgeDriveMC dashboard and DAQ subscription | `Poll`, `RenderImpl`, `Send` |
 | [FdrpcTool](FdrpcTool.md) | Inspector for a session with shared descriptors and private request state | `Search`, `Prepare`, `Call`, `Process`, `Update` |
 | [MCP integration](Mcp.md) | Local access to the same operations and state | `Register`, `Mcp::Poll` |
 
 ## Connection and launch lifecycle
 
-The [connection page](@${fdBase}$@/ForgeTool/ConnectionPage.cpp) presents USB discovery and TCP setup above the active connections. The [MCP communication adapter](@${fdBase}$@/ForgeTool/CommMcp.cpp) calls the same operations. A successful connection makes a transport available. Starting a dashboard is a separate action.
+The [connection page](@${fdBase}$@/ForgeTool/ConnectionPage.cpp) and [MCP adapter](@${fdBase}$@/ForgeTool/CommMcp.cpp) use the same transports. Each frame, ForgeTool reconciles active endpoints with its device sessions.
 
 - **USB** uses `usb:<bus>:<address>`. [Usbxch](@${fdBase}$@/fdlib/host/comm/Usbxch.cpp) owns the device and transfer lifetime. `Snapshot` copies connection metadata under the registry lock. The session uses `WithConnection` for attachment and each read or write. A snapshot pointer alone gives no lifetime guarantee.
 - **TCP** uses `tcp:<address>:<port>`. [TcpClient](@${fdBase}$@/fdlib/host/comm/TcpClient.h) keeps shared clients in its registry. Connecting to the same address and port reuses the client. Writes queue on the I/O thread. The session receiver thread polls nonblocking reads and can detect EOF.
 
 These IDs identify endpoints for the current session. A USB address can change on reconnection. Resolve the current connection before starting a tool. A session borrows its connection and retains a shared disconnect flag.
 
-[ForgeTool::Start](@${fdBase}$@/ForgeTool/Comm.cpp) finds an open `LaunchFdmc` for the connection or constructs and attaches one. The application owns it through a `unique_ptr`. A failed attachment marks the window for closure. `Stop` requests closure and the frame loop removes the object. Closing the window leaves the connection available for another launch.
+[PollDevices](@${fdBase}$@/ForgeTool/Comm.cpp) starts one receiver per endpoint. Each connection owns ABF state, the RPC client, bootstrap descriptors and the device information reply. The GUI thread drains replies and checks deadlines even when every window is closed. The registry shares immutable schemas across devices.
 
-A disconnect ends the session. The session checks the flag before and after reading and cancels an outstanding call on loss. The destructor also cancels a pending call when the window closes. A new session starts with shared descriptors and fresh request state.
+On disconnect, the session cancels outstanding calls and the application closes its dashboard. A reconnect starts fresh request state. Closing only the dashboard detaches DAQ callbacks and cancels pending DAQ discovery. The connection and inspector remain available.
 
 ## Device-specific dashboards
 
@@ -33,10 +33,10 @@ A connected device gets one launchable when its tools start. That launchable may
 
 When adding a device family, apply these boundaries.
 
-1. Identify the device and select its launchable and schema source at startup. The current `Start` and `FindTool` paths explicitly use `LaunchFdmc`. USB enumeration and TCP connection establish transport access. They currently supply no dashboard selection or schema exchange.
-2. Keep the device's controls and display state inside its launchable and route frames through the connection session. Give the connection one stream reader. Multiple windows reading the same byte stream could consume each other's replies.
-3. Establish a communication session and attach its schema. The dashboard presents the session through [FdrpcTool](FdrpcTool.md) and supplies the DAQ callbacks.
-4. Advance communication in `Poll` and draw the dashboard in `RenderImpl`. Release session state on close or disconnect. Extend the shared launch and lookup paths so GUI and MCP resolve the same instance.
+1. Attach the standalone FdDev schema and send GetDeviceInfo using RPC 8032. Keep the reply with the session.
+2. Resolve the advertised product and fingerprint against local schemas on the application worker. Attach the unique match when the RPC client is idle. A timeout, device error, missing schema, fingerprint mismatch or collision leaves the connection available for manual selection.
+3. Select a dashboard using product and contract. Product `Fdmc` selects ForgeDriveMC, which requires GetPid and the four DAQ methods with their expected IDs and request and response types. A compatible revision can use the same dashboard. Unknown products retain generic RPC access through MCP.
+4. Pass the existing session and inspector to the dashboard. Open the dashboard explicitly using the connection card or MCP launch start. A second start reuses the open window.
 
 ## GUI and execution order
 
@@ -44,7 +44,7 @@ When adding a device family, apply these boundaries.
 
 Each iteration of the GUI loop follows this order.
 
-1. Poll open launchables. `LaunchFdmc::Poll` checks disconnection, drains the bounded RPC reply queue, advances RPC timeouts and services DAQ discovery and recording transitions. The receiver owns the incremental ABF reader.
+1. Poll device sessions, then open launchables. The receiver owns the incremental ABF reader. LaunchFdmc advances DAQ discovery and recording transitions.
 2. Run a pending MCP handler on the GUI thread. Copy pending shell state to the current frame under `stateMutex`.
 3. Poll GLFW events and begin the ImGui frame. Draw the main menus, navigation, selected page and status area. The Connections page is active. The Launchables page currently has an empty renderer.
 4. Remove closed launchables and call `Launchable::Render` for the rest. The window wrapper calls `RenderImpl` only when ImGui returns a drawable window. Polling continues when the window is minimized.

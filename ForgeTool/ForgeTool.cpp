@@ -1,4 +1,5 @@
 #include "ForgeTool.h"
+#include "Fdmc.h"
 #include "Mcp.h"
 #define BOTTOM_MENU_H 36
 #define SIDE_MENU_W   48
@@ -14,8 +15,15 @@ int main() {
 #include <imgui_impl_opengl3.h>
 #include <math.h>
 ForgeTool::ForgeTool() : connectionPage(*this) {
-  schemas.SetPaths({FDMC_DIR,MIDDLEWARE_DIR "/Fdrpc",MIDDLEWARE_DIR "/Daq",MIDDLEWARE_DIR "/FdDev","/usr/include"});
-  fdmcSchema=std::async(std::launch::async,[this]{return schemas.Resolve("Fdmc.proto");}).share();
+  schemas.SetPaths({FDMC_DIR "/../build/host/debug/Fdmc", FDMC_DIR, MIDDLEWARE_DIR "/Fdrpc", MIDDLEWARE_DIR "/Daq",
+                    MIDDLEWARE_DIR "/FdDev", MIDDLEWARE_DIR "/generated", "/usr/include"});
+  bootstrap = std::async(std::launch::async, [this] { return schemas.Resolve("FdDev.desc"); }).share();
+  fdmcSchema = std::async(std::launch::async, [this] {
+    try {
+      schemas.Resolve("Daq.proto");
+    } catch (const std::exception& e) { std::cerr << "DAQ schema: " << e.what() << '\n'; }
+    return schemas.Resolve("Fdmc.proto");
+  }).share();
   glfwSetErrorCallback(glfw_error_callback);
   if (!glfwInit()) return;
   glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
@@ -76,6 +84,7 @@ ForgeTool::ForgeTool() : connectionPage(*this) {
     } catch (const std::exception& e) { std::cerr << "MCP unavailable: " << e.what() << '\n'; }
   }
   while (!glfwWindowShouldClose(window)) {
+    PollDevices();
     for (auto& tool : launchables)
       if (!tool->ShouldClose()) tool->Poll();
     mcp.Poll();
@@ -126,6 +135,7 @@ ForgeTool::~ForgeTool() {
   if (execThread.joinable()) execThread.join();
   if (!window) return;
   launchables.clear();
+  devices.clear();
   ImGui_ImplOpenGL3_Shutdown();
   ImGui_ImplGlfw_Shutdown();
   ImPlot::DestroyContext();

@@ -46,6 +46,7 @@ void DaqTool::Session::Poll() {
     const auto address = method ? registry.Address() : Daq::DaqMakeId(sync, 0);
     rpc.Prepare(matches.front(), method == 8000 ? "{}" : R"({"daqId":)" + std::to_string(address) + "}");
     rpc.OnReply([this, method](const FdrpcSession::Message* result) {
+      pending = 0;
       if (!result) {
         syncFailed = true;
         return;
@@ -56,6 +57,7 @@ void DaqTool::Session::Poll() {
       else syncFailed = true;
     });
     send();
+    pending = rpc.OperationId();
   } catch (const std::exception& e) {
     syncFailed = true;
     daq->error = e.what();

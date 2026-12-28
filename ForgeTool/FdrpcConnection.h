@@ -8,6 +8,7 @@ extern "C" {
 #include "Abf.h"
 }
 class FdrpcConnection {
+  std::mutex daqMutex;
   std::function<void(std::span<uint8_t>)> samples;
   std::function<void()>                   lostFrame;
   struct Reply {
@@ -30,6 +31,17 @@ class FdrpcConnection {
   std::vector<uint8_t>                    rx_buf;
 public:
   FdrpcSession rpc;
+  FdrpcRegistry::Handle bootstrap;
+  std::unique_ptr<FdrpcSession::Message> info;
+  std::string identification = "Loading FdDev";
+  std::string resolution;
+  std::shared_future<FdrpcRegistry::Handle> loading;
+  bool automatic = false;
+  bool resolved = false;
+  uint32_t fingerprint = 0;
+  std::string product;
+  void Identify();
+  bool Compatible() const;
   explicit FdrpcConnection(Operations* history = nullptr) : rpc(history) {
     tx_buf.resize(255);
     b_buf.resize(255);
@@ -39,7 +51,7 @@ public:
     Abf_InitReader(&frame_reader);
   }
   void SetDaq(decltype(samples) data, decltype(lostFrame) error) {
-    if (receiver.joinable()) throw std::logic_error("Receiver running");
+    std::lock_guard lock(daqMutex);
     samples   = std::move(data);
     lostFrame = std::move(error);
   }

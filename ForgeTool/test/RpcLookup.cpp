@@ -75,12 +75,18 @@ service Test { rpc Read(Value) returns (Value) { option (Fdrpc.id) = )"
     auto one = registry.Load(dir / "one.proto");
     auto two = registry.Load(dir / "two.proto");
     assert(one != two && one->Fingerprint() == two->Fingerprint());
+    fs::copy_file(dir / "one.proto", dir / "first/Collision.proto");
+    fs::copy_file(dir / "two.proto", dir / "second/Collision.proto");
+    FdrpcRegistry artifacts;
+    artifacts.SetPaths({dir / "first", dir / "second"});
+    try {
+      artifacts.ResolveDevice("Collision", one->Fingerprint());
+      assert(false);
+    } catch (const std::runtime_error& error) { assert(std::string_view(error.what()).starts_with("Ambiguous")); }
     try {
       registry.ResolveFingerprint(one->Fingerprint());
       assert(false);
-    } catch (const std::runtime_error& error) {
-      assert(std::string_view(error.what()).starts_with("Ambiguous"));
-    }
+    } catch (const std::runtime_error& error) { assert(std::string_view(error.what()).starts_with("Ambiguous")); }
   }
   std::barrier inFlight(2);
   auto         invoke = [&](int value) {
@@ -121,10 +127,33 @@ service Test { rpc Read(Value) returns (Value) { option (Fdrpc.id) = )"
 int main(int argc, char** argv) {
   if (argc == 2) {
     FdrpcRegistry registry;
-    registry.SetPaths({"ForgeDriveMC/Fdmc", "fdlib/middleware/Fdrpc", "fdlib/middleware/Daq", "fdlib/middleware/FdDev", "/usr/include"});
+    const auto directory = fs::temp_directory_path() / ("forge-device-" + std::to_string(getpid()));
+    assert(fs::create_directory(directory));
+    const auto artifact = directory / "Fdmc.desc";
+    fs::copy_file(argv[1], artifact);
+    registry.SetPaths({directory});
     auto application = registry.Load(argv[1]);
+    const auto fingerprint = application->Fingerprint();
+    assert(application == registry.ResolveDevice("Fdmc", fingerprint));
+    assert(application == registry.ResolveFingerprint(fingerprint));
+    registry.SetPaths({"ForgeDriveMC/Fdmc", "fdlib/middleware/Fdrpc", "fdlib/middleware/Daq", "fdlib/middleware/FdDev", "/usr/include"});
+    assert(application == registry.ResolveDevice("Fdmc", fingerprint));
     assert(application == registry.Resolve("Fdmc.proto"));
-    assert(application == registry.ResolveFingerprint(application->Fingerprint()));
+    fs::copy_file("fdlib/middleware/generated/FdDev.desc", artifact, fs::copy_options::overwrite_existing);
+    registry.SetPaths({directory, "ForgeDriveMC/Fdmc", "fdlib/middleware/Fdrpc", "fdlib/middleware/Daq", "fdlib/middleware/FdDev", "/usr/include"});
+    assert(application == registry.ResolveDevice("Fdmc", fingerprint));
+    registry.SetPaths({directory, fs::path(argv[1]).parent_path()});
+    assert(application == registry.ResolveDevice("Fdmc", fingerprint));
+    registry.SetPaths({directory});
+    for (const auto* product : {"Fdmc", "Other"}) {
+      try {
+        registry.ResolveDevice(product, fingerprint);
+        assert(false);
+      } catch (const std::runtime_error& error) {
+        assert(std::string_view(error.what()).starts_with(product == std::string_view("Fdmc") ? "Schema fingerprint mismatch" : "Schema missing"));
+      }
+    }
+    fs::remove_all(directory);
   }
   CheckSessions();
   CheckBootstrap();

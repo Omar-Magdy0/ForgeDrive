@@ -39,6 +39,7 @@ std::string ConnectionPage::Connect(std::string address, int port) {
 void ConnectionPage::Disconnect(IComm* comm) {
   for (auto& [resource, connection] : Connections())
     if (connection == comm) {
+      if (auto* tool = fg.FindTool(resource)) tool->Close();
       auto id = fg.operations.Begin("Comm", "disconnect", resource);
       if (resource.starts_with("usb:")) Usbxch::Disconnect(static_cast<Usbxch*>(comm));
       else TcpClient::Disconnect(static_cast<TcpClient*>(comm)->shared_from_this());
@@ -46,23 +47,92 @@ void ConnectionPage::Disconnect(IComm* comm) {
       return;
     }
 }
-LaunchFdmc& ForgeTool::Start(IComm* comm) {
-  for (auto& tool : launchables)
-    if (auto* fdmc = dynamic_cast<LaunchFdmc*>(tool.get()); fdmc && fdmc->Connection() == comm && !tool->ShouldClose()) return *fdmc;
-  for (auto& [resource, connection] : connectionPage.Connections())
-    if (connection == comm) {
-      auto  id   = operations.Begin("Launch", "start", resource);
-      auto session=std::make_unique<FdrpcConnection>(&operations);
-      if(!session->Attach(comm)){
-        operations.Finish(id, "transport", "Disconnected");
-        throw std::runtime_error("Disconnected");
-      }
-      session->rpc.AttachWhenReady(fdmcSchema);
-      auto& tool=Launch<LaunchFdmc>(resource,std::move(session));
-      operations.Finish(id, "ok");
-      SetStatus(Style().colors.Info, "Launch " + resource);
-      return tool;
+ForgeTool::Device* ForgeTool::FindDevice(IComm* comm) {
+  auto it = devices.find(comm);
+  return it == devices.end() ? nullptr : &it->second;
+}
+void ForgeTool::LoadSchema(IComm* comm, std::string path) {
+  auto& device  = devices.at(comm);
+  auto& session = *device.connection;
+  if (session.rpc.Busy() || session.loading.valid() || FindTool(device.resource))
+    throw std::runtime_error("Close the dashboard and finish pending requests first");
+  session.automatic  = false;
+  session.resolution = "Loading schema";
+  auto task          = std::make_shared<std::packaged_task<FdrpcRegistry::Handle()>>([this, path = std::move(path)] { return schemas.Load(path); });
+  session.loading    = task->get_future().share();
+  Exec([task] { (*task)(); });
+}
+void ForgeTool::PollDevices() {
+  for (auto it = devices.begin(); it != devices.end();) {
+    auto& device  = it->second;
+    auto& session = *device.connection;
+    if (!session.Poll()) {
+      for (auto& tool : launchables)
+        if (tool->Resource() == device.resource) tool->Close();
+      it = devices.erase(it);
+      continue;
     }
-  throw std::runtime_error("Connection unavailable");
+    ++it;
+    if (session.loading.valid() && !session.rpc.Busy() && session.loading.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+      auto ready = std::move(session.loading);
+      try {
+        auto schema = ready.get();
+        if (!session.bootstrap && session.automatic) {
+          session.bootstrap = schema;
+          session.rpc.Attach(schema);
+          session.Identify();
+        } else {
+          session.rpc.Attach(schema);
+          session.resolved   = true;
+          session.resolution = session.automatic ? "Resolved" : "Manual schema";
+          if (session.automatic) {
+            if (session.product != "Fdmc") session.resolution += " - unknown product";
+            else if (!session.Compatible()) session.resolution += " - incompatible contract";
+            session.automatic = false;
+          }
+        }
+      } catch (const std::exception& e) {
+        (session.identification == "Loading FdDev" ? session.identification : session.resolution) = e.what();
+        session.automatic                                                                         = false;
+      }
+    }
+    if (session.info && session.automatic && session.resolution.empty()) {
+      session.resolution = "Resolving fingerprint";
+      auto task          = std::make_shared<std::packaged_task<FdrpcRegistry::Handle()>>([this, product = session.product, fingerprint = session.fingerprint] {
+        return schemas.ResolveDevice(product, fingerprint);
+      });
+      session.loading    = task->get_future().share();
+      Exec([task] { (*task)(); });
+    }
+  }
+  for (auto& [resource, comm] : connectionPage.Connections()) {
+    if (devices.contains(comm)) continue;
+    auto connection = std::make_shared<FdrpcConnection>(&operations);
+    if (!connection->Attach(comm)) continue;
+    connection->Start();
+    connection->automatic = true;
+    connection->loading   = bootstrap;
+    devices.emplace(comm, Device{connection, std::make_shared<FdrpcTool>(*this, connection->rpc), resource});
+  }
+}
+LaunchFdmc& ForgeTool::Start(IComm* comm) {
+  auto* device = FindDevice(comm);
+  if (!device || !device->connection->Connection()) throw std::runtime_error("Connection unavailable");
+  if (auto* tool = FindTool(device->resource)) return *tool;
+  auto& session = *device->connection;
+  if (session.loading.valid() || session.rpc.Busy() || (session.automatic && !session.resolved)) throw std::runtime_error("Device busy");
+  if (!session.resolved) {
+    if (fdmcSchema.wait_for(std::chrono::seconds(0)) != std::future_status::ready) throw std::runtime_error("Loading ForgeDriveMC schema");
+    session.rpc.Attach(fdmcSchema.get());
+    session.resolved   = true;
+    session.resolution = "Manual ForgeDriveMC schema";
+  }
+  if (!session.Compatible()) throw std::runtime_error("Incompatible ForgeDriveMC contract");
+  session.automatic = false;
+  auto  id          = operations.Begin("Launch", "start", device->resource);
+  auto& tool        = Launch<LaunchFdmc>(device->resource, device->connection, device->inspector);
+  operations.Finish(id, "ok");
+  SetStatus(Style().colors.Info, "Launch " + device->resource);
+  return tool;
 }
 void ForgeTool::Stop(LaunchFdmc& tool) { tool.Close(); }

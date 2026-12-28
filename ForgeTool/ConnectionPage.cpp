@@ -1,5 +1,6 @@
 #include "Fdmc.h"
 #include "ForgeTool.h"
+#include <format>
 // --------------------------------------------------
 // Connections list
 // --------------------------------------------------
@@ -14,7 +15,58 @@ void                 ConnectionPage::DrawLaunchBar(IComm* comm, std::function<vo
   ImGui::SetCursorPosY(ImGui::GetCursorPosY() + avail.y - buttonHeight);
   if (ImGui::Button(ICON_FA_LINK_SLASH, ImVec2(buttonWidth, 0))) Disconnect();
   ImGui::SameLine();
-  ImGui::Button(ICON_FA_CIRCLE_INFO, ImVec2(buttonWidth, 0));
+  if (ImGui::Button(ICON_FA_CIRCLE_INFO, ImVec2(buttonWidth, 0))) ImGui::OpenPopup("Device");
+  ImGui::PopFont();
+  ImGui::SetNextWindowSize({24 * ImGui::GetFontSize(), 0});
+  if (ImGui::BeginPopup("Device")) {
+    if (auto* device = fg.FindDevice(comm)) {
+      auto& session = *device->connection;
+      ImGui::SeparatorText("Identification");
+      ImGui::TextWrapped("%s", session.identification.c_str());
+      if (session.info && ImGui::BeginTable("DeviceInfo", 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_NoSavedSettings)) {
+        const auto* type = session.info->GetDescriptor();
+        const auto* reflection = session.info->GetReflection();
+        auto row = [](const char* label, const std::string& value) {
+          ImGui::TableNextRow();
+          ImGui::TableNextColumn();
+          ImGui::TextDisabled("%s", label);
+          ImGui::TableNextColumn();
+          ImGui::TextWrapped("%s", value.empty() ? "—" : value.c_str());
+        };
+        row("Product", session.product);
+        for (const auto& [label, name] : {std::pair{"Firmware", "firmwareVersion"}, {"Target", "target"}}) {
+          const auto* field = type->FindFieldByName(name);
+          if (field && !field->is_repeated() && field->type() == FdrpcSession::Field::TYPE_STRING)
+            row(label, reflection->GetString(*session.info, field));
+        }
+        const auto* revision = type->FindFieldByName("hardwareRevision");
+        if (revision && !revision->is_repeated() && revision->type() == FdrpcSession::Field::TYPE_UINT32)
+          row("Hardware revision", std::to_string(reflection->GetUInt32(*session.info, revision)));
+        const auto* uid = type->FindFieldByName("uid");
+        if (uid && !uid->is_repeated() && uid->type() == FdrpcSession::Field::TYPE_FIXED64)
+          row("Device UID", std::format("{:#018x}", reflection->GetUInt64(*session.info, uid)));
+        ImGui::EndTable();
+      }
+      if (session.info || !session.resolution.empty()) {
+        ImGui::Spacing();
+        ImGui::SeparatorText("Schema");
+        if (session.info) ImGui::Text("Fingerprint   0x%08X", session.fingerprint);
+        ImGui::TextWrapped("%s", session.resolution.c_str());
+      }
+      if (!session.resolved && !session.loading.valid() && !session.automatic) {
+        ImGui::Spacing();
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        ImGui::InputTextWithHint("##schemaPath", "Schema path", device->path, sizeof(device->path));
+        if (ImGui::Button("Load schema")) {
+          try {
+            fg.LoadSchema(comm, device->path);
+          } catch (const std::exception& e) { fg.SetStatus(fg.Style().colors.Error, e.what()); }
+        }
+      }
+    }
+    ImGui::EndPopup();
+  }
+  ImGui::PushFont(fg.Style().fonts.IconM);
   ImGui::SameLine();
   if (ImGui::Button(ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE, ImVec2(buttonWidth, 0))) {
     try {
