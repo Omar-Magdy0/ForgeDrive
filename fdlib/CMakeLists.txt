@@ -58,6 +58,24 @@ set(NANOPB_TEST_SOURCES
     "${FDLIB_DIR}/../thirdparty/nanopb/pb_decode.c"
 )
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+# Exercise FDGEN output with deterministic socket input and no listening port.
+set(USB_TEST_DIR "${CMAKE_CURRENT_BINARY_DIR}/usbxch")
+set(USB_GENERATED "${USB_TEST_DIR}/generated")
+add_custom_command(
+    OUTPUT "${USB_TEST_DIR}/Usbxch.cpp" "${USB_GENERATED}/Usbxch.h"
+    COMMAND "${Python3_EXECUTABLE}" "${FDLIB_DIR}/driver/Gen/Gen.py"
+            "${FDLIB_DIR}/test/driver/UsbxchCfg.py" -d host -o "${USB_GENERATED}"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${USB_GENERATED}/Usbxch.cpp" "${USB_TEST_DIR}/Usbxch.cpp"
+    DEPENDS test/driver/UsbxchCfg.py driver/Gen/Gen.py driver/Gen/Api.j2
+            driver/Usbxch.h driver/host/Usbxch.cpp driver/Drv.h
+    VERBATIM
+)
+add_fd_test(usbxch_tests test/driver/test_usbxch.cpp
+    "${USB_TEST_DIR}/Usbxch.cpp" "${FDLIB_DIR}/middleware/Abf.c")
+target_include_directories(usbxch_tests PRIVATE test/driver/usbxch
+    "${USB_GENERATED}" fd middleware)
+
 set(RPC_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/generated/rpc")
 set(RPC_SCHEMA "${CMAKE_CURRENT_SOURCE_DIR}/test/middleware/TestRpc.proto")
 set(RPC_TOOLS "${CMAKE_CURRENT_SOURCE_DIR}/../tools")

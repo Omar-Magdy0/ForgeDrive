@@ -50,7 +50,7 @@ The caller advances its pointer by the result and continues servicing Update aft
 1. Pass addresses of two `void*` pointers and two `uint16_t` counts to ReadReserve. On false, ignore all outputs.
 2. Process the first span then the second. Skip zero-length spans. Treat both as borrowed, read-only storage. Sum the counts in `size_t`.
 3. Commit only bytes from the reservation and check the boolean result. Treat pointers as expired after commit. Avoid another reserve, copying Read or Clear while holding spans.
-4. For portable behavior consume the entire reservation before one commit. If processing must pause, retain the spans and cursor until finished, or use bounded copying reads. The host backend does not reliably reoffer a partially committed suffix.
+4. A partial commit consumes only the prefix. Reserve again to see the unread suffix followed by newly buffered bytes. A zero commit consumes nothing. The driver checks current occupancy, so keep the commit within the original reservation even if more bytes arrive.
 
 ## Reset and recovery
 

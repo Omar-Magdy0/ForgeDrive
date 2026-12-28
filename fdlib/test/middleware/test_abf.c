@@ -430,12 +430,14 @@ int abf_words(void) {
         memcpy(frame + ABF_HDR_SZ, original, n);
         CHECK(Abf_Write(frame, frame + ABF_HDR_SZ, n, 121) == AbfErr_Ok);
         CHECK(memcmp(frame, expected, n + ABF_HDR_SZ) == 0);
+        // The next frame's sync must remain unread after the final literal run.
+        frame[n + ABF_HDR_SZ] = 0;
         for (unsigned dst = 0; dst < W; ++dst) {
           AbfReader reader;
           Abf_InitReader(&reader);
           AbfRead read = {.bBuf = decoded + dst, .bBufSz = (Byte)n};
           read.bBuf[n] = 0xa5;
-          CHECK(Abf_Read(&reader, frame, n + ABF_HDR_SZ, &read) == AbfReadEvent_Frame);
+          CHECK(Abf_Read(&reader, frame, n + ABF_HDR_SZ + 1, &read) == AbfReadEvent_Frame);
           CHECK(read.pos == n + ABF_HDR_SZ && read.bBuf[n] == 0xa5);
           CHECK(memcmp(read.bBuf, original, n) == 0);
         }

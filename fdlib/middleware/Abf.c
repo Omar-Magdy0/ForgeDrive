@@ -204,7 +204,7 @@ AbfReadEvent Abf_Read(AbfReader* reader, const unsigned char* data, uint16_t len
       }
       pos += copied;
       out += copied;
-      if (pos == length) break;
+      if (out == size || pos == length) break;
     }
     unsigned char byte = data[pos++];
     if (!byte) {

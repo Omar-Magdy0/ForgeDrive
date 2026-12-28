@@ -31,16 +31,16 @@ static inline uint16_t FdCRing_Size(const FdCRing* cb) {
 }
 static inline uint16_t FdCRing_Free(const FdCRing* cb) { return cb->capacity - FdCRing_Size(cb) - 1; }
 static inline void     FdCRing_WriteCommit(FdCRing* cb, uint16_t count) {
-  uint16_t head  = FdAtomicU16_Load(&cb->head);
+  uint32_t head  = FdAtomicU16_Load(&cb->head);
   head          += count;
   if (head >= cb->capacity) head -= cb->capacity;
-  FdAtomicU16_Store(&cb->head, head);
+  FdAtomicU16_Store(&cb->head, (uint16_t)head);
 }
 static inline void FdCRing_ReadCommit(FdCRing* cb, uint16_t count) {
-  uint16_t tail  = FdAtomicU16_Load(&cb->tail);
+  uint32_t tail  = FdAtomicU16_Load(&cb->tail);
   tail          += count;
   if (tail >= cb->capacity) tail -= cb->capacity;
-  FdAtomicU16_Store(&cb->tail, tail);
+  FdAtomicU16_Store(&cb->tail, (uint16_t)tail);
 }
 static inline bool FdCRing_WriteReserve(FdCRing* cb, uint16_t count, void** writeptr1, uint16_t* cont1, void** writeptr2, uint16_t* cont2) {
   if (count > FdCRing_Free(cb)) { return false; }

@@ -1,17 +1,31 @@
 #include "Usbxch.h"
 #include "SilServer.h"
-#include <stdio.h>
 #include <algorithm>
-#include <cstdlib>
+#include <cstring>
 #include <iostream>
-#include <vector>
+
+// Leave excess bytes in TCP until the reader frees space.
+static void Receive(FdCRing& rx) {
+  const uint16_t space = FdCRing_Free(&rx);
+  if (!space) return;
+  void *first, *second;
+  uint16_t a, b;
+  if (!FdCRing_WriteReserve(&rx, space, &first, &a, &second, &b)) return;
+  auto& server = SilServer::Instance();
+  asio::error_code ec;
+  size_t received = server.Read(SilServerPort_Usbxch, static_cast<uint8_t*>(first), a, ec);
+  if (received == a && b)
+    received += server.Read(SilServerPort_Usbxch, static_cast<uint8_t*>(second), b, ec);
+  FdCRing_WriteCommit(&rx, static_cast<uint16_t>(received));
+}
 //@% for inst in Usbxch.instances
 //@% set prefix = "FdUsbxch_" ~ inst.name ~ "_"
 //@% set instPrefix = inst.name ~ "_"
 FdUsbxchHandle /*@ inst.name @*/;
-std::vector<uint8_t> /*@ instPrefix -@*/ rxring_mock1;
-std::vector<uint8_t> /*@ instPrefix -@*/ rxring_mock2;
-void /*@ prefix -@*/                     Init(FdUsbxchHandle* h) {
+static uint8_t /*@ instPrefix -@*/ rxBuf[/*@ inst.rxBufSz @*/];
+static_assert(sizeof(/*@ instPrefix -@*/ rxBuf) >= 2 && sizeof(/*@ instPrefix -@*/ rxBuf) <= UINT16_MAX);
+void /*@ prefix -@*/ Init(FdUsbxchHandle* h) {
+  FdCRing_Init(&h->rx, /*@ instPrefix -@*/ rxBuf, sizeof(/*@ instPrefix -@*/ rxBuf));
   SilServer& server = SilServer::Instance();
   auto       suc    = server.RegisterPort(SilServerPort_Usbxch);
   if (!suc) {
@@ -27,16 +41,23 @@ uint32_t /*@ prefix -@*/ Write(FdUsbxchHandle* h, const unsigned char* data, uin
   return written;
 }
 uint32_t /*@ prefix -@*/ Read(FdUsbxchHandle* h, unsigned char* data, uint32_t length) {
-  SilServer&       server = SilServer::Instance();
-  asio::error_code ec;
-  return server.Read(SilServerPort_Usbxch, data, length, ec);
+  if (!length) return 0;
+  void *first, *second;
+  uint16_t a, b;
+  if (!/*@ prefix -@*/ ReadReserve(h, &first, &a, &second, &b)) return 0;
+  const uint32_t total = std::min<uint32_t>(length, a + b);
+  const uint32_t copied = std::min<uint32_t>(total, a);
+  std::memcpy(data, first, copied);
+  if (total > copied) std::memcpy(data + copied, second, total - copied);
+  FdCRing_ReadCommit(&h->rx, static_cast<uint16_t>(total));
+  return total;
 }
 bool /*@ prefix -@*/ Connected(FdUsbxchHandle* h) {
   SilServer& server = SilServer::Instance();
   return server.Connected(SilServerPort_Usbxch);
 }
 void /*@ prefix -@*/ Update(FdUsbxchHandle* h) {
-  (void)h;
+  Receive(h->rx);
 }
 uint32_t /*@ prefix -@*/ WriteAvailable(FdUsbxchHandle* h) {
   (void)h;
@@ -47,11 +68,20 @@ uint32_t /*@ prefix -@*/ Flush(FdUsbxchHandle* h) {
   return 0;
 }
 uint32_t /*@ prefix -@*/ ReadAvailable(FdUsbxchHandle* h) {
-  SilServer& server = SilServer::Instance();
-  return server.ReadAvailable(SilServerPort_Usbxch);
+  Receive(h->rx);
+  return FdCRing_Size(&h->rx);
 }
 uint32_t /*@ prefix -@*/ Clear(FdUsbxchHandle* h) {
-  (void)h;
+  FdCRing_Clear(&h->rx);
+  // Discard only the socket backlog observed at entry, even under sustained input.
+  auto& server = SilServer::Instance();
+  size_t remaining = server.ReadAvailable(SilServerPort_Usbxch);
+  asio::error_code ec;
+  while (remaining) {
+    const size_t count = server.Read(SilServerPort_Usbxch, h->rx.buffer, std::min<size_t>(remaining, h->rx.capacity), ec);
+    if (!count) break;
+    remaining -= count;
+  }
   return 0;
 }
 bool /*@ prefix -@*/ ReadReserve(FdUsbxchHandle* h,
@@ -59,37 +89,12 @@ bool /*@ prefix -@*/ ReadReserve(FdUsbxchHandle* h,
                                  uint16_t*       cont1,
                                  void**          readptr2,
                                  uint16_t*       cont2) {
-  (void)h;
-  SilServer& server    = SilServer::Instance();
-  size_t     available = server.ReadAvailable(SilServerPort_Usbxch);
-  if (!available)
-    return false;
-  std::vector<uint8_t> incoming(available);
-  asio::error_code     ec;
-  size_t               received = server.Read(SilServerPort_Usbxch, incoming.data(), available, ec);
-  if (ec || !received)
-    return false;
-  auto split1 = std::rand() % (received + 1);
-  auto split2 = received - split1;
-  /*@ instPrefix -@*/ rxring_mock1.assign(incoming.begin(), incoming.begin() + split1);
-  /*@ instPrefix -@*/ rxring_mock2.assign(incoming.begin() + split1, incoming.begin() + received);
-  *readptr1 = /*@ instPrefix -@*/ rxring_mock1.data();
-  *readptr2 = /*@ instPrefix -@*/ rxring_mock2.data();
-  *cont1    = static_cast<uint16_t>(split1);
-  *cont2    = static_cast<uint16_t>(split2);
-  return true;
+  Receive(h->rx);
+  return FdCRing_ReadReserve(&h->rx, readptr1, cont1, readptr2, cont2);
 }
 bool /*@ prefix -@*/ ReadCommit(FdUsbxchHandle* h, size_t len) {
-  (void)h;
-  size_t total = /*@ instPrefix -@*/ rxring_mock1.size() + /*@ instPrefix -@*/ rxring_mock2.size();
-  if (len > total)
-    return false;
-  size_t consume1 = std::min(len, /*@ instPrefix -@*/ rxring_mock1.size());
-  size_t consume2 = len - consume1;
-  /*@ instPrefix -@*/ rxring_mock1.erase(/*@ instPrefix -@*/ rxring_mock1.begin(),
-                                         /*@ instPrefix -@*/ rxring_mock1.begin() + consume1);
-  /*@ instPrefix -@*/ rxring_mock2.erase(/*@ instPrefix -@*/ rxring_mock2.begin(),
-                                         /*@ instPrefix -@*/ rxring_mock2.begin() + consume2);
+  if (len > FdCRing_Size(&h->rx)) return false;
+  FdCRing_ReadCommit(&h->rx, static_cast<uint16_t>(len));
   return true;
 }
 //@% endfor

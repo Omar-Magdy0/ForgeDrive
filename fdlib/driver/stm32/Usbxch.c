@@ -96,9 +96,8 @@ uint32_t /*@ prefix -@*/ Read(FdUsbxchHandle* h, unsigned char* data, uint32_t l
     uint16_t copy_from_first = (to_copy < c1) ? to_copy : c1;
     memcpy(data, r1, copy_from_first);
     total += copy_from_first;
-    if (total < length && r2) {
-      uint16_t rem              = (uint16_t)(length - total);
-      uint16_t copy_from_second = (rem < c2) ? rem : c2;
+    if (total < to_copy) {
+      uint16_t copy_from_second = (uint16_t)(to_copy - total);
       memcpy(data + copy_from_first, r2, copy_from_second);
       total += copy_from_second;
     }

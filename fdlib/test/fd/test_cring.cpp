@@ -128,3 +128,25 @@ TEST_CASE("CRing wraps exactly at the storage boundary and resets on init", "[ri
   REQUIRE(block.first == replacement);
   REQUIRE(block.a == 299);
 }
+
+TEST_CASE("CRing wraps both cursors at maximum capacity before narrowing", "[ring][cring]") {
+  unsigned char storage[UINT16_MAX];
+  FdCRing ring;
+  FdCRing_Init(&ring, storage, sizeof(storage));
+  Reservation spans;
+  REQUIRE(spans.Write(ring, 65530));
+  FdCRing_WriteCommit(&ring, 65530);
+  FdCRing_ReadCommit(&ring, 65530);
+  REQUIRE(spans.Write(ring, 65534));
+  REQUIRE(spans.a == 5);
+  REQUIRE(spans.b == 65529);
+  FdCRing_WriteCommit(&ring, 65534);
+  REQUIRE(FdCRing_Free(&ring) == 0);
+  REQUIRE(spans.Read(ring));
+  REQUIRE(spans.a == 5);
+  REQUIRE(spans.b == 65529);
+  FdCRing_ReadCommit(&ring, 65534);
+  REQUIRE(FdCRing_Size(&ring) == 0);
+  REQUIRE(spans.Write(ring, 1));
+  REQUIRE(spans.first == storage + 65529);
+}
