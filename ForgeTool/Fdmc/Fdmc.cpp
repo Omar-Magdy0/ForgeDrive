@@ -184,26 +184,45 @@ void LaunchFdmc::RenderDaq() {
     return;
   }
   auto stats = daq->Stats();
-  ImGui::Text("Packets %llu  Errors %llu  Waiting %llu  Displayed rows %llu", (unsigned long long)daq->packets.load(), (unsigned long long)daq->errors.load(),
-              (unsigned long long)daq->waiting.load(), (unsigned long long)daq->plotted.load());
+  const auto packets = daq->packets.load();
+  const auto errors = daq->errors.load();
+  const auto waiting = daq->waiting.load();
+  const auto plotted = daq->plotted.load();
+  ImGui::Text("Packets %s  Errors %s  Waiting %s  Displayed rows %s", RtPlot::FormatCount(packets).c_str(), RtPlot::FormatCount(errors).c_str(),
+              RtPlot::FormatCount(waiting).c_str(), RtPlot::FormatCount(plotted).c_str());
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Packets %llu  Errors %llu  Waiting %llu  Displayed rows %llu", (unsigned long long)packets, (unsigned long long)errors,
+                      (unsigned long long)waiting, (unsigned long long)plotted);
   ImGui::InputText("Recording path", destination, sizeof destination);
   ImGui::BeginDisabled(daq->Busy());
   if (daq->Recording()) {
     if (ImGui::Button("Stop recording")) daq->Stop();
     ImGui::SameLine();
-    ImGui::Text("%.1f s", std::chrono::duration<double>(DaqTool::Clock::now() - daq->recordingStart).count());
+    ImGui::Text("%.5g s", std::chrono::duration<double>(DaqTool::Clock::now() - daq->recordingStart).count());
   } else if (ImGui::Button("Start recording") && !daq->Start(destination)) daq->error = "Select signals and a destination";
   ImGui::EndDisabled();
-  ImGui::Text("Written %llu  Dropped %llu  Queue %llu  Peak %llu", (unsigned long long)stats.persistedRows, (unsigned long long)stats.droppedRows,
-              (unsigned long long)stats.queuedRows, (unsigned long long)stats.peakRows);
+  ImGui::Text("Accepted %s  Written %s  Dropped %s  Queue %s  Peak %s", RtPlot::FormatCount(stats.acceptedRows).c_str(),
+              RtPlot::FormatCount(stats.persistedRows).c_str(), RtPlot::FormatCount(stats.droppedRows).c_str(),
+              RtPlot::FormatCount(stats.queuedRows).c_str(), RtPlot::FormatCount(stats.peakRows).c_str());
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("Accepted %llu  Written %llu  Dropped %llu  Queue %llu  Peak %llu", (unsigned long long)stats.acceptedRows,
+                      (unsigned long long)stats.persistedRows, (unsigned long long)stats.droppedRows, (unsigned long long)stats.queuedRows,
+                      (unsigned long long)stats.peakRows);
   if (daq->Busy()) ImGui::TextUnformatted("Updating recording");
   if (!daq->error.empty()) ImGui::TextWrapped("%s", daq->error.c_str());
   for (size_t i = 0; i < daq->registry.Count(); ++i) {
     auto& stream = daq->streams[i];
     auto& source = daq->registry[i];
     ImGui::PushID(int(i));
-    if (ImGui::TreeNode(source.desc.name, "%s  %u Hz  Rows %llu  Missing %llu  Display skips %llu", source.desc.name, stream.rate.load(),
-                        (unsigned long long)stream.rows.load(), (unsigned long long)stream.missing.load(), (unsigned long long)stream.skipped.load())) {
+    const auto rows = stream.rows.load();
+    const auto missing = stream.missing.load();
+    const auto skipped = stream.skipped.load();
+    const bool open = ImGui::TreeNode(source.desc.name, "%s  %s Hz  Rows %s  Missing %s  Display skips %s", source.desc.name,
+                                      RtPlot::FormatCount(stream.rate.load()).c_str(), RtPlot::FormatCount(rows).c_str(),
+                                      RtPlot::FormatCount(missing).c_str(), RtPlot::FormatCount(skipped).c_str());
+    if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("Rows %llu  Missing %llu  Display skips %llu", (unsigned long long)rows, (unsigned long long)missing, (unsigned long long)skipped);
+    if (open) {
       for (size_t j = 0; j < source.desc.channelCount; ++j) {
         ImGui::PushID(int(j));
         ImGui::BeginDisabled(daq->Recording() || daq->Busy());
@@ -211,7 +230,8 @@ void LaunchFdmc::RenderDaq() {
         ImGui::EndDisabled();
         ImGui::SameLine();
         const auto& ch = source.channels[j];
-        ImGui::Text("%s [%s]  Format %d  Scale %g  Offset %g", ch.name, ch.unit, ch.format, ch.scale, ch.offset);
+        ImGui::Text("%s [%s]  Format %d  Scale %s  Offset %s", ch.name, ch.unit, ch.format, RtPlot::FormatNumber(ch.scale).c_str(), RtPlot::FormatNumber(ch.offset).c_str());
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Scale %.17g  Offset %.17g", ch.scale, ch.offset);
         ImGui::PopID();
       }
       ImGui::TreePop();

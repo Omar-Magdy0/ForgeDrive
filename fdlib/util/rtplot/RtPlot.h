@@ -19,7 +19,7 @@ struct Range {
   double max;
 };
 struct Point {
-  double timeUs;
+  Time   timeUs;
   double value;
 };
 void Reduce(const std::vector<Sample>& samples, Range window, std::size_t pixels, std::vector<Point>& output);

@@ -523,6 +523,21 @@ TEST_CASE("External time and holdoff are independent of publication cadence") {
   CHECK(delayed.traces[0][1].timeUs == 8);
   CHECK_FALSE(slow.Update(delayed));
 }
+TEST_CASE("Independent rings retain their own samples through wrap without a GUI") {
+  Plot plot({{"a", "V", 4}, {"b", "A", 4}});
+  REQUIRE(plot.Push(1, {100, 2}));
+  for (int i = 0; i < 10; ++i) REQUIRE(plot.Push(0, {100 + i * 5000, double(i)}));
+  Frame frame;
+  REQUIRE(plot.Update(frame));
+  CHECK(frame.originUs == 100);
+  CHECK(frame.beginUs == 100);
+  CHECK(frame.endUs == 45100);
+  REQUIRE(frame.traces[0].size() == 4);
+  for (int i = 0; i < 4; ++i) CHECK(frame.traces[0][i].timeUs == 30100 + i * 5000);
+  REQUIRE(frame.traces[1].size() == 1);
+  CHECK(frame.traces[1].front().timeUs == 100);
+}
+
 TEST_CASE("Rolling history and source time survive decimation and wrap independently of viewport") {
   Plot     plot({{"a", "V", 4}});
   Settings settings;

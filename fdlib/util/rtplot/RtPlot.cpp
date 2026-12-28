@@ -18,7 +18,7 @@ void Reduce(const std::vector<Sample>& samples, Range window, std::size_t pixels
     return std::floor(std::clamp(fraction, 0.0, 1.0) * pixels);
   };
   while (first != end) {
-    if (first->gapBefore && !output.empty()) output.push_back({double(first->timeUs), std::numeric_limits<double>::quiet_NaN()});
+    if (first->gapBefore && !output.empty()) output.push_back({first->timeUs, std::numeric_limits<double>::quiet_NaN()});
     const auto pixel = column(*first);
     auto       low   = first;
     auto       high  = first;
@@ -30,9 +30,9 @@ void Reduce(const std::vector<Sample>& samples, Range window, std::size_t pixels
     }
     if (high < low) std::swap(low, high);
     auto last = first;
-    output.push_back({double(first->timeUs), first->value});
+    output.push_back({first->timeUs, first->value});
     for (auto point : {low, high, next - 1}) {
-      if (point != last) output.push_back({double(point->timeUs), point->value});
+      if (point != last) output.push_back({point->timeUs, point->value});
       last = point;
     }
     first = next;

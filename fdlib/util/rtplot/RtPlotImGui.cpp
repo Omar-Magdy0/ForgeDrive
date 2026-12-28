@@ -10,6 +10,7 @@
 #endif
 #include <limits>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 namespace RtPlot {
 namespace {
@@ -17,7 +18,7 @@ bool Valid(Range range) { return range.min < range.max && std::isfinite(range.ma
 bool Changed(Range a, Range b) { return a.min != b.min || a.max != b.max; }
 struct DisplayTrace {
   const Point* points;
-  double       originUs;
+  Time         originUs;
   double       unitUs;
 };
 ImPlotPoint GetPoint(int index, void* data) {
@@ -25,14 +26,36 @@ ImPlotPoint GetPoint(int index, void* data) {
   const auto& point = trace.points[index];
   return {(point.timeUs - trace.originUs) / trace.unitUs, point.value};
 }
-int FormatElapsed(double value, char* buffer, int size, void*) {
-  const int length = std::snprintf(buffer, size, "%.6f", value);
-  if (length < 0 || length >= size) return 0;
-  int end = length;
-  while (end && buffer[end - 1] == '0') --end;
-  if (end && buffer[end - 1] == '.') --end;
-  buffer[end] = 0;
-  return end;
+double TimeUnit(double microseconds) {
+  return microseconds >= 1e6 ? 1e6 : microseconds >= 1000 ? 1000 : 1;
+}
+template <typename T>
+bool InputNumber(const char* label, T& value, const char* unit = "", double ticks = 1, bool enter = false) {
+  const auto display = FormatNumber(double(value) / ticks, unit);
+  auto input = display;
+  const bool edited = ImGui::InputText(label, input.text, sizeof input.text, enter ? ImGuiInputTextFlags_EnterReturnsTrue : 0);
+  if (ImGui::IsItemHovered()) {
+    if constexpr (std::is_integral_v<T>) ImGui::SetTooltip("%lld %s", static_cast<long long>(value), ticks == 1000 ? "ms" : "us");
+    else ImGui::SetTooltip("%.17g%s", value, *unit ? " us" : "");
+  }
+  if (!edited || std::strcmp(input.text, display.text) == 0) return false;
+  const auto parsed = ParseNumber(input.text, unit, ticks);
+  if (!parsed) return false;
+  const auto converted = *parsed;
+  if constexpr (std::is_integral_v<T>) {
+    if (converted < 0 || converted >= std::ldexp(1.0L, std::numeric_limits<T>::digits) || std::abs(converted - std::round(converted)) > 1e-9L)
+      return false;
+    value = static_cast<T>(std::round(converted));
+  } else {
+    if (enter && (converted < 1 || converted > double(std::numeric_limits<Time>::max()))) return false;
+    if (!std::isfinite(double(converted))) return false;
+    value = double(converted);
+  }
+  return true;
+}
+int FormatTick(double value, char* buffer, int size, void*) {
+  const int length = std::snprintf(buffer, size, "%.5g", value);
+  return length < 0 || length >= size ? 0 : length;
 }
 } // namespace
 Scope::Scope(Plot& plot, std::size_t count, Settings settings) : plot(plot), channels(plot.Signals().size()), traces(channels.size()) {
@@ -73,17 +96,17 @@ void Scope::RecordingControls() {
   recording->Poll();
   const bool active = recording->Active();
   if (active) {
-    ImGui::Text("Recording %.1f s", recording->Duration());
+    ImGui::Text("Recording %.5g s", recording->Duration());
     ImGui::SameLine();
     if (ImGui::Button("Stop recording")) recording->Stop();
   }
-  if (recording->Dropped()) ImGui::Text("Dropped rows: %llu", static_cast<unsigned long long>(recording->Dropped()));
+  if (const auto dropped = recording->Dropped()) ImGui::Text("Dropped rows %s", FormatCount(dropped).c_str());
   if (!recording->Error().empty()) ImGui::TextWrapped("%s", recording->Error().c_str());
   if (!lastExport.empty()) ImGui::TextWrapped("Exported %s", lastExport.c_str());
   const auto key    = "Recording path##" + std::to_string(ImGui::GetID("path"));
   auto*      dialog = ImGuiFileDialog::Instance();
   if (ImGui::BeginPopup("Recording")) {
-    if (!active) ImGui::Text("Stopped %.1f s", recording->Duration());
+    if (!active) ImGui::Text("Stopped %.5g s", recording->Duration());
     ImGui::SetNextItemWidth(260);
     ImGui::InputText("##destination", destination, sizeof(destination));
     ImGui::SameLine();
@@ -188,7 +211,7 @@ PlotId Scope::AddPlot(ColumnId column) {
   Panel panel{nextPanel, "Plot " + std::to_string(nextPanel + 1)};
   if (count) {
     panel.durationUs = FirstPanel().durationUs;
-    panel.frozen     = FirstPanel().frozen;
+    panel.panUs      = FirstPanel().panUs;
   }
   target.panels.push_back(std::move(panel));
   return nextPanel++;
@@ -249,60 +272,50 @@ void Scope::SetChannel(std::size_t id, Channel channel) {
   old = channel;
 }
 void Scope::SetRunning(bool enabled) {
-  if (running == enabled) return;
-  if (!enabled && !frame.triggerUs) {
-    for (auto& column : columns)
-      for (auto& panel : column.panels) panel.frozen = VisibleRange(panel.id);
-  }
   running = enabled;
+  if (running && !frame.triggerUs) {
+    for (auto& column : columns)
+      for (auto& panel : column.panels) panel.panUs = 0;
+  }
 }
 void Scope::SetLinked(bool enabled) {
-  if (linked == enabled) return;
   linked = enabled;
-  if (!linked) return;
-  const auto duration = FirstPanel().durationUs;
-  const auto frozen   = FirstPanel().frozen;
-  for (auto& column : columns) {
-    for (auto& panel : column.panels) {
-      panel.durationUs = duration;
-      panel.frozen     = frozen;
-    }
+  if (linked) {
+    auto& first = FindPanel(FirstPanel().id);
+    SetNavigation(first, first.durationUs, first.panUs);
   }
 }
 Range Scope::VisibleRange(PlotId id) const {
   const auto& panel = FindPanel(id);
-  if (!running || frame.triggerUs) return panel.frozen;
   const double end = frame.endUs;
-  return {end - panel.durationUs, end};
-}
-Range Scope::FitSpan(const Frame& frame, double width, double center) {
-  const double end   = frame.endUs;
-  const double begin = std::min(double(frame.beginUs), end - 1);
-  width              = std::clamp(width, 1.0, end - begin);
-  const double left  = std::clamp(center - width / 2, begin, end - width);
-  return {left, left + width};
+  const double width = panel.durationUs;
+  if (running && !frame.triggerUs) return {end - width, end};
+
+  const double available = double(frame.endUs - frame.beginUs);
+  if (width >= available) {
+    if (frame.triggerUs && available > 0) return {double(frame.beginUs), end};
+    return {end - width, end};
+  }
+  const double left = frame.triggerUs ? double(*frame.triggerUs) - width / 2 : end - width;
+  const double start = std::clamp(left + panel.panUs, double(frame.beginUs), end - width);
+  return {start, start + width};
 }
 void Scope::SetSpan(PlotId id, double durationUs) {
   if (!std::isfinite(durationUs) || durationUs < 1 || durationUs > double(std::numeric_limits<Time>::max())) throw std::invalid_argument("invalid span");
-  auto& panel = FindPanel(id);
-  if (running && !frame.triggerUs) {
-    SetViewport(panel, {double(frame.endUs) - durationUs, double(frame.endUs)});
-    return;
-  }
-  const auto   current = VisibleRange(id);
-  const double center  = frame.triggerUs ? double(*frame.triggerUs) : current.min + (current.max - current.min) / 2;
-  SetViewport(panel, FitSpan(frame, durationUs, center));
+  SetNavigation(FindPanel(id), durationUs, 0);
 }
-void Scope::SetViewport(Panel& panel, Range range) {
-  if (!Valid(range)) return;
-  const auto update = [&](Panel& target) {
-    if (running || frame.triggerUs) target.durationUs = range.max - range.min;
-    if (!running || frame.triggerUs) target.frozen = range;
-  };
+void Scope::SetNavigation(Panel& panel, double durationUs, double panUs) {
   if (linked) {
-    for (auto& column : columns)
-      for (auto& target : column.panels) update(target);
-  } else update(panel);
+    for (auto& column : columns) {
+      for (auto& target : column.panels) {
+        target.durationUs = durationUs;
+        target.panUs = panUs;
+      }
+    }
+  } else {
+    panel.durationUs = durationUs;
+    panel.panUs = panUs;
+  }
 }
 void Scope::SetVertical(PlotId panel, int axis, Range range) {
   if (!Valid(range)) throw std::invalid_argument("invalid vertical range");
@@ -319,7 +332,7 @@ void Scope::Clear() {
   frame = {};
   for (auto& trace : traces) trace.pixels = 0;
   for (auto& column : columns)
-    for (auto& panel : column.panels) panel.frozen = {-panel.durationUs, 0};
+    for (auto& panel : column.panels) panel.panUs = 0;
   if (trigger.mode == Mode::Single) plot.RequestConfigure(trigger);
 }
 void Scope::ResetLimits() {
@@ -327,8 +340,7 @@ void Scope::ResetLimits() {
   for (auto& column : columns) {
     for (auto& panel : column.panels) {
       panel.durationUs = width;
-      panel.frozen     = {double(frame.beginUs), double(frame.endUs)};
-      if (!Valid(panel.frozen)) panel.frozen = {double(frame.endUs) - width, double(frame.endUs)};
+      panel.panUs = 0;
     }
   }
   Autoscale();
@@ -348,17 +360,17 @@ void Scope::TriggerControls() {
   }
   int edge = int(draft.edge);
   if (ImGui::Combo("Edge", &edge, "Rising\0Falling\0")) draft.edge = Edge(edge);
-  ImGui::InputDouble("Level", &draft.level);
-  ImGui::InputDouble("Hysteresis", &draft.hysteresis);
+  InputNumber("Level", draft.level);
+  InputNumber("Hysteresis", draft.hysteresis);
   ImGui::InputScalar("Decimation (1:N)", ImGuiDataType_U32, &draft.decimation);
   if (ImGui::IsItemHovered()) ImGui::SetTooltip("Store one sample in N. Trigger detection uses every sample.");
-  ImGui::InputScalar("Pre-trigger (us)", ImGuiDataType_S64, &draft.preUs);
-  ImGui::InputScalar("Post-trigger (us)", ImGuiDataType_S64, &draft.postUs);
-  ImGui::InputScalar("Holdoff (us)", ImGuiDataType_S64, &draft.holdoffUs);
+  InputNumber("Pre-trigger", draft.preUs, "s", 1e6);
+  InputNumber("Post-trigger", draft.postUs, "s", 1e6);
+  InputNumber("Holdoff", draft.holdoffUs, "s", 1e6);
   auto timeout    = draft.timeout.count();
   auto completion = draft.completionTimeout.count();
-  if (ImGui::InputScalar("Auto timeout (ms)", ImGuiDataType_S64, &timeout)) draft.timeout = std::chrono::milliseconds(timeout);
-  if (ImGui::InputScalar("Completion timeout (ms)", ImGuiDataType_S64, &completion)) draft.completionTimeout = std::chrono::milliseconds(completion);
+  if (InputNumber("Auto timeout", timeout, "s", 1000)) draft.timeout = std::chrono::milliseconds(timeout);
+  if (InputNumber("Completion timeout", completion, "s", 1000)) draft.completionTimeout = std::chrono::milliseconds(completion);
   if (ImGui::Button("Apply / rearm")) {
     try {
       SetTrigger(draft);
@@ -384,7 +396,7 @@ void Scope::LayoutControls() {
     ImGui::Text("Column %zu", c + 1);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(90);
-    ImGui::DragFloat("Width", &column.width, 0.01f, 0.1f, 10, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::DragFloat("Width", &column.width, 0.01f, 0.1f, 10, "%.5g", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoRoundToFormat);
     ImGui::SameLine();
     if (count < 128 && ImGui::Button("Add plot")) AddPlot(column.id);
     if (columns.size() > 1) {
@@ -404,7 +416,7 @@ void Scope::LayoutControls() {
       if (ImGui::InputText("##title", title, sizeof(title)) && !std::strstr(title, "##")) panel.title = title;
       ImGui::SameLine();
       ImGui::SetNextItemWidth(80);
-      ImGui::DragFloat("Height", &panel.height, 0.01f, 0.1f, 10, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+      ImGui::DragFloat("Height", &panel.height, 0.01f, 0.1f, 10, "%.5g", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoRoundToFormat);
       ImGui::SameLine();
       if (i && ImGui::SmallButton("Up")) {
         std::swap(column.panels[i], column.panels[i - 1]);
@@ -456,22 +468,20 @@ void Scope::Controls() {
   if (ImGui::Button("Reset limits")) ResetLimits();
   if (frame.originUs) {
     ImGui::SameLine();
-    ImGui::Text("Start %.6f s", *frame.originUs / 1e6);
+    ImGui::Text("Start %.5g s", *frame.originUs / 1e6);
   }
   if (frame.triggerUs) {
     ImGui::SameLine();
-    ImGui::Text("Trigger %.6f s", *frame.triggerUs / 1e6);
+    ImGui::Text("Trigger %.5g s", *frame.triggerUs / 1e6);
   }
   bool link = linked;
   if (ImGui::Checkbox("Link time axes", &link)) SetLinked(link);
   const auto spanControl = [&](const Panel& panel) {
     ImGui::PushID(int(panel.id));
     const auto range  = VisibleRange(panel.id);
-    double     spanMs = (range.max - range.min) / 1000;
+    double spanUs = range.max - range.min;
     ImGui::SetNextItemWidth(105);
-    if (ImGui::InputDouble("Span (ms)", &spanMs, 0, 0, "%.3f", ImGuiInputTextFlags_EnterReturnsTrue) && spanMs >= 0.001 &&
-        spanMs <= double(std::numeric_limits<Time>::max()) / 1000)
-      SetSpan(panel.id, spanMs * 1000);
+    if (InputNumber("Span", spanUs, "s", 1e6, true)) SetSpan(panel.id, spanUs);
     ImGui::SameLine();
     if (ImGui::SmallButton("+##zoomX")) SetSpan(panel.id, std::max(1.0, (range.max - range.min) / 2));
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Zoom in horizontally");
@@ -513,7 +523,13 @@ void Scope::Controls() {
     ImGui::EndPopup();
   }
   if (frame.timedOut) ImGui::TextUnformatted("Capture timed out");
-  for (auto id : frame.incomplete) ImGui::Text("Incomplete: %s", plot.Signals()[id].name.c_str());
+  if (!frame.incomplete.empty()) {
+    ImGui::TextUnformatted(frame.triggerUs ? "Trigger incomplete" : "Capture incomplete");
+    if (ImGui::BeginItemTooltip()) {
+      for (auto id : frame.incomplete) ImGui::TextUnformatted(plot.Signals()[id].name.c_str());
+      ImGui::EndTooltip();
+    }
+  }
   if (ImGui::BeginPopup("Signals")) {
     for (std::size_t id = 0; id < channels.size(); ++id) {
       if (!plot.Signals()[id].enabled) continue;
@@ -545,7 +561,7 @@ void Scope::Controls() {
 }
 void Scope::DrawPanel(Panel& view, ImVec2 size, bool showTimeAxis) {
   const auto          panel  = view.id;
-  const auto          before = VisibleRange(panel);
+  const auto          window = VisibleRange(panel);
   const bool          live   = running && !frame.triggerUs;
   std::array<bool, 3> used{};
   for (const auto& channel : channels) {
@@ -554,39 +570,29 @@ void Scope::DrawPanel(Panel& view, ImVec2 size, bool showTimeAxis) {
   for (int axis = 0; axis < 3; ++axis) {
     if (used[axis] && view.fit[axis] && !frame.traces.empty()) ImPlot::SetNextAxisToFit(ImAxis_Y1 + axis);
   }
-  const double widthUs = before.max - before.min;
-  const double unitUs  = widthUs >= 1e6 ? 1e6 : widthUs >= 1000 ? 1000 : 1;
-  const char*  label   = unitUs == 1e6 ? "Elapsed (s)" : unitUs == 1000 ? "Elapsed (ms)" : "Elapsed (us)";
-  // A capture keeps its trigger at zero even when the user pans or zooms.
-  // A rolling frame uses the live window's left edge, which stays fixed while paused.
-  const double origin = frame.triggerUs ? double(*frame.triggerUs) : double(frame.endUs) - view.durationUs;
-  const Range  initial{(before.min - origin) / unitUs, (before.max - origin) / unitUs};
-  Range        elapsed = initial;
+  const double widthUs = window.max - window.min;
+  const double unitUs = TimeUnit(widthUs);
+  const Time origin = frame.triggerUs.value_or(frame.originUs.value_or(0));
+  const char* label = unitUs == 1e6 ? "Elapsed (s)" : unitUs == 1000 ? "Elapsed (ms)" : "Elapsed (us)";
   char         title[150];
   std::snprintf(title, sizeof(title), "%s###scope", view.title.c_str());
   if (!ImPlot::BeginPlot(title, size)) return;
   if (frame.triggerUs) label = unitUs == 1e6 ? "From trigger (s)" : unitUs == 1000 ? "From trigger (ms)" : "From trigger (us)";
-  ImPlotAxisFlags flags = ImPlotAxisFlags_None;
-  if (live) flags |= ImPlotAxisFlags_NoMenus;
+  ImPlotAxisFlags flags = ImPlotAxisFlags_NoMenus;
   if (!showTimeAxis) flags |= ImPlotAxisFlags_NoLabel | ImPlotAxisFlags_NoTickLabels | ImPlotAxisFlags_NoTickMarks;
   ImPlot::SetupAxis(ImAxis_X1, showTimeAxis ? label : nullptr, flags);
-  ImPlot::SetupAxisFormat(ImAxis_X1, FormatElapsed);
-  ImPlot::SetupAxisLinks(ImAxis_X1, &elapsed.min, &elapsed.max);
-  if (frame.beginUs < frame.endUs && (!live || frame.beginUs <= before.min)) {
-    ImPlot::SetupAxisLimitsConstraints(ImAxis_X1, (frame.beginUs - origin) / unitUs, (frame.endUs - origin) / unitUs);
-  }
-  ImPlot::SetupAxisZoomConstraints(ImAxis_X1, 1 / unitUs, std::numeric_limits<double>::max());
+  ImPlot::SetupAxisFormat(ImAxis_X1, FormatTick);
+  ImPlot::SetupAxisLimits(ImAxis_X1, (window.min - origin) / unitUs, (window.max - origin) / unitUs, ImPlotCond_Always);
   ImPlot::SetupLegend(ImPlotLocation_NorthWest, ImPlotLegendFlags_NoButtons);
   for (int axis = 0; axis < 3; ++axis) {
     if (!used[axis] && axis != 0) continue;
     const auto flags = axis ? ImPlotAxisFlags_AuxDefault : ImPlotAxisFlags_None;
     ImPlot::SetupAxis(ImAxis_Y1 + axis, nullptr, flags | ImPlotAxisFlags_RangeFit);
+    ImPlot::SetupAxisFormat(ImAxis_Y1 + axis, FormatTick);
     auto& range = view.vertical[axis];
     ImPlot::SetupAxisLinks(ImAxis_Y1 + axis, &range.min, &range.max);
   }
-  const auto  limits = ImPlot::GetPlotLimits().X;
-  const Range window{origin + limits.Min * unitUs, origin + limits.Max * unitUs};
-  const auto  pixels = std::size_t(std::max(1.0f, ImPlot::GetPlotSize().x));
+  const auto pixels = std::size_t(std::max(1.0f, ImPlot::GetPlotSize().x));
   for (std::size_t id = 0; id < channels.size(); ++id) {
     const auto& channel = channels[id];
     if (!channel.visible || channel.panel != panel || frame.traces.empty()) continue;
@@ -612,25 +618,25 @@ void Scope::DrawPanel(Panel& view, ImVec2 size, bool showTimeAxis) {
     const double crossing = 0;
     ImPlot::PlotInfLines("##trigger", &crossing, 1, {ImPlotProp_Flags, ImPlotItemFlags_NoFit | ImPlotItemFlags_NoLegend});
   }
-  const bool pan = live && ImGui::IsMouseDragging(ImPlot::GetInputMap().Pan) && ImGui::GetIO().MouseDelta.x != 0 &&
-                   (ImPlot::IsPlotHovered() || ImPlot::IsAxisHovered(ImAxis_X1));
+  if (ImPlot::IsPlotHovered() || ImPlot::IsAxisHovered(ImAxis_X1)) {
+    const auto& io = ImGui::GetIO();
+    const auto& input = ImPlot::GetInputMap();
+    if (io.MouseWheel && (io.KeyMods & input.ZoomMod) == input.ZoomMod) {
+      const double factor = std::pow(1 + 2 * input.ZoomRate, -io.MouseWheel);
+      SetSpan(panel, std::clamp(widthUs * factor, 1.0, double(std::numeric_limits<Time>::max())));
+    } else if (!live && ImGui::IsMouseDragging(input.Pan) && io.MouseDelta.x) {
+      const double shift = -io.MouseDelta.x * widthUs / pixels;
+      const double anchor = frame.triggerUs ? double(*frame.triggerUs) - widthUs / 2 : double(frame.endUs) - widthUs;
+      const double start = std::clamp(window.min + shift, double(frame.beginUs), std::max(double(frame.beginUs), double(frame.endUs) - widthUs));
+      SetNavigation(view, view.durationUs, start - anchor);
+    }
+  }
   ImPlot::EndPlot();
-  if (pan) SetRunning(false);
-  if (Changed(elapsed, initial)) SetViewport(view, {origin + elapsed.min * unitUs, origin + elapsed.max * unitUs});
 }
 void Scope::Draw(ImVec2 size) {
   ImGui::PushID(this);
-  const auto previousTrigger = frame.triggerUs;
   if (running && plot.TryTake(frame)) {
     for (auto& trace : traces) trace.pixels = 0;
-    if (frame.triggerUs) {
-      for (auto& column : columns) {
-        for (auto& panel : column.panels) {
-          const double offset = previousTrigger ? (panel.frozen.min + panel.frozen.max) / 2 - *previousTrigger : 0;
-          panel.frozen        = FitSpan(frame, panel.durationUs, *frame.triggerUs + offset);
-        }
-      }
-    }
   }
   Controls();
   const auto available = ImGui::GetContentRegionAvail();

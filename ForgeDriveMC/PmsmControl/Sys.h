@@ -31,9 +31,9 @@ inline constexpr Daq::StreamInfo Streams[] = {
     {{"PWM"}, PwmChannels},
     {{"XMC"}, XmcChannels},
 };
-inline Daq::StreamCodec<Streams, 0, 64> pwmCodec;
-inline Daq::StreamCodec<Streams, 1, 32> xmcCodec;
-void                                    onPmsmFault(void*, PmsmFault err);
+inline Daq::StreamCodec<Streams, 0, 256> pwmCodec;
+inline Daq::StreamCodec<Streams, 1, 128> xmcCodec;
+void                                     onPmsmFault(void*, PmsmFault err);
 class Sys {
   static ConfigGen              configGen;
   static StaticTask_t           lcomBuf;

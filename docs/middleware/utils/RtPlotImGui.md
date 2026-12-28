@@ -45,16 +45,22 @@ and units. Axis indices are zero-based. Channel assignments use stable plot IDs.
 ## Live and held navigation
 
 The live right edge tracks the latest sample timestamp in the published frame.
-Use the mouse wheel over a plot or its time axis to zoom. **Span (ms)** sets
-the visible duration on Enter. **+** halves it and **−** doubles it. The
-programmatic equivalent is `SetSpan(plotId, durationUs)`. Drag horizontally on the plot or time axis
-to pause a live view and pan through retained history. Select Run to resume. Drag or zoom on a vertical axis to change its scale
+Use the mouse wheel over a plot or its time axis to zoom. **Span** sets
+the visible duration on Enter. Span and trigger timing fields display up to five significant digits
+in seconds, milliseconds or microseconds. Enter a value with a unit such as `1 s`, `250 ms` or
+`50 us`. Bare numbers in timing fields are seconds, so `1.5` and `1.5 s` both mean
+one and a half seconds. Trigger windows and holdoff require whole microseconds, and
+timeouts require whole milliseconds. Level and hysteresis also accept engineering prefixes
+such as `1.5k` and `2.5m`. Hover over a field to see its exact value. **+** halves it and **−** doubles it. The
+programmatic equivalent is `SetSpan(plotId, durationUs)`. Horizontal dragging has no effect
+on a live view. Select Pause to hold the current frame, then drag horizontally to inspect
+retained history. Select Run to resume. Drag or zoom on a vertical axis to change its scale
 independently. The visible duration does not determine acquisition history capacity.
 
 Start shows the acquisition origin in seconds. It stays fixed until a clock
-reset. Rolling plots measure elapsed time from the live window's left edge.
-The grid stays fixed as new samples arrive at the same zoom. Pausing holds
-that reference while you pan and zoom across retained history.
+reset. Rolling plots measure elapsed time from that origin. The left edge can be
+negative until the acquisition has filled the visible duration. Zooming changes the
+duration while keeping the right edge at the latest timestamp.
 
 Triggered plots use the crossing as zero. Pre-trigger times are negative and
 post-trigger times are positive. The toolbar shows the absolute acquisition
@@ -62,6 +68,7 @@ trigger timestamp beside the start time. For example, a 10 ms pre-trigger and 40
 post-trigger capture spans −10 to +40 ms, even as successive triggers arrive
 at different absolute times. Panning and zooming preserve the trigger origin.
 Subsequent captures retain the zoom and offset relative to the new trigger.
+Changing the span recenters the view on the trigger or the end of paused history.
 The visible span is limited to the captured interval. Use Reset limits to
 fit the full capture.
 Run resumes consuming frames and restores the live anchor for rolling views.

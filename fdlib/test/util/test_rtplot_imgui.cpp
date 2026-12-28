@@ -2,8 +2,12 @@
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <fstream>
+#include <imgui_internal.h>
 #include <implot.h>
 #include <implot_internal.h>
+#ifdef FD_RTPLOT_HDF
+#include <H5Cpp.h>
+#endif
 using namespace RtPlot;
 namespace {
 struct Context {
@@ -21,7 +25,7 @@ struct Context {
     ImPlot::DestroyContext();
     ImGui::DestroyContext();
   }
-  void Draw(Scope& scope, Scope* other = nullptr, const char* popup = nullptr) {
+  void Draw(Scope& scope, Scope* other = nullptr, const char* popup = nullptr, std::string* log = nullptr) {
     ImGui::NewFrame();
     ImGui::SetNextWindowPos({0, 0});
     ImGui::SetNextWindowSize({1200, 900});
@@ -31,8 +35,13 @@ struct Context {
       ImGui::OpenPopup(popup);
       ImGui::PopID();
     }
+    if (log) ImGui::LogToBuffer();
     scope.Draw({1000, 360});
     if (other) other->Draw({1000, 300});
+    if (log) {
+      *log = ImGui::GetCurrentContext()->LogBuffer.c_str();
+      ImGui::LogFinish();
+    }
     ImGui::End();
     ImGui::Render();
   }
@@ -103,19 +112,33 @@ TEST_CASE("ImPlot wheel zoom preserves live anchor and origin through wrap") {
   CHECK(zoom.min > initial.min);
   CHECK(zoom.max == 100);
   CHECK(scope.VisibleRange(1).min == zoom.min);
+  for (int i = 0; i < 10; ++i) {
+    context.Draw(scope);
+    CHECK(scope.VisibleRange(0).min == zoom.min);
+    CHECK(scope.VisibleRange(0).max == zoom.max);
+  }
+  const auto& axis = ImPlot::GetCurrentContext()->Plots.GetByIndex(0)->XAxis(0);
+  CHECK(axis.Range.Min == (zoom.min - 100) / 1000);
+  CHECK(axis.Range.Max == 0);
   io.AddMouseButtonEvent(0, true);
   context.Draw(scope);
   io.AddMousePosEvent(520, 180);
   context.Draw(scope);
   io.AddMouseButtonEvent(0, false);
   context.Draw(scope);
+  CHECK(scope.Running());
   CHECK(scope.VisibleRange(0).min == zoom.min);
+  CHECK(scope.VisibleRange(0).max == zoom.max);
   for (int i = 1; i < 10; ++i) plot.Push(0, {100 + i * 5000, double(i)});
   REQUIRE(plot.Publish());
   context.Draw(scope);
   CHECK(scope.Snapshot().originUs == 100);
   CHECK(scope.Snapshot().beginUs == 100);
+  REQUIRE(scope.Snapshot().traces[0].size() == 4);
   CHECK(scope.Snapshot().traces[0].front().timeUs == 30100);
+  CHECK(scope.Snapshot().traces[0].back().timeUs == 45100);
+  CHECK(scope.Snapshot().traces[1].front().timeUs == 100);
+  CHECK(axis.Range.Max == 45);
   CHECK(scope.VisibleRange(0).max == 45100);
   CHECK(scope.VisibleRange(0).max - scope.VisibleRange(0).min == zoom.max - zoom.min);
   scope.SetLinked(false);
@@ -129,7 +152,7 @@ TEST_CASE("ImPlot wheel zoom preserves live anchor and origin through wrap") {
   scope.SetRunning(true);
   CHECK(scope.VisibleRange(0).min == scope.VisibleRange(1).min);
 }
-TEST_CASE("ImPlot keeps trigger zero and rolling ticks stationary across frames") {
+TEST_CASE("ImPlot measures elapsed time from acquisition start and trigger crossings") {
   Context  context;
   Plot     plot({{"a", "V", 32}});
   Settings settings;
@@ -156,8 +179,9 @@ TEST_CASE("ImPlot keeps trigger zero and rolling ticks stationary across frames"
     REQUIRE(plot.Publish());
     context.Draw(scope);
     const auto& axis = ImPlot::GetCurrentContext()->Plots.GetByIndex(0)->XAxis(0);
-    CHECK(axis.Range.Min == 0);
-    CHECK(axis.Range.Max == 50);
+    const double elapsed = (timestamp - 1000000) / 1000.0;
+    CHECK(axis.Range.Min == elapsed - 50);
+    CHECK(axis.Range.Max == elapsed);
     CHECK(scope.VisibleRange(0).max == timestamp);
   }
 }
@@ -256,6 +280,87 @@ TEST_CASE("ImPlot drag pans paused and held captures") {
   context.Draw(scope);
   CHECK(scope.VisibleRange(0).max == 1200);
 }
+TEST_CASE("Paused history pans without changing the live duration or consuming new frames") {
+  Context context;
+  Plot plot({{"a", "V", 8}});
+  Scope scope(plot);
+  for (int i = 0; i < 8; ++i) REQUIRE(plot.Push(0, {1000 + i * 1000, double(i)}));
+  REQUIRE(plot.Publish());
+  scope.SetSpan(0, 2000);
+  auto& io = ImGui::GetIO();
+  io.AddMousePosEvent(450, 200);
+  context.Draw(scope);
+  scope.SetRunning(false);
+  context.Draw(scope);
+  io.AddMouseButtonEvent(0, true);
+  context.Draw(scope);
+  io.AddMousePosEvent(550, 200);
+  context.Draw(scope);
+  io.AddMouseButtonEvent(0, false);
+  context.Draw(scope);
+  const auto held = scope.VisibleRange(0);
+  CHECK(held.max < 8000);
+  CHECK(held.min >= 1000);
+  REQUIRE(plot.Push(0, {9000, 8}));
+  REQUIRE(plot.Publish());
+  context.Draw(scope);
+  CHECK(scope.VisibleRange(0).max == held.max);
+  CHECK(scope.Snapshot().endUs == 8000);
+  scope.SetRunning(true);
+  context.Draw(scope);
+  CHECK(scope.VisibleRange(0).min == 7000);
+  CHECK(scope.VisibleRange(0).max == 9000);
+  plot.Reset();
+  scope.Clear();
+  REQUIRE(plot.Push(0, {10, 1}));
+  REQUIRE(plot.Publish());
+  context.Draw(scope);
+  CHECK(scope.Snapshot().originUs == 10);
+  CHECK(scope.VisibleRange(0).max == 10);
+}
+
+#ifdef FD_RTPLOT_HDF
+TEST_CASE("Continuous HDF5 recording includes every row during zoom, pause and wrap") {
+  Context context;
+  Plot plot({{"a", "V", 4}});
+  Recording recording(plot);
+  Settings settings;
+  settings.decimation = 2;
+  Scope scope(recording, 1, settings);
+  const auto path = std::filesystem::temp_directory_path() /
+                    ("rtplot-navigation-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".h5");
+  REQUIRE(recording.Start(path.string(), {true}));
+  for (int i = 0; i < 12; ++i) {
+    REQUIRE(plot.Push(0, {100 + i * 1000, double(i)}));
+    REQUIRE(plot.Publish());
+    if (i == 2) scope.SetSpan(0, 1500);
+    if (i == 4) scope.SetRunning(false);
+    if (i == 10) scope.SetRunning(true);
+    context.Draw(scope);
+  }
+  REQUIRE(recording.Stop());
+  CHECK(recording.Dropped() == 0);
+  CHECK(scope.Snapshot().endUs == 11100);
+  REQUIRE(scope.Snapshot().traces[0].size() == 4);
+  {
+    H5::H5File file(path.string(), H5F_ACC_RDONLY);
+    auto times = file.openDataSet("groups/channel_0/time_ns");
+    auto values = file.openDataSet("groups/channel_0/signals/signal_0");
+    REQUIRE(times.getSpace().getSimpleExtentNpoints() == 12);
+    REQUIRE(values.getSpace().getSimpleExtentNpoints() == 12);
+    std::int64_t timestamps[12];
+    double samples[12];
+    times.read(timestamps, H5::PredType::NATIVE_INT64);
+    values.read(samples, H5::PredType::NATIVE_DOUBLE);
+    for (int i = 0; i < 12; ++i) {
+      CHECK(timestamps[i] == (100 + i * 1000) * 1000);
+      CHECK(samples[i] == i);
+    }
+  }
+  std::filesystem::remove(path);
+}
+#endif
+
 TEST_CASE("Scopes autoscale overlaid signals on independent axes") {
   Context context;
   Plot    plot({{"a", "V", 8}, {"b", "A", 8}});
@@ -357,4 +462,72 @@ TEST_CASE("Scopes persist ordered columns and stable signal keys transactionally
   CHECK_FALSE(scope.RemoveColumn(0));
   std::filesystem::remove(file);
   std::filesystem::remove(saved);
+}
+
+TEST_CASE("Compact numbers preserve the source value") {
+  CHECK(std::string(FormatCount(1234567).text) == "1.235M");
+  CHECK(std::string(FormatCount(123456).text) == "123.5k");
+  CHECK(std::string(FormatCount(1234).text) == "1234");
+  CHECK(std::string(FormatNumber(0.000001234567).text) == "1.2346u");
+  CHECK(std::string(FormatNumber(1.5, "s").text) == "1.5 s");
+  CHECK(ParseNumber("1.5", "s", 1e6) == 1500000);
+  CHECK(ParseNumber("1.5 s", "s", 1000) == 1500);
+  CHECK(ParseNumber("1.5ms", "s", 1e6) == 1500);
+  CHECK(ParseNumber("1.5k") == 1500);
+  CHECK(ParseNumber("1.5e-3", "s", 1e6) == 1500);
+  CHECK_FALSE(ParseNumber("1.5kg", "s", 1e6));
+  Context context;
+  Plot plot({{"voltage", "V", 32}});
+  Settings settings;
+  settings.level = 3.1415926535;
+  Scope scope(plot, 1, settings);
+  context.Draw(scope, nullptr, "Trigger");
+  context.Draw(scope);
+  CHECK(scope.Trigger().level == settings.level);
+}
+
+TEST_CASE("Timing controls display natural units without changing the window") {
+  Context context;
+  Plot plot({{"voltage", "V", 32}});
+  Settings settings;
+  settings.mode = Mode::Normal;
+  settings.preUs = 1000000;
+  settings.postUs = 250000;
+  settings.holdoffUs = 50;
+  Scope scope(plot, 1, settings);
+  std::string log;
+  context.Draw(scope, nullptr, "Trigger", &log);
+  CHECK(log.find("1 s") != std::string::npos);
+  CHECK(log.find("250 ms") != std::string::npos);
+  CHECK(log.find("50 us") != std::string::npos);
+  CHECK(scope.Trigger().preUs == 1000000);
+  scope.SetSpan(0, 1000001);
+  const auto before = scope.VisibleRange(0);
+  context.Draw(scope, nullptr, nullptr, &log);
+  CHECK(log.find("1 s") != std::string::npos);
+  CHECK(scope.VisibleRange(0).max - scope.VisibleRange(0).min == before.max - before.min);
+}
+
+TEST_CASE("Each incomplete capture shows one notice across its signals") {
+  Context context;
+  Plot first({{"a", "V", 8}, {"b", "V", 8}});
+  Plot second({{"c", "V", 8}, {"d", "V", 8}});
+  Settings settings;
+  settings.mode = Mode::Auto;
+  settings.postUs = 10;
+  Scope left(first, 1, settings);
+  Scope right(second, 1, settings);
+  for (auto* plot : {&first, &second}) {
+    plot->Push(0, {1, -1});
+    plot->Push(0, {2, 1});
+    REQUIRE(plot->AdvanceTime(2000000));
+    REQUIRE(plot->Publish());
+  }
+  std::string log;
+  context.Draw(left, &right, nullptr, &log);
+  const auto one = log.find("Trigger incomplete");
+  REQUIRE(one != std::string::npos);
+  const auto two = log.find("Trigger incomplete", one + 1);
+  REQUIRE(two != std::string::npos);
+  CHECK(log.find("Trigger incomplete", two + 1) == std::string::npos);
 }

@@ -134,9 +134,7 @@ bool Scope::LoadLayout(const std::string& path) {
           linkedDuration = panel.durationUs;
         }
         Require(!data.linked || panel.durationUs == linkedDuration, "Inconsistent linked durations");
-        const auto  end    = double(frame.endUs);
-        const Range frozen = frame.triggerUs ? FitSpan(frame, panel.durationUs, *frame.triggerUs) : Range{end - panel.durationUs, end};
-        target.panels.push_back({panel.id, panel.title, panel.height, panel.durationUs, panel.vertical, panel.fit, frozen});
+        target.panels.push_back({panel.id, panel.title, panel.height, panel.durationUs, panel.vertical, panel.fit});
       }
     }
     Require(first.has_value(), "Layout needs a plot");

@@ -141,6 +141,11 @@ if(FD_RTPLOT_IMGUI)
         ${RTPLOT_GUI_DIR}/implot/implot.cpp
         ${RTPLOT_GUI_DIR}/implot/implot_items.cpp)
     target_link_libraries(rtplot_imgui_tests PRIVATE rtplot_imgui)
+    if(FD_RTPLOT_HDF)
+        find_package(HDF5 REQUIRED COMPONENTS CXX)
+        target_include_directories(rtplot_imgui_tests PRIVATE ${HDF5_INCLUDE_DIRS})
+        target_link_libraries(rtplot_imgui_tests PRIVATE ${HDF5_CXX_LIBRARIES})
+    endif()
 endif()
 
 option(FD_TEST_HDF "Enable HDF5 recording tests when HDF5 is available" ON)
