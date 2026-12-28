@@ -567,12 +567,12 @@ void Scope::DrawPanel(Panel& view, ImVec2 size, bool showTimeAxis) {
   if (!ImPlot::BeginPlot(title, size)) return;
   if (frame.triggerUs) label = unitUs == 1e6 ? "From trigger (s)" : unitUs == 1000 ? "From trigger (ms)" : "From trigger (us)";
   ImPlotAxisFlags flags = ImPlotAxisFlags_None;
-  if (live) flags |= (ImGui::GetIO().MouseWheel ? ImPlotAxisFlags_LockMax : ImPlotAxisFlags_Lock) | ImPlotAxisFlags_NoMenus;
+  if (live) flags |= ImPlotAxisFlags_NoMenus;
   if (!showTimeAxis) flags |= ImPlotAxisFlags_NoLabel | ImPlotAxisFlags_NoTickLabels | ImPlotAxisFlags_NoTickMarks;
   ImPlot::SetupAxis(ImAxis_X1, showTimeAxis ? label : nullptr, flags);
   ImPlot::SetupAxisFormat(ImAxis_X1, FormatElapsed);
   ImPlot::SetupAxisLinks(ImAxis_X1, &elapsed.min, &elapsed.max);
-  if (!live && frame.beginUs < frame.endUs) {
+  if (frame.beginUs < frame.endUs && (!live || frame.beginUs <= before.min)) {
     ImPlot::SetupAxisLimitsConstraints(ImAxis_X1, (frame.beginUs - origin) / unitUs, (frame.endUs - origin) / unitUs);
   }
   ImPlot::SetupAxisZoomConstraints(ImAxis_X1, 1 / unitUs, std::numeric_limits<double>::max());
@@ -612,7 +612,10 @@ void Scope::DrawPanel(Panel& view, ImVec2 size, bool showTimeAxis) {
     const double crossing = 0;
     ImPlot::PlotInfLines("##trigger", &crossing, 1, {ImPlotProp_Flags, ImPlotItemFlags_NoFit | ImPlotItemFlags_NoLegend});
   }
+  const bool pan = live && ImGui::IsMouseDragging(ImPlot::GetInputMap().Pan) && ImGui::GetIO().MouseDelta.x != 0 &&
+                   (ImPlot::IsPlotHovered() || ImPlot::IsAxisHovered(ImAxis_X1));
   ImPlot::EndPlot();
+  if (pan) SetRunning(false);
   if (Changed(elapsed, initial)) SetViewport(view, {origin + elapsed.min * unitUs, origin + elapsed.max * unitUs});
 }
 void Scope::Draw(ImVec2 size) {

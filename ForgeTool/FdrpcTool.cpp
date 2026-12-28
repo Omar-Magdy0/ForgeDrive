@@ -307,6 +307,9 @@ bool FdrpcTool::RenderRpcEx(ImVec2 dim) {
       callHdl.desc = desc;
     }
     DrawMessageInput(callHdl.arg.get());
+    if (!Busy() && ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) {
+      send |= ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false);
+    }
   }
   ImGui::EndDisabled();
   ImGui::EndChild();

@@ -77,7 +77,7 @@ struct ForgeStyle {
     // ---------- Backgrounds ----------
     ImVec4 Background         = ImHEX(0x0C1116);
     ImVec4 BackgroundElevated = ImHEX(0x121A22);
-    ImVec4 BackgroundPopup    = ImHEX(0x18232C);
+    ImVec4 BackgroundPopup    = ImHEX(0x121A22);
     ImVec4 BackgroundModal    = ImHEX(0x080C11, 0.75f);
     // ---------- Surfaces ----------
     Surface A1{ImHEX(0x0C1116), ImHEX(0x18212A), ImHEX(0x1D2D38), ImHEX(0x263743)};
@@ -128,13 +128,13 @@ struct ForgeStyle {
     s.Colors[ImGuiCol_Border]       = colors.Border;
     s.Colors[ImGuiCol_BorderShadow] = colors.Shadow;
     // ---------- Frames ----------
-    s.Colors[ImGuiCol_FrameBg]        = colors.A2.Base;
-    s.Colors[ImGuiCol_FrameBgHovered] = colors.A2.Hover;
-    s.Colors[ImGuiCol_FrameBgActive]  = colors.A2.Selected;
+    s.Colors[ImGuiCol_FrameBg]        = colors.A1.Base;
+    s.Colors[ImGuiCol_FrameBgHovered] = colors.A1.Hover;
+    s.Colors[ImGuiCol_FrameBgActive]  = colors.A1.Selected;
     // ---------- Buttons ----------
-    s.Colors[ImGuiCol_Button]        = colors.A2.Base;
-    s.Colors[ImGuiCol_ButtonHovered] = colors.A2.Hover;
-    s.Colors[ImGuiCol_ButtonActive]  = colors.A2.Selected;
+    s.Colors[ImGuiCol_Button]        = colors.A3.Base;
+    s.Colors[ImGuiCol_ButtonHovered] = colors.A3.Hover;
+    s.Colors[ImGuiCol_ButtonActive]  = colors.A3.Selected;
     // ---------- Headers ----------
     s.Colors[ImGuiCol_Header]        = colors.A2.Base;
     s.Colors[ImGuiCol_HeaderHovered] = colors.A2.Hover;

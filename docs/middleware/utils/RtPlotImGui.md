@@ -47,8 +47,8 @@ and units. Axis indices are zero-based. Channel assignments use stable plot IDs.
 The live right edge tracks the latest sample timestamp in the published frame.
 Use the mouse wheel over a plot or its time axis to zoom. **Span (ms)** sets
 the visible duration on Enter. **+** halves it and **−** doubles it. The
-programmatic equivalent is `SetSpan(plotId, durationUs)`. Horizontal dragging
-is disabled while live. Drag or zoom on a vertical axis to change its scale
+programmatic equivalent is `SetSpan(plotId, durationUs)`. Drag horizontally on the plot or time axis
+to pause a live view and pan through retained history. Select Run to resume. Drag or zoom on a vertical axis to change its scale
 independently. The visible duration does not determine acquisition history capacity.
 
 Start shows the acquisition origin in seconds. It stays fixed until a clock
