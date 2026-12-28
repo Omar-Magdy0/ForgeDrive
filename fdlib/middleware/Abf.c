@@ -1,4 +1,43 @@
 #include "Abf.h"
+#include <string.h>
+
+// Adding 0x7f to each low seven-bit field cannot carry across lanes.
+// Only an all-zero byte leaves its high bit clear in all three terms.
+static uintptr_t zeroMask(uintptr_t word) {
+  const uintptr_t low = UINTPTR_MAX / 255 * 127;
+  return ~(((word & low) + low) | word | low);
+}
+
+static unsigned firstZero(uintptr_t mask) {
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+  return (unsigned)__builtin_ctzll(mask) / 8;
+#elif defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+  return (unsigned)__builtin_clzll(mask) / 8 - (sizeof(unsigned long long) - sizeof(mask));
+#else
+  unsigned char bytes[sizeof mask];
+  memcpy(bytes, &mask, sizeof mask);
+  unsigned i = 0;
+  while (!bytes[i]) ++i;
+  return i;
+#endif
+}
+
+static unsigned literalRun(const unsigned char* src, unsigned char* dst, unsigned count) {
+  unsigned i = 0;
+  while (count - i >= sizeof(uintptr_t)) {
+    uintptr_t word;
+    memcpy(&word, src + i, sizeof word);
+    if (zeroMask(word)) break;
+    if (dst) memcpy(dst + i, &word, sizeof word);
+    i += sizeof word;
+  }
+  while (i < count && src[i]) {
+    if (dst) dst[i] = src[i];
+    ++i;
+  }
+  return i;
+}
+
 // ============================================
 // CRC-8/AUTOSAR Lookup Table
 // ============================================
@@ -52,10 +91,39 @@ AbfErr Abf_Write(unsigned char* hdr, unsigned char* pBuf, unsigned char pBufSz, 
   // Each zero stores the distance to the next zero or the end of the payload.
   unsigned char* code = hdr + 3;
   unsigned start = 0;
-  for (unsigned i = 0; i < pBufSz; ++i) {
+  unsigned i = 0;
+  while (pBufSz - i >= sizeof(uintptr_t)) {
+    uintptr_t word;
+    memcpy(&word, pBuf + i, sizeof word);
+    if (!word) {
+      // Close the previous distance. The last lane remains pending until
+      // the next zero or the end of the payload determines its distance.
+      *code = (unsigned char)(i + 1 - start);
+      const uintptr_t ones = UINTPTR_MAX / 255;
+      memcpy(pBuf + i, &ones, sizeof ones);
+      i += sizeof word;
+      code = pBuf + i - 1;
+      start = i;
+      continue;
+    }
+    uintptr_t mask = zeroMask(word);
+    while (mask) {
+      unsigned index = i + firstZero(mask);
+      *code = (unsigned char)(index + 1 - start);
+      code = pBuf + index;
+      start = index + 1;
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+      mask &= mask - 1;
+#else
+      ((unsigned char*)&mask)[index - i] = 0;
+#endif
+    }
+    i += sizeof word;
+  }
+  for (; i < pBufSz; ++i) {
     if (!pBuf[i]) {
       *code = (unsigned char)(i + 1 - start);
-      code  = pBuf + i;
+      code = pBuf + i;
       start = i + 1;
     }
   }
@@ -82,7 +150,7 @@ AbfReadEvent Abf_Read(AbfReader* reader, const unsigned char* data, uint16_t len
   unsigned pos = 0;
   read->err = AbfErr_Ok;
   if (reader->state == AbfReadState_HuntSync) {
-    while (pos < length && data[pos] != 0) ++pos;
+    pos = literalRun(data, NULL, length);
     if (pos == length) {
       read->pos = length;
       return AbfReadEvent_None;
@@ -120,6 +188,24 @@ AbfReadEvent Abf_Read(AbfReader* reader, const unsigned char* data, uint16_t len
   unsigned out  = reader->bBufPos;
   unsigned next = reader->nextZero;
   while (out < size && pos < length) {
+    if (out < next) {
+      unsigned count = next - out;
+      if (count > length - pos) count = length - pos;
+      unsigned copied = 0;
+      // Preserve forward byte copying when output starts inside a source word.
+      uintptr_t offset = (uintptr_t)(read->bBuf + out) - (uintptr_t)(data + pos);
+      if (count >= sizeof(uintptr_t) && (!offset || offset >= sizeof(uintptr_t))) {
+        copied = literalRun(data + pos, read->bBuf + out, count);
+      } else {
+        while (copied < count && data[pos + copied]) {
+          read->bBuf[out + copied] = data[pos + copied];
+          ++copied;
+        }
+      }
+      pos += copied;
+      out += copied;
+      if (pos == length) break;
+    }
     unsigned char byte = data[pos++];
     if (!byte) {
       read->pos = (uint16_t)pos;
@@ -127,15 +213,12 @@ AbfReadEvent Abf_Read(AbfReader* reader, const unsigned char* data, uint16_t len
       startHeader(reader, read);
       return AbfReadEvent_Err;
     }
-    if (out == next) {
-      next += byte;
-      if (next > size) {
-        read->pos = (uint16_t)pos;
-        return failRead(reader, read, AbfErr_InvalidMcobs);
-      }
-      byte = 0;
+    next += byte;
+    if (next > size) {
+      read->pos = (uint16_t)pos;
+      return failRead(reader, read, AbfErr_InvalidMcobs);
     }
-    read->bBuf[out++] = byte;
+    read->bBuf[out++] = 0;
   }
   read->pos = (uint16_t)pos;
   if (out == size) {

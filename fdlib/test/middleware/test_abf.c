@@ -391,3 +391,61 @@ int abf_resync(void) {
   }
   return 0;
 }
+
+int abf_words(void) {
+  enum { W = sizeof(uintptr_t) };
+  Byte bytes[ABF_HDR_SZ + ABF_MAX_PAYLOAD + W];
+  Byte decoded[ABF_MAX_PAYLOAD + W];
+  Byte original[ABF_MAX_PAYLOAD];
+  Byte expected[ABF_HDR_SZ + ABF_MAX_PAYLOAD];
+  for (unsigned n = 1; n <= ABF_MAX_PAYLOAD; ++n) {
+    for (unsigned pattern = 0; pattern < W + 5; ++pattern) {
+      for (unsigned i = 0; i < n; ++i) {
+        original[i] = pattern == W || i % W == pattern ? 0 : 1;
+        if (pattern == W + 1) original[i] = (Byte)(i * 37 + n);
+        // A full zero word between literal runs, then between mixed words.
+        if (pattern >= W + 3) {
+          unsigned begin = pattern == W + 3 ? W : W - 1;
+          unsigned end = pattern == W + 3 ? 2 * W : 3 * W + 1;
+          original[i] = i >= begin && i < end ? 0 : 1;
+        }
+      }
+      expected[0] = 0;
+      expected[1] = 121;
+      expected[2] = (Byte)n;
+      Byte* code = expected + 3;
+      unsigned start = 0;
+      for (unsigned i = 0; i < n; ++i) {
+        expected[ABF_HDR_SZ + i] = original[i];
+        if (!original[i]) {
+          *code = (Byte)(i + 1 - start);
+          code = expected + ABF_HDR_SZ + i;
+          start = i + 1;
+        }
+      }
+      *code = (Byte)(n + 1 - start);
+      seal(expected);
+      for (unsigned src = 0; src < W; ++src) {
+        Byte* frame = bytes + src;
+        memcpy(frame + ABF_HDR_SZ, original, n);
+        CHECK(Abf_Write(frame, frame + ABF_HDR_SZ, n, 121) == AbfErr_Ok);
+        CHECK(memcmp(frame, expected, n + ABF_HDR_SZ) == 0);
+        for (unsigned dst = 0; dst < W; ++dst) {
+          AbfReader reader;
+          Abf_InitReader(&reader);
+          AbfRead read = {.bBuf = decoded + dst, .bBufSz = (Byte)n};
+          read.bBuf[n] = 0xa5;
+          CHECK(Abf_Read(&reader, frame, n + ABF_HDR_SZ, &read) == AbfReadEvent_Frame);
+          CHECK(read.pos == n + ABF_HDR_SZ && read.bBuf[n] == 0xa5);
+          CHECK(memcmp(read.bBuf, original, n) == 0);
+        }
+        AbfReader reader;
+        Abf_InitReader(&reader);
+        AbfRead read = {.bBuf = frame + ABF_HDR_SZ, .bBufSz = (Byte)n};
+        CHECK(Abf_Read(&reader, frame, n + ABF_HDR_SZ, &read) == AbfReadEvent_Frame);
+        CHECK(memcmp(read.bBuf, original, n) == 0);
+      }
+    }
+  }
+  return 0;
+}
