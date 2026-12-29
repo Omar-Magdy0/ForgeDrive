@@ -69,7 +69,9 @@ typedef struct {
   FdMc3pPhaseState phase_state[3]; // A,B,C: COMP, L_ON, FLOAT
 } FdMc3pSectorMap;
 const FdMc3pSectorMap trap_table[6] = {
-    /*@ Mc3p.trapTable @*/
+  //@% for sector in Mc3p.trapSectors
+  [FdMc3pSector_Trap/*@ loop.index @*/ - 1] = { { FdMc3pPhaseState_/*@ sector | join(", FdMc3pPhaseState_") @*/ } },
+  //@% endfor
 };
 /**
  * @brief Mapping for synchronized ADC measurements.
@@ -148,12 +150,12 @@ static inline FdMc3pMode FdMc3p_Sector2Mode(FdMc3pSector sector) {
   return FdMc3pMode_None;
 }
 //@% for inst in Mc3p.instances
-//@% set prefix = "FdMc3p_" ~ inst.name ~ "_"
-//@% set prvPrefix = "PrvMc3p_" ~ inst.name ~ "_"
-void /*@ prvPrefix -@*/            SectorUpdate(FdMc3pHandle* h, FdMc3pSector sector);
-void /*@ prvPrefix -@*/            HwInit(FdMc3pHandle* h);
-void /*@ prvPrefix -@*/            OffsetCalib(FdMc3pHandle* h);
-static inline void /*@ prefix -@*/ Init(FdMc3pHandle* h) {
+//@% set apiPrefix = "FdMc3p_" ~ inst.name ~ "_"
+//@% set privatePrefix = "PrvMc3p_" ~ inst.name ~ "_"
+void /*@ privatePrefix -@*/            SectorUpdate(FdMc3pHandle* h, FdMc3pSector sector);
+void /*@ privatePrefix -@*/            HwInit(FdMc3pHandle* h);
+void /*@ privatePrefix -@*/            OffsetCalib(FdMc3pHandle* h);
+static inline void /*@ apiPrefix -@*/ Init(FdMc3pHandle* h) {
   h->maxDuty       = (uint16_t)((h->config.maxDuty) * 0x7FFF);
   h->minDuty       = (uint16_t)((h->config.minDuty) * 0x7FFF);
   h->dtcThresh_Q15 = FDMC3P_F2CS(h->config.dtcThresh);
@@ -161,35 +163,35 @@ static inline void /*@ prefix -@*/ Init(FdMc3pHandle* h) {
   PrvMc3p_DtcUpdateComp(h);
   h->sectorLast = FdMc3pSector_Float;
   h->mode       = FdMc3pMode_None;
-  /*@ prvPrefix -@*/ HwInit(h);
+  /*@ privatePrefix -@*/ HwInit(h);
   //@% if device.platform != "stm32"
-  if (h->config.offsetCalib) /*@ prvPrefix -@*/
+  if (h->config.offsetCalib) /*@ privatePrefix -@*/
     OffsetCalib(h);
   //@% endif
 }
-void /*@ prefix -@*/               ReconfigurePwm(FdMc3pHandle* h);
-void /*@ prefix -@*/               BgStartConv(FdMc3pHandle* h);
-void /*@ prefix -@*/               ReadSync(FdMc3pHandle* h, void* scanData);
-void /*@ prefix -@*/               WritePhaseState(FdMc3pHandle* h, FdMc3pPhaseState stateU, FdMc3pPhaseState stateV, FdMc3pPhaseState stateW);
-void /*@ prefix -@*/               WritePhaseDuty(FdMc3pHandle* h, int16_t dutyU, int16_t dutyV, int16_t dutyW);
-static inline void /*@ prefix -@*/ WriteFloat(FdMc3pHandle* h) {
-  /*@ prefix -@*/ WritePhaseState(h, FdMc3pPhaseState_Float, FdMc3pPhaseState_Float, FdMc3pPhaseState_Float);
-  /*@ prefix -@*/ WritePhaseDuty(h, 0, 0, 0);
-  /*@ prvPrefix -@*/ SectorUpdate(h, FdMc3pSector_Float);
+void /*@ apiPrefix -@*/               ReconfigurePwm(FdMc3pHandle* h);
+void /*@ apiPrefix -@*/               BgStartConv(FdMc3pHandle* h);
+void /*@ apiPrefix -@*/               ReadSync(FdMc3pHandle* h, void* scanData);
+void /*@ apiPrefix -@*/               WritePhaseState(FdMc3pHandle* h, FdMc3pPhaseState stateU, FdMc3pPhaseState stateV, FdMc3pPhaseState stateW);
+void /*@ apiPrefix -@*/               WritePhaseDuty(FdMc3pHandle* h, int16_t dutyU, int16_t dutyV, int16_t dutyW);
+static inline void /*@ apiPrefix -@*/ WriteFloat(FdMc3pHandle* h) {
+  /*@ apiPrefix -@*/ WritePhaseState(h, FdMc3pPhaseState_Float, FdMc3pPhaseState_Float, FdMc3pPhaseState_Float);
+  /*@ apiPrefix -@*/ WritePhaseDuty(h, 0, 0, 0);
+  /*@ privatePrefix -@*/ SectorUpdate(h, FdMc3pSector_Float);
   h->mode = FdMc3pMode_None;
 }
-static inline void /*@ prefix -@*/ WriteTrap(FdMc3pHandle* h, FdMc3pSector sector, uint16_t duty) {
+static inline void /*@ apiPrefix -@*/ WriteTrap(FdMc3pHandle* h, FdMc3pSector sector, uint16_t duty) {
   if (sector < FdMc3pSector_Trap1 || sector > FdMc3pSector_Trap6) return;
   // Sector update
-  if (h->sectorLast != sector) { /*@ prvPrefix -@*/
+  if (h->sectorLast != sector) { /*@ privatePrefix -@*/
     SectorUpdate(h, sector);
   }
   h->dutyU = FdMc3p_SaturateQ15((int32_t)duty + PrvMc3p_DtcComp(h, 1 << 3));
   h->dutyV = h->dutyU;
   h->dutyW = h->dutyU;
-  /*@ prefix -@*/ WritePhaseDuty(h, h->dutyU, h->dutyV, h->dutyW);
+  /*@ apiPrefix -@*/ WritePhaseDuty(h, h->dutyU, h->dutyV, h->dutyW);
 }
-static inline void /*@ prefix -@*/ WriteSvm(FdMc3pHandle* h, int16_t alpha, int16_t beta) {
+static inline void /*@ apiPrefix -@*/ WriteSvm(FdMc3pHandle* h, int16_t alpha, int16_t beta) {
   int32_t vmax, vmin, voff, vcm;
   int32_t dutyU, dutyV, dutyW;
   /* αβ → phase (normalized Q15) */
@@ -213,7 +215,7 @@ static inline void /*@ prefix -@*/ WriteSvm(FdMc3pHandle* h, int16_t alpha, int1
   default: sector = FdMc3pSector_Float; break; // should not happen
   }
   // Sector update
-  if (h->sectorLast != sector) { /*@ prvPrefix -@*/
+  if (h->sectorLast != sector) { /*@ privatePrefix -@*/
     SectorUpdate(h, sector);
   }
   dutyU += PrvMc3p_DtcComp(h, 1 << 0);
@@ -234,11 +236,11 @@ static inline void /*@ prefix -@*/ WriteSvm(FdMc3pHandle* h, int16_t alpha, int1
   h->dutyU = FdMc3p_SaturateQ15(dutyU);
   h->dutyV = FdMc3p_SaturateQ15(dutyV);
   h->dutyW = FdMc3p_SaturateQ15(dutyW);
-  /*@ prefix -@*/ WritePhaseDuty(h, h->dutyU, h->dutyV, h->dutyW);
+  /*@ apiPrefix -@*/ WritePhaseDuty(h, h->dutyU, h->dutyV, h->dutyW);
   h->sectorLast = sector;
 }
-void /*@ prefix -@*/ OnSyncScan(void);
-void /*@ prefix -@*/ OnBgScan(void);
+void /*@ apiPrefix -@*/ OnSyncScan(void);
+void /*@ apiPrefix -@*/ OnBgScan(void);
 extern FdMc3pHandle /*@ inst.name @*/;
 //@% endfor
 // API

@@ -27,18 +27,18 @@ typedef struct {
 } FdUsbxchHandle;
 /* ---- Public API ---- */
 //@% for inst in Usbxch.instances
-//@% set prefix = "FdUsbxch_" ~ inst.name ~ "_"
-void /*@ prefix -@*/     Init(FdUsbxchHandle* h);
-uint32_t /*@ prefix -@*/ Write(FdUsbxchHandle* h, const unsigned char* data, uint32_t length);
-uint32_t /*@ prefix -@*/ WriteAvailable(FdUsbxchHandle* h);
-uint32_t /*@ prefix -@*/ Flush(FdUsbxchHandle* h);
-uint32_t /*@ prefix -@*/ Clear(FdUsbxchHandle* h);
-uint32_t /*@ prefix -@*/ Read(FdUsbxchHandle* h, unsigned char* data, uint32_t length);
-bool /*@ prefix -@*/     ReadReserve(FdUsbxchHandle* h, void** readptr1, uint16_t* cont1, void** readptr2, uint16_t* cont2);
-bool /*@ prefix -@*/     ReadCommit(FdUsbxchHandle* h, size_t len);
-uint32_t /*@ prefix -@*/ ReadAvailable(FdUsbxchHandle* h);
-bool /*@ prefix -@*/     Connected(FdUsbxchHandle* h);
-void /*@ prefix -@*/     Update(FdUsbxchHandle* h);
+//@% set apiPrefix = "FdUsbxch_" ~ inst.name ~ "_"
+void /*@ apiPrefix -@*/     Init(FdUsbxchHandle* h);
+uint32_t /*@ apiPrefix -@*/ Write(FdUsbxchHandle* h, const unsigned char* data, uint32_t length);
+uint32_t /*@ apiPrefix -@*/ WriteAvailable(FdUsbxchHandle* h);
+uint32_t /*@ apiPrefix -@*/ Flush(FdUsbxchHandle* h);
+uint32_t /*@ apiPrefix -@*/ Clear(FdUsbxchHandle* h);
+uint32_t /*@ apiPrefix -@*/ Read(FdUsbxchHandle* h, unsigned char* data, uint32_t length);
+bool /*@ apiPrefix -@*/     ReadReserve(FdUsbxchHandle* h, void** readptr1, uint16_t* cont1, void** readptr2, uint16_t* cont2);
+bool /*@ apiPrefix -@*/     ReadCommit(FdUsbxchHandle* h, size_t len);
+uint32_t /*@ apiPrefix -@*/ ReadAvailable(FdUsbxchHandle* h);
+bool /*@ apiPrefix -@*/     Connected(FdUsbxchHandle* h);
+void /*@ apiPrefix -@*/     Update(FdUsbxchHandle* h);
 extern FdUsbxchHandle /*@ inst.name @*/;
 //@% endfor
 #ifdef __cplusplus

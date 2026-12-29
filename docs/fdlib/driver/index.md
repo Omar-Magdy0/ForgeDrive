@@ -71,9 +71,9 @@ The public event macro works only for events the backend actually calls. The sep
 ## Driver specialization
 
 1. [Gen.py](@${fdBase}$@/fdlib/driver/Gen/Gen.py) resolves the device and executes a trusted Python configuration. The required `drvCfg` dictionary describes drivers and instances. Optional [build settings](#implementation-selection) select which implementations to generate.
-2. [Drv.py](@${fdBase}$@/fdlib/driver/Gen/Drv.py) collects GPIO and DMA assignments for selected implementations. [Mc3p.py](@${fdBase}$@/fdlib/driver/Gen/Mc3p.py) prepares the shared sector table before considering hardware mappings and the ADC dependency.
+2. [Config.py](@${fdBase}$@/fdlib/driver/Gen/Config.py) loads the configuration and validates the public, peripheral and backend fields. [Drv.py](@${fdBase}$@/fdlib/driver/Gen/Drv.py) collects GPIO and DMA assignments for selected implementations. [Mc3p.py](@${fdBase}$@/fdlib/driver/Gen/Mc3p.py) prepares the shared sector table before considering hardware mappings and the ADC dependency.
 3. Platform setup registers additional files, template helpers and optional directive handlers. Jinja renders the selected templates in a temporary directory.
-4. The common generator processes [FDGEN directives](#post-render-directives), emits device metadata, publishes the files and writes `.fd_manifest`.
+4. [Render.py](@${fdBase}$@/fdlib/driver/Gen/Render.py) processes [FDGEN directives](#post-render-directives), emits device metadata, publishes the files and writes `.fd_manifest`.
 
 Use a **dedicated disposable output directory**. From the repository root, with `cfgFile` and `device` set to a configuration path and target name, run
 
@@ -84,6 +84,78 @@ cat "$out/.fd_manifest"
 ```
 
 Inspect both `error` and `warning` arrays. Collected errors can coexist with a successful exit code. Missing candidate templates can be skipped. Check the actual files, compile the generated headers and link the selected backend and callbacks before relying on the interface. Change configuration, templates or generator inputs and regenerate. See the [generation decision](adr/Generation.md).
+
+## FdDrvCfg reference
+
+The default input is `FdDrvCfg.py`. A file path or importable module must export `drvCfg`, a dictionary of PascalCase module names to dictionaries. Only include the modules you need. `Drv` and `System` are automatic. `Systick`, `Adc` and `Remap` use empty dictionaries. An active MC3P adds `Adc`. See the [motor control configuration](@${fdBase}$@/ForgeDriveMC/FdDrvCfg.py) and [DVP host defaults](@${fdBase}$@/Dvp/platform/host/FdDrvCfg.py). DVP merges its procedure, I/O and common settings before FDGEN reads them.
+
+Fields apply when their module is selected. Public fields also apply to excluded implementations. Each instance needs a unique C identifier across drivers. Instance order determines dispatch order. The following tables come from the field definitions. Regenerate the tables with `python3 fdlib/driver/Gen/Config.py`.
+
+### Public interfaces
+
+| Field | Type | Range | Default | Purpose |
+| --- | --- | --- | --- | --- |
+| `Timer.instances` | list | — | Required | Timer instances |
+| `Timer.instances.name` | str | — | Required | API identifier |
+| `Usbxch.instances` | list | — | Required | Exchange instances |
+| `Usbxch.instances.name` | str | — | Required | API identifier |
+| `Usbxch.instances.txBufSz` | int | 1–∞ | Required | Transmit buffer in bytes |
+| `Usbxch.instances.rxBufSz` | int | 1–∞ | Required | Receive buffer in bytes |
+| `Mc3p.instances` | list | — | Required | Bridge instances |
+| `Mc3p.instances.name` | str | — | Required | API identifier |
+| `Mc3p.vsScl` | int | 1–∞ | Required | Voltage scale in V |
+| `Mc3p.csScl` | int | 1–∞ | Required | Current scale in A |
+| `Mc3p.adcRes` | int | 1–31 | Required | ADC resolution in bits |
+
+### Mc3p implementation
+
+| Field | Type | Range | Default | Purpose |
+| --- | --- | --- | --- | --- |
+| `Mc3p.currentSensing` | dict | — | Required | Sensing settings |
+| `Mc3p.currentSensing.topology` | str | — | Required | Current sensor layout |
+| `Mc3p.instances.pwm` | dict | — | Required | Phase output map |
+| `Mc3p.instances.gpio` | dict | — | Required | Signal pin map |
+| `Mc3p.instances.analog` | dict | — | Required | ADC settings |
+| `Mc3p.instances.analog.inj` | dict | — | Required | Injected signal map |
+
+### STM32 implementations
+
+| Field | Type | Range | Default | Purpose |
+| --- | --- | --- | --- | --- |
+| `Timer.instances.tim` | int | 1–∞ | Required | Timer number |
+| `Timer.instances.irq` | dict | — | Required | Priority map with tim |
+| `Usb.vid` | int | 0–65535 | Required | Vendor ID |
+| `Usb.pid` | int | 0–65535 | Required | Product ID |
+| `Usb.langIdString` | int | 0–65535 | Required | Language ID |
+| `Usb.manufacturerString` | str | — | Required | Manufacturer descriptor |
+| `Usb.product` | str | — | Required | Product descriptor |
+| `Usb.configuration` | str | — | Required | Configuration descriptor |
+| `Usb.interface` | str | — | Required | Interface descriptor |
+| `Usb.gpio` | dict | — | Required | DP and DM signal pin map |
+| `Usb.irq` | dict | — | Required | Priority map with usb |
+| `Mc3p.currentSensing.calSplLog2` | int | 0–20 | 10 | Base-2 log of calibration sample count |
+| `Mc3p.instances.irq` | dict | — | Required | Priority map with bg, tim and sync |
+
+### Validation and compatibility
+
+FDGEN rejects malformed module dictionaries, invalid instance identifiers, duplicate names, invalid hook definitions and values outside the table constraints before rendering. Previously some of these inputs reached Jinja or the compiler. A pre-existing `temp` directory inside the destination also stops generation. Remove stale staging files before retrying. Unknown extension fields remain available to templates. A missing field in the tables fails validation unless it has a default. Resource conflicts and invalid directive priorities still use manifest diagnostics.
+
+### Resource assignments and dependencies
+
+- `gpio` maps signal names to (port letter, pin number, mode, pull, speed). STM32 uses pins 0–15, modes `AN`, `IN`, `OUT` or `AF` plus alternate number, optionally with a suffix such as `AF10_PP`. Pull is `None`, `PU` or `PD`. Speed is `low`, `medium`, `high`, `veryHigh` or `None` for low. The current emitter defaults to push-pull for a single suffix. GPIO and DMA claims are exclusive by pin and configured DMA identifier. Conflicts appear in the manifest.
+- `irq` maps signal names to integer NVIC priorities. Shared vectors use the lowest number. `Mc3p.instances[].irq.bkin` is optional and unused. `Timer.instances[].tim` selects the timer peripheral. Host timers use simulated scheduling and need only a name.
+- STM32 `Usb` owns the descriptor and pin setup. Use `dp` and `dm` for the data pins. `Usb.class` is optional application metadata. The STM32 exchange implementation uses the XCH class and requires USB support. Host exchange uses TCP. Both sizes must be positive integers. Active host RX requires 2–65535 bytes and host TX has no ring capacity limit. Active STM32 TX requires 2–65535 bytes and RX requires `XCH_OUT_MPS + 1` through 65535 bytes (currently 65–65535). Each ring reserves one slot. FDGEN reads the packet size from the XCH header and the generated C checks it again.
+- MC3P scales and resolution feed the public fixed-point conversions. `currentSensing.topology` selects the current reconstruction. STM32 accepts `twoInline`, `twoShunt` or `threeShunt`. Shared preparation also recognizes `inline` and `singleShunt` without deriving a trap current vector for them.
+- STM32 requires `adcRes = 12`, `analog.adc = 1` and `pwm.tim = 1`. Each of `uh`, `ul`, `vh`, `vl`, `wh`, `wl` maps to (active level, signed channel). High sides must use each integer channel 1, 2 and 3 exactly once. Each low side must use the negative of its own high-side channel. For example, `uh = (1, 3)` requires `ul = (1, -3)`. Match PWM signals to GPIO entries. Host simulation can use empty PWM and GPIO maps.
+- `analog.inj` and STM32 `analog.bg` map names to (ADC channel, sampling cycles). STM32F4 accepts integer ADC1 channels 0–18 and sampling times of 3, 15, 28, 56, 84, 112, 144 or 480 cycles. These limits describe LL selectors. Check the selected device and board for channel availability. Both tuple values are required. FDGEN preserves insertion order for background ranks and for the current channels in calibration and SVM. Calibration starts at rank 1. SVM reserves rank 1 for bus voltage, then uses the same current order from rank 2. STM32 injected inputs require `vsbus`, `vsu`, `vsv`, `vsw` and two or three of `csu`, `csv`, `csw` according to topology. Host sector preparation uses the phase voltages and configured currents. STM32 requires 1–8 background entries and `dma.bg` as (resource, priority), with `DMA2_STREAM0_CH0` or `DMA2_STREAM4_CH0` and priority `low`, `medium`, `high` or `veryHigh`. See [MC3P acquisition](STM32/Mc3p.md).
+- Optional `hooks` maps `preSetup`, `postSetup`, `postRender` and `postDirectives` to callables receiving the generation context or `None`. Configuration callbacks run before backend callbacks at the same stage. Each run copies the driver dictionaries before adding defaults and derived fields.
+
+### Extending FDGEN
+
+- Add a peripheral using its shared header and platform templates. For derived data, register a module in `Drv.py` under `PERIPHERALS`. Its `FIELDS` describe implementation inputs and `Prepare(ctx, backend)` prepares template values. Keep public data available when excluded. Use the platform generator for device-specific constraints.
+- Add an option to the owning `FIELDS` dictionary. Use a dotted path through dictionaries and instance lists. Specify type, purpose, bounds and any integer default in `Field`. Add cross-field checks to the peripheral or backend and consume the normalized value in the template. Update the tables and exercise omitted, valid and invalid values. Keep hardware limits in the backend. For STM32 MC3P, `PreparePwm` maps phases to timer channels and `PrepareAcquisition` assigns ranks and scale identities. Templates render those decisions as direct operations. Add family-specific ADC capabilities alongside the corresponding LL support.
+- Extend a family in the backend `Gen/Dev.py` and verify CMSIS headers, resource mappings, family templates and build files. Family metadata alone does not establish build support. For a new platform add its prefix to `Gen.py`, implement `LoadDevMeta(ctx)` and `Setup(ctx)`, then provide platform templates. Register optional helpers and directives through the existing setup path.
+- Run `python3 -m unittest discover -s tools -p test_fdgen.py` and `python3 tools/fd.py test debug`. Compare complete output trees at the same destination and on the same host because manifests include paths and host metadata. Build the target with the project CLI.
 
 ### Implementation selection
 
@@ -103,7 +175,7 @@ Link the replacement sources from the consumer build, outside the disposable out
 
 A platform can set `ctx["directives"]` in `Setup` to a dictionary mapping names to functions. Each handler receives `(ctx, location, *args)`. Platforms without a dictionary skip discovery.
 
-After Jinja finishes, FDGEN runs the optional `beforeDirectives` callback, scans rendered files in sorted path order and each file in source order, then runs the optional `afterDirectives` callback. A directive occupies its own line, for example `__FDGEN__IRQ_BIND(TIM2, PulseHandler);`. The semicolon is optional. Arguments are comma-separated strings with surrounding whitespace removed. Nested expressions and quoted commas are unsupported. Unknown directives produce a diagnostic with the staged file path and one-based line number.
+After Jinja finishes, FDGEN runs the optional `postRender` callbacks, scans rendered files in sorted path order and each file in source order, then runs the optional `postDirectives` callbacks. A directive occupies its own line, for example `__FDGEN__IRQ_BIND(TIM2, PulseHandler);`. The semicolon is optional. Arguments are comma-separated strings with surrounding whitespace removed. Nested expressions and quoted commas are unsupported. Unknown directives produce a diagnostic with the staged file path and one-based line number.
 
 On [STM32](STM32/STM32.md#how-the-backend-specializes-drivers), GPIO initialization contributes clock requests before the scan. The platform handlers resolve resources and accumulate bindings before system emission. See the [integration checks](@${fdBase}$@/tools/test_fdgen.py) for shared interrupt order, exclusion and a linked replacement.
 

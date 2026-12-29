@@ -19,13 +19,13 @@ static void Receive(FdCRing& rx) {
   FdCRing_WriteCommit(&rx, static_cast<uint16_t>(received));
 }
 //@% for inst in Usbxch.instances
-//@% set prefix = "FdUsbxch_" ~ inst.name ~ "_"
-//@% set instPrefix = inst.name ~ "_"
+//@% set apiPrefix = "FdUsbxch_" ~ inst.name ~ "_"
+//@% set instancePrefix = inst.name ~ "_"
 FdUsbxchHandle /*@ inst.name @*/;
-static uint8_t /*@ instPrefix -@*/ rxBuf[/*@ inst.rxBufSz @*/];
-static_assert(sizeof(/*@ instPrefix -@*/ rxBuf) >= 2 && sizeof(/*@ instPrefix -@*/ rxBuf) <= UINT16_MAX);
-void /*@ prefix -@*/ Init(FdUsbxchHandle* h) {
-  FdCRing_Init(&h->rx, /*@ instPrefix -@*/ rxBuf, sizeof(/*@ instPrefix -@*/ rxBuf));
+static uint8_t /*@ instancePrefix -@*/ rxBuf[/*@ inst.rxBufSz @*/];
+static_assert(sizeof(/*@ instancePrefix -@*/ rxBuf) >= 2 && sizeof(/*@ instancePrefix -@*/ rxBuf) <= UINT16_MAX);
+void /*@ apiPrefix -@*/ Init(FdUsbxchHandle* h) {
+  FdCRing_Init(&h->rx, /*@ instancePrefix -@*/ rxBuf, sizeof(/*@ instancePrefix -@*/ rxBuf));
   SilServer& server = SilServer::Instance();
   auto       suc    = server.RegisterPort(SilServerPort_Usbxch);
   if (!suc) {
@@ -34,17 +34,17 @@ void /*@ prefix -@*/ Init(FdUsbxchHandle* h) {
     std::cout << "[SIL Server] USBXCH PORT INITIALIZED" << std::endl;
   }
 }
-uint32_t /*@ prefix -@*/ Write(FdUsbxchHandle* h, const unsigned char* data, uint32_t length) {
+uint32_t /*@ apiPrefix -@*/ Write(FdUsbxchHandle* h, const unsigned char* data, uint32_t length) {
   SilServer& server  = SilServer::Instance();
   size_t     written = 0;
   server.Write(SilServerPort_Usbxch, data, length, written);
   return written;
 }
-uint32_t /*@ prefix -@*/ Read(FdUsbxchHandle* h, unsigned char* data, uint32_t length) {
+uint32_t /*@ apiPrefix -@*/ Read(FdUsbxchHandle* h, unsigned char* data, uint32_t length) {
   if (!length) return 0;
   void *first, *second;
   uint16_t a, b;
-  if (!/*@ prefix -@*/ ReadReserve(h, &first, &a, &second, &b)) return 0;
+  if (!/*@ apiPrefix -@*/ ReadReserve(h, &first, &a, &second, &b)) return 0;
   const uint32_t total = std::min<uint32_t>(length, a + b);
   const uint32_t copied = std::min<uint32_t>(total, a);
   std::memcpy(data, first, copied);
@@ -52,26 +52,26 @@ uint32_t /*@ prefix -@*/ Read(FdUsbxchHandle* h, unsigned char* data, uint32_t l
   FdCRing_ReadCommit(&h->rx, static_cast<uint16_t>(total));
   return total;
 }
-bool /*@ prefix -@*/ Connected(FdUsbxchHandle* h) {
+bool /*@ apiPrefix -@*/ Connected(FdUsbxchHandle* h) {
   SilServer& server = SilServer::Instance();
   return server.Connected(SilServerPort_Usbxch);
 }
-void /*@ prefix -@*/ Update(FdUsbxchHandle* h) {
+void /*@ apiPrefix -@*/ Update(FdUsbxchHandle* h) {
   Receive(h->rx);
 }
-uint32_t /*@ prefix -@*/ WriteAvailable(FdUsbxchHandle* h) {
+uint32_t /*@ apiPrefix -@*/ WriteAvailable(FdUsbxchHandle* h) {
   (void)h;
   return UINT32_MAX;
 }
-uint32_t /*@ prefix -@*/ Flush(FdUsbxchHandle* h) {
+uint32_t /*@ apiPrefix -@*/ Flush(FdUsbxchHandle* h) {
   (void)h;
   return 0;
 }
-uint32_t /*@ prefix -@*/ ReadAvailable(FdUsbxchHandle* h) {
+uint32_t /*@ apiPrefix -@*/ ReadAvailable(FdUsbxchHandle* h) {
   Receive(h->rx);
   return FdCRing_Size(&h->rx);
 }
-uint32_t /*@ prefix -@*/ Clear(FdUsbxchHandle* h) {
+uint32_t /*@ apiPrefix -@*/ Clear(FdUsbxchHandle* h) {
   FdCRing_Clear(&h->rx);
   // Discard only the socket backlog observed at entry, even under sustained input.
   auto& server = SilServer::Instance();
@@ -84,7 +84,7 @@ uint32_t /*@ prefix -@*/ Clear(FdUsbxchHandle* h) {
   }
   return 0;
 }
-bool /*@ prefix -@*/ ReadReserve(FdUsbxchHandle* h,
+bool /*@ apiPrefix -@*/ ReadReserve(FdUsbxchHandle* h,
                                  void**          readptr1,
                                  uint16_t*       cont1,
                                  void**          readptr2,
@@ -92,7 +92,7 @@ bool /*@ prefix -@*/ ReadReserve(FdUsbxchHandle* h,
   Receive(h->rx);
   return FdCRing_ReadReserve(&h->rx, readptr1, cont1, readptr2, cont2);
 }
-bool /*@ prefix -@*/ ReadCommit(FdUsbxchHandle* h, size_t len) {
+bool /*@ apiPrefix -@*/ ReadCommit(FdUsbxchHandle* h, size_t len) {
   if (len > FdCRing_Size(&h->rx)) return false;
   FdCRing_ReadCommit(&h->rx, static_cast<uint16_t>(len));
   return true;

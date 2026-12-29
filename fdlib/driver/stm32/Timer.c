@@ -12,10 +12,10 @@ static uint32_t TimerReload(TIM_TypeDef* tim, uint32_t freq, uint32_t* reload) {
   return FdTimer_Ok;
 }
 //@% for inst in Timer.instances
-//@% set prefix = "FdTimer_" ~ inst.name ~ "_"
+//@% set apiPrefix = "FdTimer_" ~ inst.name ~ "_"
 //@% set timName = "TIM" ~ inst.tim
 //@% set irqPrefix = inst.name ~ "_tim" ~ inst.tim ~ "_"
-uint32_t /*@ prefix -@*/ Init(FdTimerHandle* h, uint32_t freq) {
+uint32_t /*@ apiPrefix -@*/ Init(FdTimerHandle* h, uint32_t freq) {
   TIM_TypeDef* const tim = /*@ timName @*/;
   uint32_t           arr;
   const uint32_t     result = TimerReload(tim, freq, &arr);
@@ -39,7 +39,7 @@ uint32_t /*@ prefix -@*/ Init(FdTimerHandle* h, uint32_t freq) {
   __FDGEN__IRQ_BIND(/*@ timName @*/, /*@ irqPrefix -@*/ irqhandler)
   return 0;
 }
-uint32_t /*@ prefix -@*/ Frequency(FdTimerHandle* h, uint32_t freq) {
+uint32_t /*@ apiPrefix -@*/ Frequency(FdTimerHandle* h, uint32_t freq) {
   TIM_TypeDef* const tim = /*@ timName @*/;
   uint32_t           arr;
   const uint32_t     result = TimerReload(tim, freq, &arr);
@@ -49,7 +49,7 @@ uint32_t /*@ prefix -@*/ Frequency(FdTimerHandle* h, uint32_t freq) {
   LL_TIM_ClearFlag_UPDATE(tim);
   return 0;
 }
-uint32_t /*@ prefix -@*/ Enable(FdTimerHandle* h, bool en) {
+uint32_t /*@ apiPrefix -@*/ Enable(FdTimerHandle* h, bool en) {
   TIM_TypeDef* const tim = /*@ timName @*/;
   if (en) {
     LL_TIM_EnableCounter(tim);
@@ -63,20 +63,12 @@ void /*@ irqPrefix -@*/ irqhandler() {
   TIM_TypeDef* tim = /*@ timName @*/;
   if (LL_TIM_IsActiveFlag_UPDATE(tim)) {
     LL_TIM_ClearFlag_UPDATE(tim);
-    /*@ prefix -@*/ OnPeriod();
+    /*@ apiPrefix -@*/ OnPeriod();
   }
-  //This should be generated/unrolled based on static time config
-  if (LL_TIM_IsActiveFlag_CC1(tim)) {
-    /*@ prefix -@*/ OnChannel(1);
+  //@% for channel in range(1, 5)
+  if (LL_TIM_IsActiveFlag_CC/*@ channel @*/(tim)) {
+    /*@ apiPrefix -@*/ OnChannel(/*@ channel @*/);
   }
-  if (LL_TIM_IsActiveFlag_CC2(tim)) {
-    /*@ prefix -@*/ OnChannel(2);
-  }
-  if (LL_TIM_IsActiveFlag_CC3(tim)) {
-    /*@ prefix -@*/ OnChannel(3);
-  }
-  if (LL_TIM_IsActiveFlag_CC4(tim)) {
-    /*@ prefix -@*/ OnChannel(4);
-  }
+  //@% endfor
 }
 //@% endfor

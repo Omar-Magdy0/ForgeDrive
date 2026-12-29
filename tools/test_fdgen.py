@@ -1,5 +1,6 @@
 """FDGEN integration checks using the same entry point as the firmware build."""
 
+import itertools
 import json
 import subprocess
 import tempfile
@@ -17,10 +18,71 @@ class FdgenTests(unittest.TestCase):
     self.out = self.root / "drivers"
 
   def Generate(self, cfg, dev="stm32f401xc"):
-    path = self.root / "Cfg.py"
-    path.write_text(cfg, encoding="utf-8")
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".py", dir=self.root, delete=False, encoding="utf-8") as source:
+      source.write(cfg)
+      path = Path(source.name)
     subprocess.run([PythonExe, Root / "fdlib/driver/Gen/Gen.py", path, "-d", dev, "-o", self.out], check=True)
     return json.loads((self.out / ".fd_manifest").read_text())
+
+  def testInvalidConfigurationPreservesOutput(self):
+    self.Generate("drvCfg = {}", "host")
+    original = (self.out / ".fd_manifest").read_bytes()
+    for cfg, device, error in (
+      ("drvCfg = {}", "unknown", "Platform not supported"),
+      ("drvCfg = {}", "stm32invalid", "Unsupported STM32 device"),
+      ("drvCfg = {'Timer': []}", "host", "dictionary"),
+      ("drvCfg = {'Timer': {'instances': [{'name': 'bad-name'}]}}", "host", "C identifier"),
+      ("drvCfg = {'Timer': {'instances': [{'name': 'A'}, {'name': 'A'}]}}", "host", "Duplicate"),
+      ("drvCfg = {'Timer': {'instances': [{'name': 'A'}]}}", "stm32f401xc", "tim requires int"),
+      ("drvCfg = {'Usbxch': {'instances': [{'name': 'A', 'txBufSz': 0}]}}", "host", "txBufSz"),
+      ("drvCfg = {}; buildCfg = {'exclude': ['Timer']}", "host", "Unknown driver"),
+      ("drvCfg = {}; hooks = {'bad': None}", "host", "Invalid hook"),
+    ):
+      path = self.root / "Cfg.py"
+      path.write_text(cfg)
+      result = subprocess.run([PythonExe, Root / "fdlib/driver/Gen/Gen.py", path, "-d", device, "-o", self.out],
+                              capture_output=True, text=True)
+      self.assertNotEqual(result.returncode, 0)
+      self.assertIn(error, result.stderr)
+      self.assertEqual((self.out / ".fd_manifest").read_bytes(), original)
+
+  def testDeterministicGeneration(self):
+    for device in ("host", "stm32f401xc"):
+      cfg = (Root / "ForgeDriveMC/FdDrvCfg.py").read_text()
+      self.Generate(cfg, device)
+      files = {p: p.read_bytes() for p in self.out.rglob("*") if p.is_file()}
+      self.Generate(cfg, device)
+      self.assertEqual(files, {p: p.read_bytes() for p in self.out.rglob("*") if p.is_file()})
+
+  def testHooksAndModuleInput(self):
+    cfg = self.root / "ConfigInput.py"
+    cfg.write_text("""
+drvCfg = {}
+def Record(stage):
+  return lambda ctx: ctx["warning"].append(stage)
+hooks = {stage: Record(stage) for stage in ("preSetup", "postSetup", "postRender", "postDirectives")}
+""")
+    subprocess.run([PythonExe, "-c", """
+from Gen import Generate
+from pathlib import Path
+Generate("ConfigInput", "host", Path("first"))
+Generate("ConfigInput", "host", Path("second"))
+"""], cwd=self.root, env={"PYTHONPATH": str(Root / "fdlib/driver/Gen")}, check=True)
+    for output in ("first", "second"):
+      manifest = json.loads((self.root / output / ".fd_manifest").read_text())
+      self.assertEqual(manifest["warning"], ["preSetup", "postSetup", "postRender", "postDirectives"])
+
+  def testConfigurationReference(self):
+    tables = subprocess.check_output([PythonExe, Root / "fdlib/driver/Gen/Config.py"], text=True)
+    guide = (Root / "docs/fdlib/driver/index.md").read_text()
+    self.assertIn(tables, guide)
+
+  def testCalibrationDefault(self):
+    cfg = (Root / "ForgeDriveMC/FdDrvCfg.py").read_text()
+    self.Generate(cfg)
+    source = (self.out / "Mc3p.c").read_bytes()
+    self.Generate(cfg + '\ndel drvCfg["Mc3p"]["currentSensing"]["calSplLog2"]')
+    self.assertEqual(source, (self.out / "Mc3p.c").read_bytes())
 
   def testCycleCounterCapability(self):
     self.assertEqual(self.Generate("drvCfg = {}")["error"], [])
@@ -72,6 +134,121 @@ typedef int PCD_HandleTypeDef;
                     "-I", self.out / "usbd", self.out / "Usbxch.c", usb / "Class/XCH/Src/usbd_xch.c",
                     Root / "fdlib/test/driver/usbxch/test_stm32_rx.c", "-o", exe], check=True)
     subprocess.run([exe], check=True)
+
+  def Reject(self, cfg, diagnostic, dev="stm32f401xc"):
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".py", dir=self.root, delete=False) as source:
+      source.write(cfg)
+      path = Path(source.name)
+    result = subprocess.run([PythonExe, Root / "fdlib/driver/Gen/Gen.py", path, "-d", dev, "-o", self.out],
+                            capture_output=True, text=True)
+    self.assertNotEqual(result.returncode, 0)
+    self.assertIn(diagnostic, result.stderr)
+    self.assertFalse((self.out / "temp").exists())
+
+  def testStm32PwmMappings(self):
+    cfg = (Root / "ForgeDriveMC/FdDrvCfg.py").read_text() + '\npwm = drvCfg["Mc3p"]["instances"][0]["pwm"]\n'
+    for change, diagnostic in (
+      ('pwm.update(uh=(1, 1), ul=(1, -1))', "permutation"),
+      ('del pwm["wh"]', "pwm.wh"),
+      ('del pwm["ul"]', "pwm.ul"),
+      ('pwm["uh"] = (1, 4)', "permutation"),
+      ('pwm["uh"] = (1, 0)', "permutation"),
+      ('pwm["uh"] = (1, "3")', "permutation"),
+      ('pwm["ul"] = (1, -1)', "complementary channel -3"),
+      ('pwm["wl"] = (1, 2)', "complementary channel -2"),
+    ):
+      self.Reject(cfg + change, diagnostic)
+
+    cmsis = Root / "thirdparty/CMSIS"
+    for channels in itertools.permutations((1, 2, 3)):
+      variant = cfg + f'for phase, channel in zip("uvw", {channels}):\n'
+      variant += '  pwm[phase + "h"] = (1, channel)\n  pwm[phase + "l"] = (1, -channel)\n'
+      self.assertEqual(self.Generate(variant)["error"], [])
+      source = (self.out / "Mc3p.c").read_text()
+      for phase, channel in zip("uvw", channels):
+        self.assertIn(f"LL_TIM_OC_Init(tim, LL_TIM_CHANNEL_CH{channel}, &{phase}_tim_OCInit)", source)
+        self.assertIn(f"tim->CCR{channel} = compare{phase.upper()};", source)
+      self.assertEqual(source.count("switch (state_"), 3)
+      # Execute the emitted register operations against a local CMSIS timer image.
+      masks = source[source.index("#define CC1E_MASK"):source.index("typedef struct")]
+      state = source[source.index("void FdMc3p_MC3P1_WritePhaseState"):source.index("void FdMc3p_MC3P1_WritePhaseDuty")]
+      test = """
+#include <assert.h>
+#include "Mc3p.h"
+#include "stm32f401xc.h"
+#undef TIM1
+static TIM_TypeDef timer;
+#define TIM1 (&timer)
+""" + masks + state + """
+int main(void) {
+  const unsigned channels[] = {CHANNELS};
+  const unsigned modes[] = {4, 6, 6, 6, 5, 4};
+  const unsigned enables[] = {4, 1, 4, 5, 5, 5};
+  for (unsigned u = 0; u < 6; ++u)
+    for (unsigned v = 0; v < 6; ++v)
+      for (unsigned w = 0; w < 6; ++w) {
+        const unsigned states[] = {u, v, w};
+        timer.CCER = 0xAAAA;
+        timer.CCMR1 = timer.CCMR2 = 0xFFFF;
+        timer.EGR = 1;
+        FdMc3p_MC3P1_WritePhaseState(NULL, u, v, w);
+        unsigned ccer = 0xAAAA, ccmr1 = 0x8F8F, ccmr2 = 0xFF8F;
+        for (unsigned i = 0; i < 3; ++i) {
+          unsigned channel = channels[i], state = states[i];
+          ccer |= enables[state] << (4 * (channel - 1));
+          if (channel == 3) ccmr2 |= modes[state] << 4;
+          else ccmr1 |= modes[state] << (channel == 1 ? 4 : 12);
+        }
+        assert(timer.CCER == ccer && timer.CCMR1 == ccmr1 && timer.CCMR2 == ccmr2);
+        assert(timer.EGR == (1 | TIM_EGR_COMG));
+      }
+}
+""".replace("CHANNELS", ", ".join(map(str, channels)))
+      exe = self.root / "pwm"
+      subprocess.run(["cc", "-std=gnu11", "-I", self.out, "-I", Root / "fdlib/fd", "-I", cmsis / "Core/Include",
+                      "-I", cmsis / "Device/ST/STM32F4xx/Include", "-x", "c", "-", "-o", exe],
+                     input=test, text=True, check=True)
+      subprocess.run([exe], check=True)
+
+  def testStm32AcquisitionOrder(self):
+    cfg = (Root / "ForgeDriveMC/FdDrvCfg.py").read_text() + """
+analog = drvCfg["Mc3p"]["instances"][0]["analog"]
+analog["inj"] = dict(reversed(list(analog["inj"].items())))
+analog["bg"] = {"first": (18, 480), "second": (0, 3)}
+"""
+    self.assertEqual(self.Generate(cfg)["error"], [])
+    source = (self.out / "Mc3p.c").read_text()
+    for rank, channel in enumerate((18, 0), 1):
+      self.assertIn(f"LL_ADC_REG_RANK_{rank}, LL_ADC_CHANNEL_{channel}", source)
+    self.assertIn("LL_ADC_CHANNEL_18, LL_ADC_SAMPLINGTIME_480CYCLES", source)
+    self.assertIn("LL_ADC_CHANNEL_0, LL_ADC_SAMPLINGTIME_3CYCLES", source)
+    for index, (phase, channel) in enumerate((("U", 5), ("W", 4))):
+      self.assertIn(f"LL_ADC_INJ_RANK_{index + 1}, LL_ADC_CHANNEL_{channel}", source)
+      self.assertIn(f"LL_ADC_INJ_RANK_{index + 2}, LL_ADC_CHANNEL_{channel}", source)
+      self.assertIn(f"COPY_SCALE({index + 1}, FdMc3pSync_Cs{phase})", source)
+      self.assertIn(f"FdMc3pSync_Cs{phase}][1] = (calibration_sum[{index}]", source)
+      read = source.split(f"svm->c{phase}_Q15 =", 1)[1].split(";", 1)[0]
+      self.assertIn(f"rankScale[{index + 1}]", read)
+      self.assertIn(f"LL_ADC_INJ_RANK_{index + 2}", read)
+    self.assertIn("svm->cV_Q15 =", source)
+    for value, diagnostic in (("(-1, 15)", "ADC channel"), ("(19, 15)", "ADC channel"),
+                              ("(0, 0)", "sampling cycles"), ("(1, 55)", "sampling cycles"),
+                              ("(1, None)", "sampling cycles"), ("(True, 15)", "ADC channel")):
+      self.Reject(cfg + f'analog["inj"]["csu"] = {value}', diagnostic)
+    self.Reject(cfg + 'analog["bg"]["first"] = (0, 100)', "sampling cycles")
+
+  def testUsbxchCapacities(self):
+    for device, tx, rx in (("host", 1, 2), ("host", 65536, 65535),
+                           ("stm32f401xc", 2, 65), ("stm32f401xc", 65535, 65535)):
+      cfg = f'drvCfg = {{"Usbxch": {{"instances": [dict(name="Link", txBufSz={tx}, rxBufSz={rx})]}}}}'
+      self.assertEqual(self.Generate(cfg, device)["error"], [])
+    for device, tx, rx, field in (
+      ("host", 1, 1, "rxBufSz"), ("host", 1, 65536, "rxBufSz"),
+      ("stm32f401xc", 1, 65, "txBufSz"), ("stm32f401xc", 65536, 65, "txBufSz"),
+      ("stm32f401xc", 2, 64, "rxBufSz"), ("stm32f401xc", 2, 65536, "rxBufSz"),
+    ):
+      cfg = f'drvCfg = {{"Usbxch": {{"instances": [dict(name="Link", txBufSz={tx}, rxBufSz={rx})]}}}}'
+      self.Reject(cfg, field, device)
 
   def testStm32Mc3pAcquisition(self):
     cfg = (Root / "ForgeDriveMC/FdDrvCfg.py").read_text() + """
@@ -136,12 +313,7 @@ analog = inst["analog"]
       ('mc["currentSensing"]["topology"] = "threeShunt"', "phase currents"),
       ('del inst["analog"]["inj"]["vsu"]', "vsbus, vsu, vsv, vsw"),
     ):
-      path = self.root / "Cfg.py"
-      path.write_text(cfg + change)
-      result = subprocess.run([PythonExe, Root / "fdlib/driver/Gen/Gen.py", path, "-d", "stm32f401xc", "-o", self.out],
-                              capture_output=True, text=True)
-      self.assertNotEqual(result.returncode, 0)
-      self.assertIn(diagnostic, result.stderr)
+      self.Reject(cfg + change, diagnostic)
       self.assertFalse((self.out / "Mc3p.c").exists())
 
   def testResourceSelection(self):

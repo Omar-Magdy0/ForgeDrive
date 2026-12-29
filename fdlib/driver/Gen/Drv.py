@@ -1,75 +1,54 @@
-from Mc3p import PrepareMc3p
+from Config import Validate
+import Mc3p
+
+PERIPHERALS = {"Mc3p": Mc3p}
 
 
-def CollectGpio(ctx):
-  device = ctx["device"]
-  gpios = {}
+def CollectResources(ctx):
+  claims = {"gpio": {}, "dma": {}}
 
-  def Collect(node, path=()):
-    if not isinstance(node, dict):
-      return
-
-    for key, val in node.items():
-      if not path and key in ctx["exclude"]:
-        continue
-      if key == "gpio" and isinstance(val, dict):
-        owner = ".".join(path)
-        for sig, cfg in val.items():
-          name = str(cfg[0]) + str(cfg[1])
-          ownerSig = f"{owner}.{sig}"
-          if name not in gpios:
-            gpios[name] = {}
+  def Collect(node, path):
+    if isinstance(node, list):
+      for i, item in enumerate(node):
+        Collect(item, (*path[:-1], f"{path[-1]}[{i}]"))
+    elif isinstance(node, dict):
+      for key, value in node.items():
+        if key not in claims or not isinstance(value, dict):
+          Collect(value, (*path, key))
+          continue
+        for signal, cfg in value.items():
+          owner = f"{'.'.join(path)}.{signal}"
+          size = 5 if key == "gpio" else 2
+          if not isinstance(cfg, (tuple, list)) or len(cfg) != size:
+            raise ValueError(f"{owner}: {key} requires {size} values")
+          name = f"{cfg[0]}{cfg[1]}" if key == "gpio" else str(cfg[0])
+          resources = claims[key]
+          if name in resources:
+            kind = key.upper()
+            ctx["error"].append(f"[{kind}] : multiple drivers sharing {kind} {name}: {owner} conflicts with {resources[name]['owner']}")
           else:
-            ctx["error"].append(f"[GPIO] : multiple drivers sharing GPIO {name}: {ownerSig} conflicts with {gpios[name]['owner']}")
-            continue
-          gpios[name]["cfg"] = cfg
-          gpios[name]["owner"] = ownerSig
-      elif isinstance(val, dict):
-        Collect(val, path + (key,))
-      elif isinstance(val, list):
-        for i, item in enumerate(val):
-          Collect(item, path + (f"{key}[{i}]",))
+            resources[name] = {"cfg": cfg if key == "gpio" else cfg[1], "owner": owner}
 
-  Collect(ctx["drvCfg"])
-  device["gpio"] = gpios
+  for name, cfg in ctx["drvCfg"].items():
+    if name not in ctx["exclude"]:
+      Collect(cfg, (name,))
+  ctx["device"].update(claims)
 
 
-def CollectDma(ctx):
-  device = ctx["device"]
-  dma = {}
-
-  def Collect(node, path=()):
-    if not isinstance(node, dict):
-      return
-
-    for key, val in node.items():
-      if not path and key in ctx["exclude"]:
-        continue
-      if key == "dma" and isinstance(val, dict):
-        owner = ".".join(path)
-        for sig, cfg in val.items():
-          name = str(cfg[0])
-          ownerSig = f"{owner}.{sig}"
-          if name not in dma:
-            dma[name] = {}
-          else:
-            ctx["error"].append(f"[DMA] : multiple drivers sharing DMA {name}: {ownerSig} conflicts with {dma[name]['owner']}")
-            continue
-          dma[name]["cfg"] = cfg[1]
-          dma[name]["owner"] = ownerSig
-      elif isinstance(val, dict):
-        Collect(val, path + (key,))
-      elif isinstance(val, list):
-        for i, item in enumerate(val):
-          Collect(item, path + (f"{key}[{i}]",))
-
-  Collect(ctx["drvCfg"])
-  device["dma"] = dma
-
-
-def PrepareDrv(ctx):
+def ResolveDrvs(ctx, backend):
+  for name in ctx["drvCfg"]:
+    if name not in ctx["drvs"]:
+      ctx["drvs"].append(name)
   ctx["gen"]["DrvAtomic.h"] = None
-  CollectGpio(ctx)
-  CollectDma(ctx)
-  if "Mc3p" in ctx["drvCfg"]:
-    PrepareMc3p(ctx)
+  Validate(ctx, backend, PERIPHERALS)
+  CollectResources(ctx)
+  for name, peripheral in PERIPHERALS.items():
+    if name in ctx["drvCfg"]:
+      peripheral.Prepare(ctx, backend)
+  unknown = ctx["exclude"].difference(ctx["drvs"])
+  if unknown:
+    raise ValueError(f"Unknown driver in buildCfg.exclude: {', '.join(sorted(unknown))}")
+  for drv in ctx["drvs"]:
+    for ext in (".c", ".h", ".cpp"):
+      if ext == ".h" or drv not in ctx["exclude"]:
+        ctx["gen"][drv + ext] = None

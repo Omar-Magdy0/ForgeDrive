@@ -68,6 +68,8 @@ add_custom_command(
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
             "${USB_GENERATED}/Usbxch.cpp" "${USB_TEST_DIR}/Usbxch.cpp"
     DEPENDS test/driver/UsbxchCfg.py driver/Gen/Gen.py driver/Gen/Api.j2
+            driver/Gen/Config.py driver/Gen/Drv.py driver/Gen/Mc3p.py driver/Gen/Render.py
+            driver/host/Gen/Dev.py driver/host/Gen/Gen.py
             driver/Usbxch.h driver/host/Usbxch.cpp driver/Drv.h
     VERBATIM
 )

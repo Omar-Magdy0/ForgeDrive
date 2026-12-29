@@ -7,17 +7,17 @@ typedef enum { FdTimer_Ok = 0, FdTimer_InvalidArgument = 1, FdTimer_OutOfRange =
 typedef struct {
 } FdTimerHandle;
 //@% for inst in Timer.instances
-//@% set prefix = "FdTimer_" ~ inst.name ~ "_"
-uint32_t /*@ prefix -@*/               Init(FdTimerHandle* h, uint32_t freq);
-uint32_t /*@ prefix -@*/               Frequency(FdTimerHandle* h, uint32_t freq);
-static inline uint32_t /*@ prefix -@*/ PeriodNs(FdTimerHandle* h, uint32_t ns) {
+//@% set apiPrefix = "FdTimer_" ~ inst.name ~ "_"
+uint32_t /*@ apiPrefix -@*/               Init(FdTimerHandle* h, uint32_t freq);
+uint32_t /*@ apiPrefix -@*/               Frequency(FdTimerHandle* h, uint32_t freq);
+static inline uint32_t /*@ apiPrefix -@*/ PeriodNs(FdTimerHandle* h, uint32_t ns) {
   if (ns == 0U) return FdTimer_InvalidArgument;
   if (ns > 1000000000U) return FdTimer_OutOfRange;
-  return /*@ prefix -@*/ Frequency(h, 1000000000U / ns);
+  return /*@ apiPrefix -@*/ Frequency(h, 1000000000U / ns);
 }
-uint32_t /*@ prefix -@*/ Enable(FdTimerHandle* h, bool en);
-void /*@ prefix -@*/     OnPeriod(void);
-void /*@ prefix -@*/     OnChannel(unsigned int channelNum);
+uint32_t /*@ apiPrefix -@*/ Enable(FdTimerHandle* h, bool en);
+void /*@ apiPrefix -@*/     OnPeriod(void);
+void /*@ apiPrefix -@*/     OnChannel(unsigned int channelNum);
 extern FdTimerHandle /*@ inst.name @*/;
 //@% endfor
 #ifdef __cplusplus

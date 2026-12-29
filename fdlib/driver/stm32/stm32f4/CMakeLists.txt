@@ -86,22 +86,7 @@ set(USBD_Src
 )
 
 //@% endif
-file(GLOB_RECURSE fd_drv_local CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/*.c"
-    "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
-)
-# Collect directories containing headers recursively
-file(GLOB_RECURSE fd_drv_headers CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/*.h"
-    "${CMAKE_CURRENT_SOURCE_DIR}/*.hpp"
-)
-set(fd_drv_includes "")
-foreach(header IN LISTS fd_drv_headers)
-    get_filename_component(header_dir "${header}" DIRECTORY)
-    list(APPEND fd_drv_includes "${header_dir}")
-endforeach()
-# Remove duplicate include directories
-list(REMOVE_DUPLICATES fd_drv_includes)
+//@% include "Gen/Discover.cmake.j2"
 
 add_library(fd_drv STATIC)
 target_sources(fd_drv PRIVATE

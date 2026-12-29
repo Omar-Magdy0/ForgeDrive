@@ -1,4 +1,17 @@
-def PrepareMc3p(ctx):
+from Config import Field
+
+
+FIELDS = {
+  "Mc3p.currentSensing": Field(dict, "Sensing settings"),
+  "Mc3p.currentSensing.topology": Field(str, "Current sensor layout"),
+  "Mc3p.instances.pwm": Field(dict, "Phase output map"),
+  "Mc3p.instances.gpio": Field(dict, "Signal pin map"),
+  "Mc3p.instances.analog": Field(dict, "ADC settings"),
+  "Mc3p.instances.analog.inj": Field(dict, "Injected signal map"),
+}
+
+
+def Prepare(ctx, backend):
   mc3pCfg = ctx["drvCfg"]["Mc3p"]
   mc3pCfg["trapSectors"] = [
     ["Comp", "LOn", "Float"],  # TRAP1
@@ -8,8 +21,6 @@ def PrepareMc3p(ctx):
     ["LOn", "Float", "Comp"],  # TRAP5
     ["Float", "LOn", "Comp"],  # TRAP6
   ]
-
-  mc3pCfg["trapTable"] = ",\n".join(f"  [FdMc3pSector_Trap{i + 1} - 1] = {{ {{ {', '.join(f'FdMc3pPhaseState_{p}' for p in phases)} }} }}" for i, phases in enumerate(mc3pCfg["trapSectors"]))
 
   # The public inline methods need the sector table even with a consumer implementation.
   if "Mc3p" in ctx["exclude"]:
@@ -22,38 +33,17 @@ def PrepareMc3p(ctx):
 
   phNames = ["u", "v", "w"]
 
-  ## validation , adding errors/warnings
   for inst in mc3pCfg["instances"]:
-    if ctx["device"]["platform"] == "stm32":
-      ValidateStm32Acquisition(inst, mc3pCfg)
-    # gpio linkage
-    pwmGpio = []
-    for name, val in inst["pwm"].items():
-      if name == "tim":
-        continue
-      gpio = inst["gpio"].get(name)
-      if gpio is not None:
-        pwmGpio.append(inst["gpio"][name])
-      else:
+    if hasattr(backend, "ValidateMc3p"):
+      backend.ValidateMc3p(inst, mc3pCfg, ctx["device"])
+    for name in inst["pwm"]:
+      if name != "tim" and inst["gpio"].get(name) is None:
         ctx["error"].append(f"[MC3P] gpio for pwm signal {name} not found")
-    inst["pwmGpio"] = pwmGpio
-
-    analogGpio = []
-    for name, val in inst["analog"].items():
-      if name == "adc":
-        continue
-      gpio = inst["gpio"].get(name)
-      if gpio is not None:
-        analogGpio.append(inst["gpio"][name])
-    inst["analogGpio"] = analogGpio
 
     if topology in ["twoShunt", "twoInline", "threeShunt"]:
       inst["csFound"] = {phase[2] for phase in inst["analog"]["inj"] if phase.startswith("cs") and len(phase) == 3}
       inst["csMissing"] = set(phNames) - inst["csFound"]
-      if len(inst["csMissing"]) == (0 if topology == "threeShunt" else 1):
-        inst["csMissing"] = sorted(inst["csMissing"])
-        inst["csFound"] = sorted(inst["csFound"])
-      else:
+      if len(inst["csMissing"]) != (0 if topology == "threeShunt" else 1):
         ctx["error"].append(f"[MC3P] Invalid current-sensing configuration: unexpected missing phases, found {len(inst['csMissing'])}. Configured phases: {sorted(inst['csFound'])}.")
 
   for inst in mc3pCfg["instances"]:
@@ -79,30 +69,3 @@ def PrepareMc3p(ctx):
         inst["trapCsVector"].append(selected)
     elif topology == "inline":
       pass
-
-
-def ValidateStm32Acquisition(inst, cfg):
-  label = f"MC3P {inst['name']}"
-  sensing = cfg["currentSensing"]
-  topology = sensing["topology"]
-  if topology not in ("twoInline", "twoShunt", "threeShunt"):
-    raise ValueError(f"{label}: unsupported STM32 topology {topology!r}. Use twoInline, twoShunt or threeShunt.")
-  if inst["pwm"]["tim"] != 1:
-    raise ValueError(f"{label}: injected acquisition requires TIM1 TRGO.")
-  if inst["analog"]["adc"] != 1:
-    raise ValueError(f"{label}: reference calibration requires ADC1.")
-  if cfg["adcRes"] != 12:
-    raise ValueError(f"{label}: acquisition requires 12-bit ADC resolution.")
-  exponent = sensing.get("calSplLog2", 10)
-  if not isinstance(exponent, int) or not 0 <= exponent <= 20:
-    raise ValueError(f"{label}: calSplLog2 must be between 0 and 20 for a 32-bit sum.")
-  inj = inst["analog"]["inj"]
-  required = {"vsbus", "vsu", "vsv", "vsw"}
-  currents = set(inj) - required
-  if not required <= set(inj) or not currents <= {"csu", "csv", "csw"} or len(currents) != (3 if topology == "threeShunt" else 2):
-    raise ValueError(f"{label}: expected vsbus, vsu, vsv, vsw and the phase currents required by {topology}.")
-  bg = inst["analog"].get("bg", {})
-  if not 1 <= len(bg) <= 8:
-    raise ValueError(f"{label}: analog.bg must contain 1 to 8 background channels for bgData.")
-  if inst.get("dma", {}).get("bg", [None])[0] not in ("DMA2_STREAM0_CH0", "DMA2_STREAM4_CH0"):
-    raise ValueError(f"{label}: ADC1 background DMA requires DMA2_STREAM0_CH0 or DMA2_STREAM4_CH0.")

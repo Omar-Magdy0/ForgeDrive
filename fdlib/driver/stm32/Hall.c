@@ -1,5 +1,4 @@
 #include "stm32/*@ device.family @*/xx_ll_adc.h"
-#include "stm32/*@ device.family @*/xx_ll_tim.h"
 #include "stm32/*@ device.family @*/xx_ll_rcc.h"
 #include "stm32/*@ device.family @*/xx_ll_tim.h"
 #include "stm32/*@ device.family @*/xx_ll_bus.h"
