@@ -53,6 +53,53 @@ class FdgenTests(unittest.TestCase):
       self.assertIn(error, result.stderr)
       self.assertEqual((self.out / ".fd_manifest").read_bytes(), original)
 
+  def testPositionInputs(self):
+    cfg = (Root / "Dvp/platform/stm32/FdDrvCfg.py").read_text() + """
+drvCfg["Encoder"]["instances"][0]["name"] = "Shaft"
+drvCfg["Encoder"]["instances"][0]["gpio"]["z"] = ("B", 8, "IN", None, "low")
+drvCfg["Encoder"]["instances"][0]["irq"]["index"] = 1
+drvCfg["Hall"]["instances"][0]["name"] = "Rotor"
+drvCfg = {key: drvCfg[key] for key in ("Hall", "Encoder")}
+"""
+    manifest = self.Generate(cfg)
+    self.assertEqual(manifest["error"], [])
+    device = manifest["device"]
+    self.assertEqual(device["irqBind"]["EXTI9_5"], ["FdEncoder_Shaft_Irq", "FdHall_Rotor_Irq"])
+    self.assertEqual(device["irqEn"]["EXTI9_5"], 1)
+    self.assertIn("TIM2", device["clkEn"])
+    self.assertEqual(set(device["gpio"]), {"A0", "A1", "B5", "B6", "B7", "B8"})
+    self.assertIn("EXTI->PR = pending", (self.out / "Hall.c").read_text())
+    self.assertIn("TIM_SMCR_SMS_0 | TIM_SMCR_SMS_1", (self.out / "Encoder.c").read_text())
+    self.Generate(cfg + """
+encoder = drvCfg["Encoder"]["instances"][0]
+encoder.update(index=False, irq={}, filter=7, inverted=True)
+del encoder["gpio"]["z"]
+""")
+    source = (self.out / "Encoder.c").read_text()
+    self.assertNotIn("OnIndex", source)
+    self.assertIn("TIM_CCER_CC1P", source)
+    self.assertIn("7U << 12", source)
+    for number, (change, error) in enumerate((
+      ('encoder["tim"] = 9', "outside allowed range"),
+      ('encoder["filter"] = 16', "outside allowed range"),
+      ('encoder["gpio"]["a"] = ("A", 2, "AF1_PP", None, "low")', "channel a"),
+      ('encoder["gpio"]["b"] = ("A", 1, "AF2_PP", None, "low")', "channel b"),
+      ('encoder["gpio"]["z"] = ("A", 5, "IN", None, "low")', "EXTI line"),
+      ('encoder["gpio"]["z"] = ("B", 5, "IN", None, "low")', "sharing GPIO"),
+      ('encoder["index"] = False', "requires GPIO"),
+      ('encoder["irq"]["index"] = 16', "IRQ priority"),
+      ('hall["gpio"]["a"] = ("C", 0, "IN", None, "low")', "Unavailable GPIO"),
+      ('drvCfg["Timer"] = {"instances": [dict(name="Clock",tim=2,irq={"tim":2})]}', "already allocated"),
+      ('hall["extra"] = 1', "Unsupported Hall"),
+    )):
+      with self.subTest(change=change):
+        path = self.root / f"Position{number}.py"
+        path.write_text(cfg + 'encoder = drvCfg["Encoder"]["instances"][0]\nhall = drvCfg["Hall"]["instances"][0]\n' + change)
+        result = subprocess.run([PythonExe, Root / "fdlib/driver/Gen/Gen.py", path, "-d", "stm32f401xc", "-o", self.out],
+                                capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(error, result.stderr)
+
   def testDeterministicGeneration(self):
     for device in ("host", "stm32f401xc"):
       cfg = (Root / "ForgeDriveMC/FdDrvCfg.py").read_text()
@@ -534,6 +581,82 @@ buildCfg = {"exclude": ["Mc3p"]}
     self.assertIn("FdMc3p_Bridge_WriteTrap", (self.out / "Mc3p.h").read_text())
     self.assertTrue((self.out / "Adc.c").exists())
     self.assertFalse((self.out / "Mc3p.c").exists())
+
+  def testPositionInterruptDispatch(self):
+    self.Generate("""
+from runpy import run_path
+defaults = run_path("Dvp/platform/stm32/FdDrvCfg.py")["drvCfg"]
+drvCfg = {key: defaults[key] for key in ("Hall", "Encoder")}
+encoder = drvCfg["Encoder"]["instances"][0]
+encoder.update(name="Shaft")
+encoder["gpio"]["z"] = ("B", 8, "IN", None, "low")
+""")
+    fixture = """
+#include <assert.h>
+#include "Hall.h"
+#include "Encoder.h"
+static struct { unsigned PR, IMR, RTSR, FTSR, EMR; } exti;
+static struct { unsigned IDR; } gpio;
+static struct { unsigned CNT; } timer;
+static struct { unsigned EXTICR[4]; } config;
+#define EXTI (&exti)
+#define GPIOB (&gpio)
+#define TIM2 (&timer)
+#define SYSCFG (&config)
+FdDrvAtomicState FdDrv_AtomicStart(void) { return 0; }
+void FdDrv_AtomicEnd(FdDrvAtomicState state) {}
+static unsigned changes, indices;
+void FdHallInst_Event(Dut, OnChange)(uint8_t previous, uint8_t current) {
+  assert(exti.PR == 0x60 && previous == 1 && current == 7);
+  ++changes;
+}
+void FdEncoderInst_Event(Shaft, OnIndex)(uint16_t position) {
+  assert(exti.PR == 0x100 && position == 3);
+  ++indices;
+}
+"""
+    hall = (self.out / "Hall.c").read_text()
+    encoder = (self.out / "Encoder.c").read_text()
+    fixture += hall[hall.index("FdHallHandle Dut;"):]
+    fixture += encoder[encoder.index("FdEncoderHandle Shaft;"):encoder.index("void FdEncoder_Shaft_Init")]
+    fixture += encoder[encoder.index("void FdEncoder_Shaft_Irq"):]
+    fixture += """
+int main(void) {
+  gpio.IDR = 0x80;
+  FdHallInst_Init(Dut);
+  assert(exti.IMR == 0xe0 && exti.RTSR == 0xe0 && exti.FTSR == 0xe0);
+  assert(exti.PR == 0xe0 && FdHallInst_Read(Dut) == 1 && changes == 0);
+  exti.IMR |= 0x100;
+  exti.PR = 0x160;
+  gpio.IDR = 0xe0;
+  FdHall_Dut_Irq();
+  assert(changes == 1 && exti.PR == 0x60);
+  exti.PR = 0x100; // Apply write-one-to-clear to the original pending bits.
+  FdHall_Dut_Irq();
+  assert(exti.PR == 0x100 && changes == 1);
+  timer.CNT = 5;
+  Shaft.offset = 65534;
+  FdEncoder_Shaft_Irq();
+  assert(indices == 1 && exti.PR == 0x100);
+  exti.PR = 0x20;
+  FdHall_Dut_Irq();
+  assert(changes == 1 && exti.PR == 0x20);
+  FdHallInst_ChangeEvent(Dut, false);
+  assert(exti.IMR == 0x100);
+  gpio.IDR = 0;
+  exti.PR = 0x80;
+  FdHall_Dut_Irq();
+  assert(changes == 1 && exti.PR == 0x80);
+  FdHallInst_ChangeEvent(Dut, true);
+  assert(exti.PR == 0xe0 && exti.IMR == 0x1e0);
+  FdHall_Dut_Irq();
+  assert(changes == 1 && FdHallInst_Read(Dut) == 0);
+}
+"""
+    binary = self.root / "position_irq"
+    subprocess.run(["cc", "-std=c11", "-I", self.out, "-I", Root / "fdlib/fd", "-x", "c", "-", "-o", binary],
+                   input=fixture, text=True, check=True)
+    subprocess.run([binary], check=True)
 
   def testTimerInterruptDispatch(self):
     self.Generate("""drvCfg = {"Timer": {"instances": [{"name": "Pulse", "tim": 2, "irq": {"tim": 2},

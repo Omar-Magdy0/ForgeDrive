@@ -12,6 +12,8 @@ See [platform ownership](adr/PlatformOwnership.md), [driver ownership and static
 | Protect a short update | [DrvAtomic.h](@${fdBase}$@/fdlib/driver/DrvAtomic.h) — `FdDrv_AtomicStart`, `FdDrv_AtomicEnd` | Pass each saved state back in reverse nesting order. [Fd::AtomicGuard](@${fdBase}$@/fdlib/fd/Atomic.h) scopes the pair in C++. |
 | Delay or measure elapsed cycles | [Drv.h](@${fdBase}$@/fdlib/driver/Drv.h) — `FdDrv_Delay`, `FdDrv_CCntInit`, `FdDrv_CCnt`, `FdDrv_CCntFreq` | Delay takes milliseconds. Check availability and a nonzero frequency before converting a counter difference to time. |
 | [Time events, drive PWM and capture edges](Timer.md) | [Timer.h](@${fdBase}$@/fdlib/driver/Timer.h) — `Init`, `Frequency`, `PeriodNs`, `Enable`, `OnPeriod`, `OnChannel` | Configure the time base and channels, then bind callbacks before enabling the counter. Verify the achievable period and callback context. |
+| [Read digital Hall states](Hall.md) | [Hall.h](@${fdBase}$@/fdlib/driver/Hall.h) | Sample three inputs and receive changed states. |
+| [Count quadrature motion](Encoder.md) | [Encoder.h](@${fdBase}$@/fdlib/driver/Encoder.h) | Assign a timer and optionally route an index pulse. |
 | Sample an analog input | [Adc.h](@${fdBase}$@/fdlib/driver/Adc.h) — [ADC sampling](Adc.md) | Assign each converter to one driver. |
 | [UART](Uart.md) | [Uart.h](@${fdBase}$@/fdlib/driver/Uart.h) — `Init`, `Update`, `Read`, `Write` | Service short bursts with `Update()` and monitor `Errors()`. |
 | [Usbxch](Usbxch.md) | [Usbxch.h](@${fdBase}$@/fdlib/driver/Usbxch.h) — `Connected`, `Update`, `Write`, `Read`, `ReadReserve`, `ReadCommit` | Check progress. Retain unsent bytes. Consume both spans before committing for portable behavior. |
@@ -21,7 +23,7 @@ See [platform ownership](adr/PlatformOwnership.md), [driver ownership and static
 
 The configuration selects instances and binds resources. An instance name becomes part of generated symbols. Renaming it affects callers and callbacks. Keep handle lifetime and initialization consistent with the emitted definitions. Serialize changes to configuration against active callbacks. No shared synchronization or interrupt-safety guarantee applies to every driver.
 
-[Timer](Timer.md), [MC3P](Mc3p.md) and [Usbxch](Usbxch.md) use [Api.j2](@${fdBase}$@/fdlib/driver/Gen/Api.j2). Choose the binding that fits the caller. All bindings for one instance use the same generated handle. [Drv](Drv.md) exposes plain C functions directly to C and C++.
+[Hall](Hall.md), [Encoder](Encoder.md), [Timer](Timer.md), [MC3P](Mc3p.md) and [Usbxch](Usbxch.md) use [Api.j2](@${fdBase}$@/fdlib/driver/Gen/Api.j2). Choose the binding that fits the caller. All bindings for one instance use the same generated handle. [Drv](Drv.md) exposes plain C functions directly to C and C++.
 
 ## Calling a method
 
@@ -104,6 +106,11 @@ Fields apply when their module is selected. Public fields also apply to excluded
 | `Adc.instances.name` | str | — | Required | API identifier |
 | `Adc.instances.adc` | int | 1–3 | Required | Converter number |
 | `Adc.instances.channels` | list | — | Required | Ordered external channel numbers |
+| `Hall.instances` | list | — | Required | Digital Hall sensors |
+| `Hall.instances.name` | str | — | Required | API identifier |
+| `Encoder.instances` | list | — | Required | Quadrature encoders |
+| `Encoder.instances.name` | str | — | Required | API identifier |
+| `Encoder.instances.index` | bool | — | False | Enable index input |
 | `Timer.instances` | list | — | Required | Timer instances |
 | `Timer.instances.name` | str | — | Required | API identifier |
 | `Timer.instances.prescaler` | int | 0–65535 | 0 | Clock divisor minus one |
@@ -161,6 +168,13 @@ Fields apply when their module is selected. Public fields also apply to excluded
 | `Uart.instances.irq` | dict | — | Required | Priority map with uart |
 | `Uart.instances.gpio` | dict | — | Required | TX and RX pin map |
 | `Uart.instances.dma` | dict | — | Required | TX and RX stream and priority map |
+| `Hall.instances.gpio` | dict | — | Required | Input pins a, b and c |
+| `Hall.instances.irq` | dict | — | Required | Priority map with hall |
+| `Encoder.instances.tim` | int | 1–5 | Required | Encoder timer |
+| `Encoder.instances.gpio` | dict | — | Required | Timer inputs a and b and optional index z |
+| `Encoder.instances.irq` | dict | — | {} | Priority map with index when configured |
+| `Encoder.instances.filter` | int | 0–15 | 0 | Timer input filter code |
+| `Encoder.instances.inverted` | bool | — | False | Invert phase A |
 | `Timer.instances.tim` | int | 1–∞ | Required | Timer number |
 | `Timer.instances.irq` | dict | — | Required | Priority map with tim |
 | `Usb.vid` | int | 0–65535 | Required | Vendor ID |

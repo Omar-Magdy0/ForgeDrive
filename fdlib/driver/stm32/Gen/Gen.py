@@ -80,6 +80,13 @@ FIELDS = {
   "Uart.instances.irq": Field(dict, "Priority map with uart"),
   "Uart.instances.gpio": Field(dict, "TX and RX pin map"),
   "Uart.instances.dma": Field(dict, "TX and RX stream and priority map"),
+  "Hall.instances.gpio": Field(dict, "Input pins a, b and c"),
+  "Hall.instances.irq": Field(dict, "Priority map with hall"),
+  "Encoder.instances.tim": Field(int, "Encoder timer", 1, 5),
+  "Encoder.instances.gpio": Field(dict, "Timer inputs a and b and optional index z"),
+  "Encoder.instances.irq": Field(dict, "Priority map with index when configured", default={}),
+  "Encoder.instances.filter": Field(int, "Timer input filter code", 0, 15, 0),
+  "Encoder.instances.inverted": Field(bool, "Invert phase A", default=False),
   "Timer.instances.tim": Field(int, "Timer number", 1),
   "Timer.instances.irq": Field(dict, "Priority map with tim"),
   "Usb.vid": Field(int, "Vendor ID", 0, 65535),
@@ -325,6 +332,68 @@ def ValidateUart(inst):
   return name
 
 
+def ValidatePositionInputs(ctx):
+  device = ctx["device"]
+  drivers = ctx["drvCfg"]
+  active = {name for name in drivers if name not in ctx["exclude"]}
+  if not active.intersection(("Hall", "Encoder")):
+    return
+  if device["family"] != "f4" or "System" in ctx["exclude"]:
+    raise ValueError("Hall and Encoder require STM32F4 System bindings")
+  timers = {inst["tim"] for inst in drivers.get("Timer", {}).get("instances", []) if "Timer" in active}
+  timers.update(inst["pwm"].get("tim") for inst in drivers.get("Mc3p", {}).get("instances", []) if "Mc3p" in active)
+  lines = set()
+  for driver in ("Hall", "Encoder"):
+    if driver not in active:
+      continue
+    for inst in drivers[driver]["instances"]:
+      hall = driver == "Hall"
+      signals = "abc" if hall else "abz" if inst["index"] else "ab"
+      gpio = inst["gpio"]
+      if set(gpio) != set(signals):
+        raise ValueError(f"{driver} requires GPIO {signals}")
+      irq = "hall" if hall else "index"
+      if set(inst["irq"]) != ({irq} if hall or inst["index"] else set()):
+        raise ValueError(f"Invalid {driver} IRQ configuration")
+      if inst["irq"] and (type(inst["irq"][irq]) is not int or inst["irq"][irq] not in range(16)):
+        raise ValueError(f"Invalid {driver} IRQ priority")
+      if not hall:
+        tim = inst["tim"]
+        if tim in timers or f"TIM{tim}_BASE" not in ctx["devDef"]["macros"]:
+          raise ValueError(f"Encoder TIM{tim} unavailable or already allocated")
+        timers.add(tim)
+        af, routes = TIMER_PINS[tim]
+      inst["vectors"] = []
+      inst["lines"] = []
+      for signal in signals:
+        pin = gpio[signal]
+        if not isinstance(pin, (list, tuple)) or len(pin) != 5:
+          raise ValueError(f"Invalid {driver} GPIO {signal}")
+        port, number, mode, pull, speed = pin
+        if port not in ("A", "B", "C") or type(number) is not int or number not in range(16) or (
+            pull not in PULL_TYPE or speed not in GPIO_SPEED):
+          raise ValueError(f"Invalid {driver} GPIO {signal}")
+        if device["pinCode"].upper() not in ("C", "R", "V", "Z", "I", "X"):
+          raise ValueError(f"Unsupported position input package on {device['name']}")
+        if (port == "C" and number < 13 and device["pinCode"].upper() in ("C", "X")) or (
+            port == "B" and number == 11 and device["product"] in ("401", "411")):
+          raise ValueError(f"Unavailable GPIO {port}{number} on {device['name']}")
+        if not hall and signal != "z":
+          if mode != f"AF{af}_PP" or f"{port}{number}" not in routes["ab".index(signal)].split():
+            raise ValueError(f"Invalid Encoder TIM{tim} channel {signal} GPIO")
+          continue
+        if mode != "IN" or number in lines:
+          raise ValueError(f"Invalid or conflicting EXTI line {number}")
+        lines.add(number)
+        inst["lines"].append(number)
+        vector = f"EXTI{number}" if number < 5 else "EXTI9_5" if number < 10 else "EXTI15_10"
+        if vector not in device["irq"]:
+          raise ValueError(f"Unsupported IRQ {vector}")
+        if vector not in inst["vectors"]:
+          inst["vectors"].append(vector)
+      inst["mask"] = sum(1 << line for line in inst["lines"])
+
+
 def ValidateTimer(inst, device):
   tim = inst["tim"]
   name = f"TIM{tim}"
@@ -461,6 +530,7 @@ def Setup(ctx):
     if not re.fullmatch(r"DMA\d+_Stream\d+", name)
     if (bus := ResolvePeriphClk(macro, ctx["devDef"]["macros"])) is not None
   ]
+  ValidatePositionInputs(ctx)
   common = ctx["drvCfg"].get("AdcCommon", {})
   if "AdcCommon" not in ctx["exclude"] and common.get("source") == "channel":
     if f"ADC{common['adc']}_BASE" not in ctx["devDef"]["macros"]:

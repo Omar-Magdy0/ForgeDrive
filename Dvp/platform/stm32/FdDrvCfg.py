@@ -17,6 +17,15 @@ IoPort = {
 }
 
 drvCfg = {
+  "Hall": {"instances": [{
+    "name": "Dut", "irq": {"hall": 2},
+    "gpio": {signal: ("B", pin, "IN", "PU", "low") for signal, pin in zip("abc", (5, 6, 7))},
+  }]},
+  "Encoder": {"instances": [{
+    "name": "Dut", "tim": 2, "index": True, "irq": {"index": 2},
+    "gpio": {"a": ("A", 0, "AF1_PP", "PU", "low"), "b": ("A", 1, "AF1_PP", "PU", "low"),
+             "z": ("B", 5, "IN", "PU", "low")},
+  }]},
   "Uart": {"instances": [dict(name="Dut", txBufSz=127, rxBufSz=129, uart=2, irq={"uart": 5},
     gpio={"tx": ("A", 2, "AF7_PP", None, "high"), "rx": ("A", 3, "AF7_PP", "PU", "high")},
     dma={"tx": ("DMA1_STREAM6_CH4", "medium"), "rx": ("DMA1_STREAM5_CH4", "high")})]},

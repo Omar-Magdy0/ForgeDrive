@@ -79,6 +79,23 @@ add_fd_test(usbxch_tests test/driver/test_usbxch.cpp
 target_include_directories(usbxch_tests PRIVATE test/driver/usbxch
     "${USB_GENERATED}" fd middleware)
 
+set(POSITION_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/generated/position")
+add_custom_command(
+    OUTPUT "${POSITION_GENERATED}/Hall.cpp" "${POSITION_GENERATED}/Encoder.cpp" "${POSITION_GENERATED}/Drv.cpp"
+    COMMAND "${Python3_EXECUTABLE}" "${FDLIB_DIR}/driver/Gen/Gen.py"
+            "${FDLIB_DIR}/test/driver/PositionCfg.py" -d host -o "${POSITION_GENERATED}"
+    DEPENDS test/driver/PositionCfg.py driver/Gen/Gen.py driver/Gen/Api.j2
+            driver/Gen/Config.py driver/Gen/Drv.py driver/Gen/Mc3p.py driver/Gen/Render.py
+            driver/host/Gen/Dev.py driver/host/Gen/Gen.py driver/host/SilTick.h
+            driver/Hall.h driver/Encoder.h driver/Drv.h driver/DrvAtomic.h
+            driver/host/Hall.cpp driver/host/Encoder.cpp driver/host/Drv.cpp
+    VERBATIM
+)
+add_fd_test(position_tests test/driver/test_position.cpp
+    "${POSITION_GENERATED}/Hall.cpp" "${POSITION_GENERATED}/Encoder.cpp" "${POSITION_GENERATED}/Drv.cpp")
+target_include_directories(position_tests PRIVATE "${POSITION_GENERATED}" fd)
+target_link_libraries(position_tests PRIVATE Threads::Threads)
+
 set(RPC_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/generated/rpc")
 set(RPC_SCHEMA "${CMAKE_CURRENT_SOURCE_DIR}/test/middleware/TestRpc.proto")
 set(RPC_TOOLS "${CMAKE_CURRENT_SOURCE_DIR}/../tools")

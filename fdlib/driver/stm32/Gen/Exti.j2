@@ -1,0 +1,21 @@
+//@% macro Route(inst, signals, priority, handler)
+//@% for vector in inst.vectors
+  __FDGEN__IRQ_EN(/*@ vector @*/, /*@ priority @*/)
+  __FDGEN__IRQ_BIND(/*@ vector @*/, /*@ handler @*/)
+//@% endfor
+  EXTI->IMR &= ~mask;
+  EXTI->EMR &= ~mask;
+//@% for signal in signals
+//@% set pin = inst.gpio[signal]
+//@% set shift = (pin[1] % 4) * 4
+  SYSCFG->EXTICR[/*@ pin[1] // 4 @*/] = (SYSCFG->EXTICR[/*@ pin[1] // 4 @*/] & ~(15U << /*@ shift @*/)) |
+      (/*@ "ABC".index(pin[0]) @*/U << /*@ shift @*/);
+//@% endfor
+  EXTI->RTSR |= mask;
+//@% if signals == "abc"
+  EXTI->FTSR |= mask;
+//@% else
+  EXTI->FTSR &= ~mask;
+//@% endif
+  EXTI->PR = mask;
+//@% endmacro

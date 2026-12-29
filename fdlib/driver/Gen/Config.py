@@ -68,6 +68,11 @@ FIELDS = {
   "Adc.instances.name": Field(str, "API identifier"),
   "Adc.instances.adc": Field(int, "Converter number", 1, 3),
   "Adc.instances.channels": Field(list, "Ordered external channel numbers"),
+  "Hall.instances": Field(list, "Digital Hall sensors"),
+  "Hall.instances.name": Field(str, "API identifier"),
+  "Encoder.instances": Field(list, "Quadrature encoders"),
+  "Encoder.instances.name": Field(str, "API identifier"),
+  "Encoder.instances.index": Field(bool, "Enable index input", default=False),
   "Timer.instances": Field(list, "Timer instances"),
   "Timer.instances.name": Field(str, "API identifier"),
   "Timer.instances.prescaler": Field(int, "Clock divisor minus one", 0, 65535, 0),
@@ -193,6 +198,19 @@ def Validate(ctx, backend, peripherals):
   if "Usbxch" not in ctx["exclude"]:
     for inst in ctx["drvCfg"].get("Usbxch", {}).get("instances", []):
       backend.ValidateUsbxch(inst)
+  for driver in ("Hall", "Encoder"):
+    if driver not in ctx["drvCfg"]:
+      continue
+    cfg = ctx["drvCfg"][driver]
+    if set(cfg) != {"instances"} or not cfg["instances"]:
+      raise ValueError(f"{driver} requires a nonempty instances list")
+    if driver in ctx["exclude"]:
+      continue
+    for inst in cfg["instances"]:
+      allowed = {"name"} | ({"index"} if driver == "Encoder" else set())
+      allowed.update(path.split(".")[-1] for path in backend.FIELDS if path.startswith(driver + ".instances."))
+      if set(inst) - allowed:
+        raise ValueError(f"Unsupported {driver} settings: {sorted(set(inst) - allowed)}")
   names = set()
   for driver in ctx["drvCfg"]:
     if f"{driver}.instances.name" not in FIELDS:
