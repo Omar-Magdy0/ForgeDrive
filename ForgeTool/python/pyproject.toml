@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "forgetool"
+version = "0.1.0"
+requires-python = ">=3.10"
+dependencies = ["mcp>=1.26,<2", "httpx>=0.27", "anyio>=4"]
+
+[tool.setuptools]
+packages = ["forgetool"]
+
+[tool.setuptools.package-data]
+forgetool = ["py.typed"]

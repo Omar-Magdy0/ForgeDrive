@@ -33,7 +33,7 @@ The receiver submits to HdfUtil before offering the batch to the display ring. I
 
 ## Automation
 
-Use the [MCP](Mcp.md) tool daq with the connection ID. Status reports discovery, recording transitions, queue high water, accepted, persisted and dropped rows. Signals pages through metadata and per-stream diagnostics. Refresh restarts discovery. Select takes stream, channel and enabled as 0 or 1. Start takes path and optional batches for the writer queue. Poll status after start and stop.
+Use the [MCP](Mcp.md) tool daq with the connection ID. Status reports discovery, recording transitions, queue high water, accepted, persisted and dropped rows. Signals pages through metadata and per-stream diagnostics. Refresh restarts discovery. Select takes stream, channel and enabled as 0 or 1. Start takes path, optional batches for the writer queue, deflate level 0–9 and a signals list of stream and channel pairs. Pass the returned recordingId to stop the same recording. Poll status after start and stop. MCP export writes a snapshot on a worker. Poll exporting and exportError for completion. Configure mode 3 for a single capture with edge, level, hysteresis, preUs and postUs. The capture action reports the stream state. The completed single capture remains available after display until reconfiguration.
 
 Use `daq` with `layout/save` or `layout/load` to save or restore one stream’s [scope layout](../middleware/utils/RtPlotImGui.md#layout-and-persistence). Supply the connection ID, zero-based stream index and JSON path. Relative paths resolve from ForgeTool’s working directory. Saving overwrites the destination. Loading applies the saved trigger settings and may rearm acquisition or clear retained history if decimation changes.
 

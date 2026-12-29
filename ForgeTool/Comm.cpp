@@ -56,6 +56,7 @@ void ForgeTool::LoadSchema(IComm* comm, std::string path) {
   auto& session = *device.connection;
   if (session.rpc.Busy() || session.loading.valid() || FindTool(device.resource))
     throw std::runtime_error("Close the dashboard and finish pending requests first");
+  session.resolved   = false;
   session.automatic  = false;
   session.resolution = "Loading schema";
   auto task          = std::make_shared<std::packaged_task<FdrpcRegistry::Handle()>>([this, path = std::move(path)] { return schemas.Load(path); });
@@ -112,7 +113,7 @@ void ForgeTool::PollDevices() {
     connection->Start();
     connection->automatic = true;
     connection->loading   = bootstrap;
-    devices.emplace(comm, Device{connection, std::make_shared<FdrpcTool>(*this, connection->rpc), resource});
+    devices.emplace(comm, Device{connection, std::make_shared<FdrpcTool>(*this, connection->rpc), resource, ++nextSession});
   }
 }
 LaunchFdmc& ForgeTool::Start(IComm* comm) {

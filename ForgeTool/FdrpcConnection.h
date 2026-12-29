@@ -8,7 +8,7 @@ extern "C" {
 #include "Abf.h"
 }
 class FdrpcConnection {
-  std::mutex daqMutex;
+  std::mutex                              daqMutex;
   std::function<void(std::span<uint8_t>)> samples;
   std::function<void()>                   lostFrame;
   struct Reply {
@@ -30,19 +30,22 @@ class FdrpcConnection {
   std::vector<uint8_t>                    b_buf;
   std::vector<uint8_t>                    rx_buf;
 public:
-  FdrpcSession rpc;
-  FdrpcRegistry::Handle bootstrap;
-  std::unique_ptr<FdrpcSession::Message> info;
-  std::string identification = "Loading FdDev";
-  std::string resolution;
+  Operations*                               history;
+  unsigned long long                        updateOperation{};
+  std::optional<std::string>                updateResult;
+  FdrpcSession                              rpc;
+  FdrpcRegistry::Handle                     bootstrap;
+  std::unique_ptr<FdrpcSession::Message>    info;
+  std::string                               identification = "Loading FdDev";
+  std::string                               resolution;
   std::shared_future<FdrpcRegistry::Handle> loading;
-  bool automatic = false;
-  bool resolved = false;
-  uint32_t fingerprint = 0;
-  std::string product;
-  void Identify();
-  bool Compatible() const;
-  explicit FdrpcConnection(Operations* history = nullptr) : rpc(history) {
+  bool                                      automatic   = false;
+  bool                                      resolved    = false;
+  uint32_t                                  fingerprint = 0;
+  std::string                               product;
+  void                                      Identify();
+  bool                                      Compatible() const;
+  explicit FdrpcConnection(Operations* history = nullptr) : history(history), rpc(history) {
     tx_buf.resize(255);
     b_buf.resize(255);
     rx_buf.resize(1 << 15);
@@ -77,14 +80,15 @@ public:
     usb = nullptr;
     return true;
   }
-  IComm* Connection() const { return comm; }
-  bool   Attach(IComm* connection);
+  IComm*           Connection() const { return comm; }
+  bool             Attach(IComm* connection);
   IComm::Bandwidth bandwidth;
-  bool   Poll();
-  void   Send(bool byName = true);
+  bool             Poll();
+  void             Send(bool byName = true);
   ~FdrpcConnection() {
     receiver.request_stop();
     if (receiver.joinable()) receiver.join();
     rpc.Cancel("Session closed");
+    if (updateOperation) history->Finish(updateOperation, "transport", "Session closed");
   }
 };

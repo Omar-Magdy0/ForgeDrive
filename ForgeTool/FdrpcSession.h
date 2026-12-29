@@ -46,15 +46,15 @@ public:
 };
 class FdrpcSchema {
   friend class FdrpcRegistry;
-  uint32_t fingerprint_ = 0;
+  uint32_t                                                fingerprint_ = 0;
   ErrorCollector                                          errors;
   google::protobuf::compiler::DiskSourceTree              tree;
   google::protobuf::compiler::Importer                    importer{&tree, &errors};
-  std::unique_ptr<google::protobuf::DescriptorPool> artifactPool;
+  std::unique_ptr<google::protobuf::DescriptorPool>       artifactPool;
   mutable google::protobuf::DynamicMessageFactory         factory;
   std::vector<const google::protobuf::ServiceDescriptor*> services_;
 public:
-  uint32_t Fingerprint() const { return fingerprint_; }
+  uint32_t                                   Fingerprint() const { return fingerprint_; }
   const auto&                                Services() const { return services_; }
   std::unique_ptr<google::protobuf::Message> New(const google::protobuf::Descriptor* type) const {
     if (type->file()->pool() != (artifactPool ? artifactPool.get() : importer.pool())) throw std::invalid_argument("Foreign message type");
@@ -140,20 +140,22 @@ public:
     if (!schema) return {};
     return FindRpcMethods(schema->Services(), name, exact);
   }
-  static const Method* Getter(const Method* setter);
-  Message* GetterArgs() const { return getterArgs.get(); }
-  void SelectRead(const Method* setter);
-  void PrepareRead(const Method* setter);
-  bool ReadReady(const Method* setter);
-  void DiscardRead();
-  void               Prepare(const Method* method, const std::string& args);
-  void               OnReply(std::function<void(const Message*)> callback) { direct.completion = std::move(callback); }
-  bool               Busy() const { return active != nullptr; }
-  unsigned long long OperationId() const { return direct.operation; }
-  void               Cancel(std::string reason);
-  static uint32_t    GetRpcId(const Method* method);
-  static bool        Deserialize(Message* msg, const std::vector<uint8_t>& data);
-  void               Update();
-  bool               Call(std::vector<uint8_t>& data, bool byName = false);
-  Rpc::RpcType       Process(std::span<uint8_t> data);
+  static const Method*     Getter(const Method* setter);
+  Message*                 GetterArgs() const { return getterArgs.get(); }
+  void                     SelectRead(const Method* setter);
+  void                     PrepareRead(const Method* setter);
+  bool                     ReadReady(const Method* setter);
+  void                     DiscardRead();
+  std::unique_ptr<Message> MapRead(const Method* setter, const Message& args, const Message& reply);
+  void                     PrepareUpdate(const Method* setter, const std::string& args, const std::string& changes, std::function<void(std::string)> ready);
+  void                     Prepare(const Method* method, const std::string& args);
+  void                     OnReply(std::function<void(const Message*)> callback) { direct.completion = std::move(callback); }
+  bool                     Busy() const { return active != nullptr; }
+  unsigned long long       OperationId() const { return direct.operation; }
+  void                     Cancel(std::string reason);
+  static uint32_t          GetRpcId(const Method* method);
+  static bool              Deserialize(Message* msg, const std::vector<uint8_t>& data);
+  void                     Update();
+  bool                     Call(std::vector<uint8_t>& data, bool byName = false);
+  Rpc::RpcType             Process(std::span<uint8_t> data);
 };

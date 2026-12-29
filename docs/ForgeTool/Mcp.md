@@ -4,7 +4,7 @@ The Model Context Protocol (MCP) exposes the running desktop's connections, laun
 
 ## Enable local access
 
-Set `FORGETOOL_MCP_TOKEN` to a random secret of at least 32 characters before starting ForgeTool. Leave it unset to disable the endpoint. The server starts inside the graphical application. A client with the token can open connections and issue device commands, including motor configuration changes.
+Set `FORGETOOL_MCP_TOKEN` to a random secret of at least 32 characters before starting ForgeTool. Leave it unset to disable the endpoint. Start the desktop or run `ForgeTool --headless` for the same service without a display. The [Python client](@${fdBase}$@/ForgeTool/python/README.md) attaches to an existing server. A client with the token can open connections and issue device commands, including motor configuration changes.
 
 | Setting | Client requirement |
 |---|---|
@@ -25,7 +25,7 @@ Every tool takes an `action`. The table gives the remaining arguments. The slash
 | [comm](@${fdBase}$@/ForgeTool/CommMcp.cpp) | `list` active connections, `usb/discover`, `usb/connect` or `usb/disconnect` with `id`, `tcp/connect` with `address` and `port`, `tcp/disconnect` with `id` | Endpoint IDs, USB product names or connection status |
 | [launch](@${fdBase}$@/ForgeTool/LaunchablesMcp.cpp) | `list`, `start` or `stop` by connection `id` | Active IDs or window status. Current starts open ForgeDriveMC. |
 | [daq](DaqTool.md#automation) | Supply the connection ID. Inspect signals, configure plot and recording selection, start or stop recording, retrieve recent samples, export a capture and save or load a stream layout. | Acquisition state, paged metadata, bounded samples or file path |
-| [rpc](@${fdBase}$@/ForgeTool/FdrpcMcp.cpp) | Supply `id` and `name`. Use `search` for a substring, `describe` for fields, `select` for GUI selection or `invoke` with an `args` object. | Full names, argument metadata, selection or pending operation ID |
+| [rpc](@${fdBase}$@/ForgeTool/FdrpcMcp.cpp) | Supply `id` and `name`. Use `search` for a substring, `describe` for fields, `select` for GUI selection or `invoke` with an `args` object. Use `load` with a schema path or `rmw` with a setter name, getter args and changes. | Full names, argument metadata, selection or pending operation ID |
 | [state](@${fdBase}$@/ForgeTool/LaunchablesMcp.cpp) | `summary`, `gui` or `comm` | Application overview, GUI context or communication state |
 | [history](@${fdBase}$@/ForgeTool/ToolRegistration.cpp) | `list` with optional `component`, `after`, `limit`. Use `get` with operation `id` and optional `diagnostics: true`. | Recent rows or one operation with its available arguments and result |
 | [logs](@${fdBase}$@/ForgeTool/ToolRegistration.cpp) | `list` with optional `component`, `severity` (`INFO` or `ERR`), operation `id`, `after`, `limit` | Diagnostic rows with their own IDs and associated operation IDs |
@@ -33,6 +33,8 @@ Every tool takes an `action`. The table gives the remaining arguments. The slash
 The paged actions `comm list`, `comm usb/discover`, `launch list` `rpc search` and `daq signals` take `offset` and `limit`. The default page size is 12. Use the returned `next` as the next offset. The maximum page size is 32. History and logs use record IDs for incremental retrieval.
 
 A successful tool call returns JSON encoded as text in `result.content[0].text`. Parse that text to read the result. A handler failure sets `isError` and supplies an explanation. Invalid JSON-RPC requests use the protocol error object. A device failure after successful submission appears in the operation record.
+
+The `rpc rmw` action returns a parent operation ID. ForgeTool preserves the submitted getter arguments and maps the reply into the setter before applying the requested fields. A failed getter or identity check prevents the setter. This sequence is not atomic on the device.
 
 ## Choose a communication interface
 

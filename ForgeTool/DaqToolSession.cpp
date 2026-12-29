@@ -14,6 +14,11 @@ bool DaqTool::Session::Refresh() {
 }
 void DaqTool::Session::Poll() {
   daq->UpdateRecording();
+  if (exporting.valid() && exporting.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+    try {
+      exportError = exporting.get();
+    } catch (const std::exception& e) { exportError = e.what(); }
+  }
   auto& registry = daq->registry;
   if (!rpc.Schema() || DiscoveryFailed() || rpc.Busy()) return;
   if (registry.Ready() && !acquisition.load()) {
@@ -159,7 +164,10 @@ void DaqTool::Session::DrawControls(const ForgeStyle& style) {
     const size_t batches = std::clamp<size_t>((maxRate * bufferSeconds + 1023) / 1024, 8, 1024);
     ImGui::Text("Estimated %.2f MiB  %.2f MiB/s", (batches * 1024 + 1) * width / 1048576.0, throughput / 1048576.0);
     ImGui::BeginDisabled(!selected || !destination[0]);
-    if (ImGui::Button("Start recording") && daq->Start(destination, batches)) ImGui::CloseCurrentPopup();
+    if (ImGui::Button("Start recording") && daq->Start(destination, batches)) {
+      ++recordingId;
+      ImGui::CloseCurrentPopup();
+    }
     ImGui::EndDisabled();
     ImGui::EndDisabled();
     ImGui::EndPopup();
@@ -196,14 +204,15 @@ void DaqTool::Session::DrawControls(const ForgeStyle& style) {
   }
   ImGui::PopID();
 }
-
 void DaqTool::Session::DrawPlots(size_t stream) {
   if (stream < StreamCount()) Scope(stream).Draw();
 }
-
 namespace {
 struct DaqInput {
   std::string action, id, path;
+  Json        signals;
+  double      level, hysteresis;
+  unsigned    edge, holdoffUs, recordingId, deflate;
   unsigned    stream, channel, limit, offset, batches, enabled, decimation, mode, preUs, postUs;
 };
 } // namespace
@@ -219,7 +228,10 @@ Json DaqTool::Session::Call(const Json& args) {
     Fields(args, {"id"});
     auto stats = data.Stats();
     Json result;
-    result["discovery"]         = DiscoveryFailed() ? "failed" : data.registry.Ready() ? "ready" : "pending";
+    result["discovery"]         = DiscoveryFailed() ? "failed" : data.configured && sync >= data.registry.Count() ? "ready" : "pending";
+    result["exporting"]         = exporting.valid();
+    result["exportError"]       = exportError;
+    result["recordingId"]       = recordingId;
     result["packets"]           = data.packets.load();
     result["errors"]            = data.errors.load();
     result["waiting"]           = data.waiting.load();
@@ -276,12 +288,33 @@ Json DaqTool::Session::Call(const Json& args) {
     return Page(args, items);
   }
   if (action == "start") {
-    Fields(args, {"id", "path", "batches"});
-    if (!data.Start(String(args, "path"), Number(args, "batches", 8, 1024))) throw std::runtime_error("Cannot start recording");
-    return Status("daq", "opening");
+    Fields(args, {"id", "path", "batches", "signals", "deflate"});
+    if (data.Busy() || data.Recording()) throw std::runtime_error("Recording busy");
+    auto path = String(args, "path");
+    if (path.contains('\0')) throw std::invalid_argument("Invalid path");
+    auto batches = Number(args, "batches", 8, 1024);
+    if (args.contains("signals")) {
+      if (!args["signals"].is_array() || args["signals"].get_array().empty()) throw std::invalid_argument("Expected signal list");
+      bool selection[Daq::DaqMaxStreams][Daq::DaqMaxChannels]{};
+      for (const auto& signal : args["signals"].get_array()) {
+        if (!signal.is_object()) throw std::invalid_argument("Expected signal object");
+        Fields(signal, {"stream", "channel"});
+        auto i = Number(signal, "stream", UINT64_MAX, data.registry.Count() - 1);
+        if (i == UINT64_MAX) throw std::invalid_argument("Expected stream");
+        auto j = Number(signal, "channel", UINT64_MAX, data.registry[i].desc.channelCount - 1);
+        if (j == UINT64_MAX) throw std::invalid_argument("Expected channel");
+        selection[i][j] = true;
+      }
+      for (size_t i = 0; i < data.registry.Count(); ++i) std::ranges::copy(selection[i], data.streams[i].selected);
+    }
+    if (!data.Start(path, batches, Number(args, "deflate", 0, 9))) throw std::runtime_error("Cannot start recording");
+    auto result           = Status("daq", "opening");
+    result["recordingId"] = ++recordingId;
+    return result;
   }
   if (action == "stop") {
-    Fields(args, {"id"});
+    Fields(args, {"id", "recordingId"});
+    if (Number(args, "recordingId", recordingId, UINT64_MAX) != recordingId) throw std::runtime_error("Recording replaced");
     if (!data.Stop()) throw std::runtime_error("Recording inactive or busy");
     return Status("daq", "closing");
   }
@@ -301,12 +334,21 @@ Json DaqTool::Session::Call(const Json& args) {
     Fields(args, {"id", "stream", "path"});
     auto              path = String(args, "path");
     std::vector<bool> selected(stream.selected, stream.selected + data.registry[i].desc.channelCount);
-    RtPlot::Frame     frame;
-    if (!scope.Running() || (!stream.plot->TryTake(frame) && !stream.plot->Update(frame))) frame = scope.Snapshot();
-    if (frame.traces.empty()) throw std::runtime_error("No capture available");
-    RtPlot::Recording capture(*stream.plot);
-    if (!capture.Export(path, selected, frame, {double(frame.beginUs), double(frame.endUs) + 1})) throw std::runtime_error(capture.Error());
-    return Status(path, "exported");
+    if (path.contains('\0') || exporting.valid()) throw std::runtime_error("Invalid path or export busy");
+    exportError.clear();
+    exporting = std::async(std::launch::async, [owner = daq, i, path, selected = std::move(selected)] {
+      auto&         plot = *owner->streams[i].plot;
+      RtPlot::Frame frame;
+      if (!plot.Snapshot(frame)) return std::string("No capture available");
+      RtPlot::Recording capture(plot);
+      if (!capture.Export(path, selected, frame, {double(frame.beginUs), double(frame.endUs) + 1})) return capture.Error();
+      return std::string{};
+    });
+    return Status(path, "exporting");
+  }
+  if (action == "capture") {
+    Fields(args, {"id", "stream"});
+    return Status("daq", stream.plot->CaptureStatus());
   }
   const auto j = Number(args, "channel", UINT64_MAX, data.registry[i].desc.channelCount - 1);
   if (j == UINT64_MAX) throw std::invalid_argument("Expected channel");
@@ -317,7 +359,7 @@ Json DaqTool::Session::Call(const Json& args) {
     return Status("daq", "configured");
   }
   if (action == "configure") {
-    Fields(args, {"id", "stream", "channel", "decimation", "enabled", "mode", "preUs", "postUs"});
+    Fields(args, {"id", "stream", "channel", "decimation", "enabled", "mode", "preUs", "postUs", "edge", "level", "hysteresis", "holdoffUs"});
     auto settings       = scope.Trigger();
     settings.source     = j;
     settings.mode       = RtPlot::Mode(Number(args, "mode", unsigned(settings.mode), 3));
@@ -325,10 +367,22 @@ Json DaqTool::Session::Call(const Json& args) {
     settings.postUs     = Number(args, "postUs", settings.postUs, 60000000);
     settings.decimation = Number(args, "decimation", settings.decimation, 100000);
     if (!settings.decimation) throw std::invalid_argument("Expected positive decimation");
+    settings.edge      = RtPlot::Edge(Number(args, "edge", unsigned(settings.edge), 1));
+    settings.holdoffUs = Number(args, "holdoffUs", settings.holdoffUs, 60000000);
+    auto real = [&](const char* key, double fallback) {
+      if (!args.contains(key)) return fallback;
+      const auto& value = args[key];
+      if (!value.is_number()) throw std::invalid_argument("Expected numeric trigger setting");
+      if (value.is_uint64()) return double(value.get<uint64_t>());
+      if (value.is_int64()) return double(value.get<int64_t>());
+      return value.get<double>();
+    };
+    settings.level = real("level", settings.level);
+    settings.hysteresis = real("hysteresis", settings.hysteresis);
     auto channel    = scope.GetChannel(j);
     channel.visible = Number(args, "enabled", channel.visible, 1);
-    scope.SetChannel(j, channel);
     scope.SetTrigger(settings);
+    scope.SetChannel(j, channel);
     return Status("daq", "configured");
   }
   if (action == "recent") {
@@ -357,5 +411,5 @@ void DaqTool::Session::Register(Mcp& mcp, std::function<Session*(const std::stri
                            if (!tool) throw std::invalid_argument("Start a device window first");
                            return tool->Call(args);
                          },
-                         {"status", "refresh", "signals", "select", "start", "stop", "recent", "export", "configure", "layout/save", "layout/load"});
+                         {"status", "refresh", "signals", "select", "start", "stop", "recent", "capture", "export", "configure", "layout/save", "layout/load"});
 }

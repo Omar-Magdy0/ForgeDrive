@@ -68,12 +68,34 @@ bool FdrpcConnection::Poll() {
     if (!Usbxch::WithConnection(usb, [&](IComm& current) {
           bandwidth = current.SampleBandwidth(now);
           return true;
-        })) return false;
+        }))
+      return false;
   } else bandwidth = comm->SampleBandwidth(now);
   if (overflow.exchange(false)) rpc.Cancel("RPC reply queue overflow");
   Reply reply;
   while (incoming.Pop(reply)) rpc.Process({reply.data, reply.size});
   rpc.Update();
+  if (updateResult) {
+    auto error = std::move(*updateResult);
+    updateResult.reset();
+    if (error.empty()) {
+      try {
+        Send(true);
+        rpc.OnReply([this](const FdrpcSession::Message*) {
+          for (const auto& row : history->Records())
+            if (row.id == rpc.OperationId()) {
+              history->Finish(updateOperation, row.status, row.detail);
+              break;
+            }
+          updateOperation = 0;
+        });
+      } catch (const std::exception& e) { error = e.what(); }
+    }
+    if (!error.empty()) {
+      history->Finish(updateOperation, "invalid", error);
+      updateOperation = 0;
+    }
+  }
   return true;
 }
 void FdrpcConnection::Send(bool byName) {

@@ -136,11 +136,12 @@ void DaqTool::UpdatePlot() {
   }
   for (size_t i = 0; i < registry.Count(); ++i) streams[i].plot->Publish();
 }
-bool DaqTool::Start(std::string destination, size_t queueBatches) {
+bool DaqTool::Start(std::string destination, size_t queueBatches, unsigned deflate) {
   if (Busy() || active || !configured || destination.empty() || !queueBatches || queueBatches > 1024) return false;
   std::vector<HdfUtil::Group> schema;
   HdfUtil::Options            options;
   options.queueBatches = queueBatches;
+  options.deflate = deflate;
   for (size_t i = 0; i < registry.Count(); ++i) {
     const auto&    source = registry[i];
     HdfUtil::Group group{"stream_" + std::to_string(i), {}};

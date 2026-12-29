@@ -101,6 +101,7 @@ void Plot::Reset() {
   autoSince.reset();
   active.reset();
   ready.reset();
+  single.reset();
   previous.reset();
   ++revision;
   std::lock_guard publish(publication);
@@ -142,6 +143,7 @@ void Plot::Apply(Settings settings) {
   held = armed = false;
   active.reset();
   ready.reset();
+  single.reset();
   previous.reset();
   ++revision;
   std::lock_guard publish(publication);
@@ -188,6 +190,7 @@ void Plot::Complete() {
     active->timedOut                                = true;
     histories[id].captures[active->slot].incomplete = true;
   }
+  if (config.mode == Mode::Single) single = active;
   ready = active;
   active.reset();
   held      = config.mode == Mode::Single;
@@ -228,6 +231,7 @@ void Plot::Append(std::size_t id, Time timeUs, const double* values, bool gapBef
     if (history.next >= history.capacity) {
       if (active) history.SaveEvicted(active->slot);
       if (ready) history.SaveEvicted(ready->slot);
+      else if (single) history.SaveEvicted(single->slot);
       if (reading) history.SaveEvicted(*reading);
     }
     if (history.next - history.first == history.capacity) ++history.first;
@@ -287,12 +291,12 @@ bool Plot::Build(Frame& output, bool snapshot) {
     std::unique_lock writer(producer, std::try_to_lock);
     if (writer) ApplyPending();
   }
-  if (snapshot && !active && !ready) return false;
+  if (snapshot && !active && !ready && !single && config.mode != Mode::Free) return false;
   if (!snapshot && !ready) {
     if (active || held || revision == displayed) return false;
     if (config.mode != Mode::Free && (config.mode != Mode::Auto || !autoSince || (*nowUs - *autoSince) / 1000 < config.timeout.count())) return false;
   }
-  const auto capture = snapshot && active ? active : ready;
+  const auto          capture = snapshot && active ? active : snapshot && single ? single : ready;
   std::vector<Window> windows;
   if (capture) {
     if (snapshot) {
@@ -317,6 +321,7 @@ bool Plot::Build(Frame& output, bool snapshot) {
     for (auto& history : histories) {
       history.viewFirst = history.first;
       history.viewEnd   = history.next;
+      if (snapshot) windows.push_back({history.first, history.next});
       if (history.first == history.next) continue;
       const auto first = history.times[history.Slot(history.first)];
       beginUs          = hasSamples ? std::min(beginUs, first) : first;
@@ -337,11 +342,10 @@ bool Plot::Build(Frame& output, bool snapshot) {
     auto& trace = output.traces[id];
     trace.clear();
     if (!signals[id].enabled) continue;
-    const auto historyId = delivery == Delivery::Shared ? 0 : id;
-    const auto& history = histories[historyId];
+    const auto   historyId  = delivery == Delivery::Shared ? 0 : id;
+    const auto&  history    = histories[historyId];
     const auto   column     = delivery == Delivery::Shared ? id : 0;
-    const Window window = snapshot ? windows[historyId] :
-                          capture ? history.captures[capture->slot] : Window{history.viewFirst, history.viewEnd};
+    const Window window     = snapshot ? windows[historyId] : capture ? history.captures[capture->slot] : Window{history.viewFirst, history.viewEnd};
     auto         index      = window.first;
     const auto   end        = window.end;
     bool         incomplete = window.incomplete;
@@ -367,11 +371,26 @@ bool Plot::Build(Frame& output, bool snapshot) {
   }
   lock.lock();
   reading.reset();
-  if (!capture) displayed = version;
+  if (!capture && !snapshot) displayed = version;
   return true;
+}
+std::string Plot::CaptureStatus() const {
+  std::lock_guard lock(mutex);
+  if (requested) return "pending";
+  if (active) return "capturing";
+  if (single || ready) return "complete";
+  return config.mode == Mode::Free ? "live" : "armed";
+}
+bool Plot::Snapshot(Frame& output) {
+  std::lock_guard work(processing);
+  return Build(output, true);
 }
 bool Plot::SnapshotTrigger(Frame& output) {
   std::lock_guard work(processing);
+  {
+    std::lock_guard lock(mutex);
+    if (!active && !ready && !single) return false;
+  }
   return Build(output, true);
 }
 bool Plot::Update(Frame& output) {

@@ -76,6 +76,8 @@ public:
   void                       RequestConfigure(Settings settings);
   void                       Read(std::size_t id, Time beginUs, Time endUs, std::vector<Sample>& output) const;
   bool                       Update(Frame& output);
+  bool                       Snapshot(Frame& output);
+  std::string                CaptureStatus() const;
   bool                       SnapshotTrigger(Frame& output);
   bool                       Publish();
   bool                       TryTake(Frame& output);
@@ -135,7 +137,7 @@ private:
   std::optional<Time>        originUs;
   std::optional<Time>        autoSince;
   std::optional<Capture>     active;
-  std::optional<Capture>     ready;
+  std::optional<Capture>     ready, single;
   std::optional<std::size_t> reading;
   bool                       armed = false;
   bool                       held  = false;

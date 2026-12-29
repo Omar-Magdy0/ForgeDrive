@@ -29,7 +29,7 @@ public:
   void                Receive(const uint8_t* data, size_t size);
   void                Lost();
   void                UpdatePlot();
-  bool                Start(std::string path, size_t queueBatches = 8);
+  bool                Start(std::string path, size_t queueBatches = 8, unsigned deflate = 0);
   bool                Stop();
   void                UpdateRecording();
   bool                Busy() const { return task.valid(); }

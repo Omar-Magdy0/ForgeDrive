@@ -77,18 +77,26 @@ void ForgeTool::RegisterState(Mcp& mcp) {
                              auto connections      = connectionPage.Connections();
                              result["connections"] = connections.size();
                              for (auto& [id, connection] : connections) {
-                               auto* tool = FindTool(id);
+                               auto* tool   = FindTool(id);
                                auto* device = FindDevice(connection);
                                if (!device) continue;
                                if (tool && tool->Focused()) result["focused"] = tool->Title();
-                               auto& rpc = *device->inspector;
+                               auto& rpc  = *device->inspector;
                                auto& item = result["rpc"][id];
                                if (auto* selected = rpc.Selected()) item["selected"] = selected->full_name();
-                               item["busy"] = rpc.Busy();
+                               item["session"]        = device->session;
+                               item["busy"]           = rpc.Busy();
+                               const auto& stats      = device->connection->bandwidth;
+                               item["rx"]             = stats.rx;
+                               item["tx"]             = stats.tx;
+                               item["rxRate"]         = stats.rxRate;
+                               item["txRate"]         = stats.txRate;
+                               item["resolved"]       = device->connection->resolved;
+                               item["loading"]        = device->connection->loading.valid();
                                item["identification"] = device->connection->identification;
-                               item["resolution"] = device->connection->resolution;
-                               item["product"] = device->connection->product;
-                               item["fingerprint"] = device->connection->fingerprint;
+                               item["resolution"]     = device->connection->resolution;
+                               item["product"]        = device->connection->product;
+                               item["fingerprint"]    = device->connection->fingerprint;
                              }
                              return result;
                            },
