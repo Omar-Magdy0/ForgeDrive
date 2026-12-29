@@ -4,6 +4,7 @@
 #include <fstream>
 #include <format>
 #include <google/protobuf/util/json_util.h>
+#include <google/protobuf/util/message_differencer.h>
 void FdrpcRegistry::SetPaths(std::vector<Path> roots) {
   std::lock_guard lock(mutex);
   paths = std::move(roots);
@@ -128,6 +129,7 @@ void FdrpcSession::Attach(FdrpcRegistry::Handle handle) {
   if (!handle) throw std::invalid_argument("Missing schema");
   loading = {};
   direct  = {};
+  DiscardRead();
   callHdl = {};
   schema  = std::move(handle);
   err.clear();
@@ -142,6 +144,169 @@ void FdrpcSession::Prepare(const Method* method, const std::string& args) {
   auto status  = google::protobuf::util::JsonStringToMessage(args, pending.arg.get());
   if (!status.ok()) throw std::invalid_argument("Invalid args: " + status.ToString());
   direct = std::move(pending);
+}
+namespace {
+using google::protobuf::Descriptor;
+using google::protobuf::Message;
+
+bool Compatible(const Descriptor* source, const Descriptor* target, int depth = 0, bool partial = false) {
+  if (source == target) return true;
+  if (depth >= 32 || (!partial && source->field_count() != target->field_count()) || source->real_oneof_decl_count() || target->real_oneof_decl_count()) return false;
+  for (int i = 0; i < source->field_count(); ++i) {
+    auto* field = source->field(i);
+    auto* other = target->FindFieldByName(field->name());
+    if (!other || field->type() != other->type() || field->label() != other->label() ||
+        field->has_presence() != other->has_presence() || field->enum_type() != other->enum_type() ||
+        field->is_map() || other->is_map() || field->has_default_value() || other->has_default_value()) return false;
+    if (field->message_type() && !Compatible(field->message_type(), other->message_type(), depth + 1)) return false;
+  }
+  return true;
+}
+
+void Populate(const Message& source, Message* target) {
+  if (source.GetDescriptor() == target->GetDescriptor()) {
+    target->CopyFrom(source);
+    return;
+  }
+  auto* in = source.GetReflection();
+  auto* out = target->GetReflection();
+  std::vector<const google::protobuf::FieldDescriptor*> fields;
+  in->ListFields(source, &fields);
+  for (auto* field : fields) {
+    auto* other = target->GetDescriptor()->FindFieldByName(field->name());
+    const bool repeated = field->is_repeated();
+    const int count = repeated ? in->FieldSize(source, field) : 1;
+    for (int i = 0; i < count; ++i) {
+      if (field->message_type()) {
+        Populate(repeated ? in->GetRepeatedMessage(source, field, i) : in->GetMessage(source, field),
+                 repeated ? out->AddMessage(target, other) : out->MutableMessage(target, other));
+        continue;
+      }
+      switch (field->cpp_type()) {
+      case google::protobuf::FieldDescriptor::CPPTYPE_INT32:
+        if (repeated) out->AddInt32(target, other, in->GetRepeatedInt32(source, field, i));
+        else out->SetInt32(target, other, in->GetInt32(source, field));
+        break;
+      case google::protobuf::FieldDescriptor::CPPTYPE_INT64:
+        if (repeated) out->AddInt64(target, other, in->GetRepeatedInt64(source, field, i));
+        else out->SetInt64(target, other, in->GetInt64(source, field));
+        break;
+      case google::protobuf::FieldDescriptor::CPPTYPE_UINT32:
+        if (repeated) out->AddUInt32(target, other, in->GetRepeatedUInt32(source, field, i));
+        else out->SetUInt32(target, other, in->GetUInt32(source, field));
+        break;
+      case google::protobuf::FieldDescriptor::CPPTYPE_UINT64:
+        if (repeated) out->AddUInt64(target, other, in->GetRepeatedUInt64(source, field, i));
+        else out->SetUInt64(target, other, in->GetUInt64(source, field));
+        break;
+      case google::protobuf::FieldDescriptor::CPPTYPE_FLOAT:
+        if (repeated) out->AddFloat(target, other, in->GetRepeatedFloat(source, field, i));
+        else out->SetFloat(target, other, in->GetFloat(source, field));
+        break;
+      case google::protobuf::FieldDescriptor::CPPTYPE_DOUBLE:
+        if (repeated) out->AddDouble(target, other, in->GetRepeatedDouble(source, field, i));
+        else out->SetDouble(target, other, in->GetDouble(source, field));
+        break;
+      case google::protobuf::FieldDescriptor::CPPTYPE_BOOL:
+        if (repeated) out->AddBool(target, other, in->GetRepeatedBool(source, field, i));
+        else out->SetBool(target, other, in->GetBool(source, field));
+        break;
+      case google::protobuf::FieldDescriptor::CPPTYPE_STRING:
+        if (repeated) out->AddString(target, other, in->GetRepeatedString(source, field, i));
+        else out->SetString(target, other, in->GetString(source, field));
+        break;
+      case google::protobuf::FieldDescriptor::CPPTYPE_ENUM:
+        if (repeated) out->AddEnumValue(target, other, in->GetRepeatedEnumValue(source, field, i));
+        else out->SetEnumValue(target, other, in->GetEnumValue(source, field));
+        break;
+      case google::protobuf::FieldDescriptor::CPPTYPE_MESSAGE: break;
+      }
+    }
+  }
+}
+std::vector<const FdrpcSession::Field*> IdentityFields(const Message& args, const Descriptor* target, const Descriptor* reply = nullptr) {
+  std::vector<const FdrpcSession::Field*> fields;
+  for (int i = 0; i < args.GetDescriptor()->field_count(); ++i) {
+    const auto& name = args.GetDescriptor()->field(i)->name();
+    if (!reply || reply->FindFieldByName(name)) fields.push_back(target->FindFieldByName(name));
+  }
+  return fields;
+}
+
+}
+
+const FdrpcSession::Method* FdrpcSession::Getter(const Method* setter) {
+  if (!setter || !setter->name().starts_with("Set") || setter->name().size() == 3) return nullptr;
+  auto* getter = setter->service()->FindMethodByName("Get" + setter->name().substr(3));
+  if (!getter || !setter->input_type()->field_count() ||
+      getter->client_streaming() || getter->server_streaming() || setter->client_streaming() || setter->server_streaming() ||
+      !GetRpcId(getter) || !GetRpcId(setter) || GetRpcId(getter) == GetRpcId(setter)) return nullptr;
+  auto* args = getter->input_type();
+  auto* reply = getter->output_type();
+  auto* target = setter->input_type();
+  if (!args->field_count()) return Compatible(reply, target) ? getter : nullptr;
+  if (args->real_oneof_decl_count() || reply->real_oneof_decl_count() || target->real_oneof_decl_count() ||
+      !Compatible(args, target, 0, true) || !Compatible(reply, target, 0, true)) return nullptr;
+  for (int i = 0; i < target->field_count(); ++i) {
+    const auto& name = target->field(i)->name();
+    if (!args->FindFieldByName(name) && !reply->FindFieldByName(name)) return nullptr;
+  }
+  return getter;
+}
+
+void FdrpcSession::DiscardRead() {
+  callHdl.completion = {};
+  getterArgs.reset();
+  submitted.reset();
+}
+
+void FdrpcSession::SelectRead(const Method* setter) {
+  DiscardRead();
+  if (auto* getter = Getter(setter)) getterArgs = schema->New(getter->input_type());
+}
+
+bool FdrpcSession::ReadReady(const Method* setter) {
+  if (!getterArgs) return false;
+  const auto* snapshot = submitted.get();
+  if (callHdl.completion) snapshot = callHdl.arg.get();
+  if (snapshot && !google::protobuf::util::MessageDifferencer::Equals(*snapshot, *getterArgs)) {
+    callHdl.completion = {};
+    submitted.reset();
+  }
+  return submitted && callHdl.desc == setter;
+}
+
+void FdrpcSession::PrepareRead(const Method* setter) {
+  auto* getter = Getter(setter);
+  if (Busy() || !getter) throw std::invalid_argument("Unavailable RMW getter");
+  if (!getterArgs || getterArgs->GetDescriptor() != getter->input_type()) SelectRead(setter);
+  submitted.reset();
+  callHdl.arg = schema->New(getter->input_type());
+  callHdl.arg->CopyFrom(*getterArgs);
+  callHdl.ret = schema->New(getter->output_type());
+  callHdl.desc = getter;
+  callHdl.completion = [this, setter](const Message* reply) {
+    if (!reply || !google::protobuf::util::MessageDifferencer::Equals(*callHdl.arg, *getterArgs)) return;
+    auto request = schema->New(setter->input_type());
+    Populate(*reply, request.get());
+    if (callHdl.arg->GetDescriptor()->field_count()) {
+      auto identity = schema->New(setter->input_type());
+      Populate(*callHdl.arg, identity.get());
+      auto overlap = IdentityFields(*callHdl.arg, request->GetDescriptor(), reply->GetDescriptor());
+      google::protobuf::util::MessageDifferencer compare;
+      if (!overlap.empty() && !compare.CompareWithFields(*identity, *request, overlap, overlap)) {
+        if (dispatchErr.size() == 64) dispatchErr.erase(dispatchErr.begin());
+        dispatchErr.push_back("invalid " + setter->full_name() + ": getter arguments disagree with reply");
+        return;
+      }
+      for (auto* field : overlap) request->GetReflection()->ClearField(request.get(), field);
+      request->MergeFrom(*identity);
+    }
+    submitted = std::move(callHdl.arg);
+    callHdl.arg = std::move(request);
+    callHdl.ret = schema->New(setter->output_type());
+    callHdl.desc = setter;
+  };
 }
 uint32_t FdrpcSession::GetRpcId(const Method* method) { return method->options().GetExtension(Fdrpc::id); }
 bool     FdrpcSession::Deserialize(Message* msg, const std::vector<uint8_t>& data) {
@@ -173,6 +338,16 @@ void FdrpcSession::Update() {
 bool FdrpcSession::Call(std::vector<uint8_t>& data, bool byName) {
   if (Busy()) return false;
   auto& call = byName ? direct : callHdl;
+  if (!byName && getterArgs && !call.completion) {
+    if (!ReadReady(call.desc)) return false;
+    if (submitted->GetDescriptor()->field_count()) {
+      auto identity = schema->New(call.desc->input_type());
+      Populate(*submitted, identity.get());
+      auto fields = IdentityFields(*submitted, identity->GetDescriptor());
+      google::protobuf::util::MessageDifferencer compare;
+      if (!compare.CompareWithFields(*identity, *call.arg, fields, fields)) return false;
+    }
+  }
   if (!call.desc || !call.arg || !call.ret) return false;
   const auto id = GetRpcId(call.desc);
   if (operations) call.operation = operations->Begin("RPCTool", "invoke", call.desc->full_name());

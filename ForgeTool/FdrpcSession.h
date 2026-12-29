@@ -109,6 +109,8 @@ private:
   FdrpcRegistry::Handle                     schema;
   std::shared_future<FdrpcRegistry::Handle> loading;
   CallHandle                                direct;
+  std::unique_ptr<Message>                  getterArgs;
+  std::unique_ptr<Message>                  submitted;
   CallHandle*                               active      = nullptr;
   uint16_t                                  nextRequest = 0;
   void                                      Finish(std::string status, std::string detail = {});
@@ -138,6 +140,12 @@ public:
     if (!schema) return {};
     return FindRpcMethods(schema->Services(), name, exact);
   }
+  static const Method* Getter(const Method* setter);
+  Message* GetterArgs() const { return getterArgs.get(); }
+  void SelectRead(const Method* setter);
+  void PrepareRead(const Method* setter);
+  bool ReadReady(const Method* setter);
+  void DiscardRead();
   void               Prepare(const Method* method, const std::string& args);
   void               OnReply(std::function<void(const Message*)> callback) { direct.completion = std::move(callback); }
   bool               Busy() const { return active != nullptr; }

@@ -124,6 +124,118 @@ service Test { rpc Read(Value) returns (Value) { option (Fdrpc.id) = )"
   peer.join();
   fs::remove_all(dir);
 }
+void CheckRmw() {
+  auto path = fs::temp_directory_path() / ("rmw-" + std::to_string(getpid()) + ".proto");
+  std::ofstream(path) << R"(syntax="proto3";
+import "Fdrpc.proto";
+message A { int32 value = 1; }
+message B { int32 value = 3; }
+message Source { repeated A items = 1; }
+message Target { repeated B items = 2; }
+message Key { int32 id = 1; }
+message ConfigRequest { int32 id = 4; repeated B items = 2; }
+message Echo { int32 id = 3; repeated A items = 1; }
+service Config {
+  rpc GetData(Fdrpc.Empty) returns (Source) { option (Fdrpc.id) = 101; }
+  rpc SetData(Target) returns (Fdrpc.Empty) { option (Fdrpc.id) = 102; }
+  rpc GetSame(Fdrpc.Empty) returns (A) { option (Fdrpc.id) = 103; }
+  rpc SetSame(A) returns (Fdrpc.Empty) { option (Fdrpc.id) = 104; }
+  rpc GetBad(Fdrpc.Empty) returns (Source) { option (Fdrpc.id) = 105; }
+  rpc SetBad(A) returns (Fdrpc.Empty) { option (Fdrpc.id) = 106; }
+  rpc GetSplit(Key) returns (Source) { option (Fdrpc.id) = 110; }
+  rpc SetSplit(ConfigRequest) returns (Fdrpc.Empty) { option (Fdrpc.id) = 111; }
+  rpc GetEcho(Key) returns (Echo) { option (Fdrpc.id) = 112; }
+  rpc SetEcho(ConfigRequest) returns (Fdrpc.Empty) { option (Fdrpc.id) = 113; }
+  rpc GetMissing(Key) returns (Key) { option (Fdrpc.id) = 114; }
+  rpc SetMissing(ConfigRequest) returns (Fdrpc.Empty) { option (Fdrpc.id) = 115; }
+  rpc GetIndexed(A) returns (A) { option (Fdrpc.id) = 107; }
+  rpc SetIndexed(A) returns (Fdrpc.Empty) { option (Fdrpc.id) = 108; }
+}
+service Other {
+  rpc SetData(Target) returns (Fdrpc.Empty) { option (Fdrpc.id) = 109; }
+}
+)";
+  FdrpcRegistry registry;
+  registry.SetPaths({"fdlib/middleware/Fdrpc", "/usr/include"});
+  FdrpcSession session;
+  session.Attach(registry.Load(path));
+  fs::remove(path);
+  auto method = [&](const char* name) { return session.Search(name, true).at(0); };
+  auto* setter = method("Config.SetData");
+  assert(session.Getter(setter) == method("GetData"));
+  assert(session.Getter(method("SetSame")));
+  assert(session.Getter(method("SetIndexed")));
+  assert(!session.Getter(method("SetMissing")));
+  assert(!session.Getter(method("SetBad")));
+  assert(!session.Getter(method("Other.SetData")));
+  std::vector<uint8_t> bytes;
+  auto read = [&] {
+    session.PrepareRead(setter);
+    assert(session.Call(bytes) && bytes.size() == 4 && bytes[0] == 101);
+    bytes.insert(bytes.end(), {10, 2, 8, 42});
+  };
+  read();
+  session.DiscardRead();
+  session.Process(bytes);
+  assert(session.callHdl.desc != setter);
+  read();
+  session.Cancel("disconnect");
+  assert(session.callHdl.desc != setter);
+  read();
+  session.Process(bytes);
+  assert(!session.Busy() && session.callHdl.desc == setter);
+  assert(session.callHdl.arg->SerializeAsString() == std::string("\x12\x02\x18\x2a", 4));
+  assert(session.Call(bytes) && bytes[0] == 102);
+  session.Process(bytes);
+  auto* split = method("SetSplit");
+  auto* echo = method("SetEcho");
+  assert(session.Getter(split) == method("GetSplit"));
+  assert(session.Getter(echo) == method("GetEcho"));
+  auto setId = [](auto* msg, int id) {
+    msg->GetReflection()->SetInt32(msg, msg->GetDescriptor()->FindFieldByName("id"), id);
+  };
+  auto begin = [&](const auto* pair) {
+    session.SelectRead(pair);
+    setId(session.GetterArgs(), 7);
+    assert(!session.ReadReady(pair));
+    session.PrepareRead(pair);
+    assert(session.Call(bytes) && bytes.size() == 6 && bytes[4] == 8 && bytes[5] == 7);
+    bytes.resize(4);
+    bytes.insert(bytes.end(), {10, 2, 8, 42});
+  };
+  begin(split);
+  session.Process(bytes);
+  assert(session.ReadReady(split));
+  assert(session.callHdl.arg->SerializeAsString() == std::string("\x12\x02\x18\x2a\x20\x07", 6));
+  setId(session.GetterArgs(), 8);
+  assert(!session.ReadReady(split) && !session.Call(bytes));
+  setId(session.GetterArgs(), 7);
+  assert(!session.ReadReady(split));
+  begin(split);
+  setId(session.GetterArgs(), 8);
+  session.Process(bytes);
+  assert(!session.ReadReady(split) && session.callHdl.desc != split);
+  begin(split);
+  setId(session.GetterArgs(), 8);
+  assert(!session.ReadReady(split));
+  setId(session.GetterArgs(), 7);
+  session.Process(bytes);
+  assert(!session.ReadReady(split));
+  begin(echo);
+  bytes.insert(bytes.end(), {24, 8});
+  session.Process(bytes);
+  assert(!session.ReadReady(echo) && session.dispatchErr.back().contains("disagree"));
+  begin(echo);
+  bytes.insert(bytes.end(), {24, 7});
+  session.Process(bytes);
+  assert(session.ReadReady(echo));
+  setId(session.callHdl.arg.get(), 8);
+  assert(!session.Call(bytes));
+  setId(session.callHdl.arg.get(), 7);
+  assert(session.Call(bytes) && bytes[0] == 113);
+  session.Process(bytes);
+}
+
 int main(int argc, char** argv) {
   if (argc == 2) {
     FdrpcRegistry registry;
@@ -133,6 +245,10 @@ int main(int argc, char** argv) {
     fs::copy_file(argv[1], artifact);
     registry.SetPaths({directory});
     auto application = registry.Load(argv[1]);
+    FdrpcSession inspector;
+    inspector.Attach(application);
+    assert(inspector.Getter(inspector.Search("SetModel", true).at(0)));
+    assert(!inspector.Getter(inspector.Search("SetPid", true).at(0)));
     const auto fingerprint = application->Fingerprint();
     assert(application == registry.ResolveDevice("Fdmc", fingerprint));
     assert(application == registry.ResolveFingerprint(fingerprint));
@@ -157,6 +273,7 @@ int main(int argc, char** argv) {
   }
   CheckSessions();
   CheckBootstrap();
+  CheckRmw();
   google::protobuf::FileDescriptorProto file;
   file.set_name("test.proto");
   file.set_package("Test");

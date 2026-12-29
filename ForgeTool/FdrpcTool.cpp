@@ -5,13 +5,15 @@
 #include <google/protobuf/util/json_util.h>
 const FdrpcTool::Method* FdrpcTool::Selected() const {
   if (!session.Schema() || selectedService_ >= session.Schema()->Services().size()) return nullptr;
-  if (selectedMethod_ >= session.Schema()->Services()[selectedService_]->method_count()) return nullptr;
+  if (selectedMethod_ < 0 || selectedMethod_ >= session.Schema()->Services()[selectedService_]->method_count()) return nullptr;
   return session.Schema()->Services()[selectedService_]->method(selectedMethod_);
 }
 void FdrpcTool::Select(const Method* method) {
   if (!session.Schema()) throw std::invalid_argument("No schema");
   auto it = std::ranges::find(session.Schema()->Services(), method->service());
   if (it == session.Schema()->Services().end()) throw std::invalid_argument("Unknown service");
+  session.DiscardRead();
+  rmw = readPending = false;
   displayed        = session.Schema();
   selectedService_ = it - session.Schema()->Services().begin();
   selectedMethod_  = method->index();
@@ -21,10 +23,14 @@ const FdrpcTool::Method* FdrpcTool::MethodSelection() {
   ImGui::InputTextWithHint("##search", "Search RPC", search, sizeof(search));
   if (*search) {
     auto matches = Search(search);
+    if (rmw) std::erase_if(matches, [](auto* item) { return !FdrpcSession::Getter(item); });
     if (matches.empty()) ImGui::TextUnformatted("No matching RPC");
     else if (ImGui::BeginCombo("Matches", Selected() ? Selected()->full_name().c_str() : "Select")) {
       for (auto* match : matches)
-        if (ImGui::Selectable(match->full_name().c_str(), match == Selected())) Select(match);
+        if (ImGui::Selectable(match->full_name().c_str(), match == Selected())) {
+          selectedService_ = std::ranges::find(session.Schema()->Services(), match->service()) - session.Schema()->Services().begin();
+          selectedMethod_ = match->index();
+        }
       ImGui::EndCombo();
     }
   }
@@ -35,7 +41,7 @@ const FdrpcTool::Method* FdrpcTool::MethodSelection() {
       const auto* item = session.Schema()->Services()[i];
       if (ImGui::Selectable(item->name().c_str(), selectedService_ == i)) {
         selectedService_ = i;
-        selectedMethod_  = 0;
+        selectedMethod_  = rmw ? -1 : 0;
       }
       if (selectedService_ == i) ImGui::SetItemDefaultFocus();
     }
@@ -43,19 +49,20 @@ const FdrpcTool::Method* FdrpcTool::MethodSelection() {
   }
   service = session.Schema()->Services()[selectedService_];
   if (service->method_count() == 0) return nullptr;
-  if (selectedMethod_ >= service->method_count()) selectedMethod_ = 0;
-  const auto* method      = service->method(selectedMethod_);
-  auto        methodLabel = [&](const auto* method) { return method->name() + " (ID: " + std::to_string(GetRpcId(method)) + ")"; };
+  if (selectedMethod_ >= service->method_count()) selectedMethod_ = rmw ? -1 : 0;
+  const auto* method = Selected();
+  auto        methodLabel = [&](const auto* method) { if (rmw) return method->name().substr(3); return method->name() + " (ID: " + std::to_string(GetRpcId(method)) + ")"; };
   // RPC selection
-  if (ImGui::BeginCombo("RPC", methodLabel(method).c_str())) {
+  if (ImGui::BeginCombo("RPC", method ? methodLabel(method).c_str() : "Select")) {
     for (int i = 0; i < service->method_count(); ++i) {
       const auto* item = service->method(i);
+      if (rmw && !FdrpcSession::Getter(item)) continue;
       if (ImGui::Selectable(methodLabel(item).c_str(), selectedMethod_ == i)) selectedMethod_ = i;
       if (selectedMethod_ == i) ImGui::SetItemDefaultFocus();
     }
     ImGui::EndCombo();
   }
-  return service->method(selectedMethod_);
+  return Selected();
 }
 void FdrpcTool::DrawFieldInputRepeated(Message* msg, const Field* field) {
   const auto* refl  = msg->GetReflection();
@@ -261,13 +268,26 @@ void FdrpcTool::DrawFieldInput(Message* msg, const Field* field) {
   case Field::CPPTYPE_MESSAGE: DrawMessageInput(refl->MutableMessage(msg, field), name); break;
   }
 }
-void FdrpcTool::DrawMessageInput(Message* msg, const std::string& name) {
+void FdrpcTool::DrawMessageInput(Message* msg, const std::string& name, const Message* identity) {
   const auto*       desc     = msg->GetDescriptor();
   const std::string nodeName = desc->name() + (name.empty() ? "" : " " + name);
   const std::string fullName = desc->full_name() + nodeName;
   if (!ImGui::TreeNodeEx(nodeName.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) return;
   ImGui::PushID(fullName.c_str());
-  for (int i = 0; i < desc->field_count(); ++i) DrawFieldInput(msg, desc->field(i));
+  std::unique_ptr<Message> readOnly;
+  for (int i = 0; i < desc->field_count(); ++i) {
+    auto* field = desc->field(i);
+    if (identity && identity->GetDescriptor()->FindFieldByName(field->name())) {
+      // Nested editors can materialize absent messages even when disabled.
+      if (!readOnly) {
+        readOnly.reset(msg->New());
+        readOnly->CopyFrom(*msg);
+      }
+      ImGui::BeginDisabled();
+      DrawFieldInput(readOnly.get(), field);
+      ImGui::EndDisabled();
+    } else DrawFieldInput(msg, field);
+  }
   ImGui::TreePop();
   ImGui::PopID();
 }
@@ -288,18 +308,64 @@ bool FdrpcTool::RenderRpcEx(ImVec2 dim) {
     return false;
   }
   if (displayed != session.Schema()) {
+    readPending = false;
     displayed        = session.Schema();
-    selectedMethod_  = 0;
+    selectedMethod_  = rmw ? -1 : 0;
     selectedService_ = 0;
   }
   bool send = false;
-  ImGui::BeginDisabled(Busy());
-  if (auto* desc = MethodSelection()) {
+  auto* previous = Selected();
+  ImGui::BeginDisabled(Busy() && !rmw);
+  if (ImGui::Checkbox("RMW Mode", &rmw)) {
+    session.DiscardRead();
+    readPending = false;
+    selectedMethod_ = rmw ? -1 : 0;
+    previous = nullptr;
+  }
+  auto* desc = MethodSelection();
+  ImGui::EndDisabled();
+  if (rmw && (desc != previous || (desc && !session.GetterArgs()))) {
+    session.SelectRead(desc);
+    readPending = desc && !session.GetterArgs()->GetDescriptor()->field_count();
+  }
+  bool ready = !Busy();
+  if (rmw && desc) {
+    auto* args = session.GetterArgs();
+    const bool parameterized = args->GetDescriptor()->field_count() != 0;
+    if (parameterized) DrawMessageInput(args, "Getter");
+    const bool loaded = session.ReadReady(desc);
+    ImGui::BeginDisabled(Busy());
+    if (ImGui::SmallButton(parameterized && !loaded ? "Read" : "Refresh")) {
+      if (loaded) ImGui::OpenPopup("Refresh configuration?");
+      else readPending = true;
+    }
+    if (ImGui::BeginPopupModal("Refresh configuration?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+      ImGui::TextUnformatted("Discard edits and read current values?");
+      if (ImGui::Button("Refresh")) {
+        readPending = true;
+        ImGui::CloseCurrentPopup();
+      }
+      ImGui::SameLine();
+      if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+      ImGui::EndPopup();
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (readPending && !Busy()) {
+      session.PrepareRead(desc);
+      readPending = false;
+      ImGui::EndChild();
+      return true;
+    }
+    ready = ready && loaded;
+  }
+  ImGui::BeginDisabled(!ready);
+  if (desc) {
     send = ImGui::Button("Send");
     ImGui::SameLine();
     ImGui::Text("REQ:%u", callHdl.rid);
     ImGui::Separator();
-    if (desc != callHdl.desc) {
+    if (!rmw && desc != callHdl.desc) {
       const bool chain = callHdl.desc && callHdl.ret && (callHdl.desc->output_type() == desc->input_type());
       callHdl.desc     = desc;
       if (chain) callHdl.arg.reset(callHdl.ret.release());
@@ -307,8 +373,9 @@ bool FdrpcTool::RenderRpcEx(ImVec2 dim) {
       callHdl.ret  = session.Schema()->New(desc->output_type());
       callHdl.desc = desc;
     }
-    DrawMessageInput(callHdl.arg.get());
-    if (!Busy() && ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) {
+    if (!rmw || ready)
+      DrawMessageInput(callHdl.arg.get(), "", rmw ? session.GetterArgs() : nullptr);
+    if (ready && ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) {
       send |= ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false);
     }
   }

@@ -6,6 +6,8 @@ class FdrpcTool {
   FdrpcSession&             session;
   FdrpcSession::CallHandle& callHdl;
   FdrpcRegistry::Handle     displayed;
+  bool rmw = false;
+  bool readPending = false;
   char                      search[128]{};
   size_t                    selectedService_ = 0;
   int                       selectedMethod_  = 0;
@@ -26,7 +28,7 @@ public:
   static bool   DrawOneofInput(Message* msg, const Field* field);
   static void   DrawFieldInputRepeated(Message* msg, const Field* field);
   static void   DrawFieldInput(Message* msg, const Field* field);
-  static void   DrawMessageInput(Message* msg, const std::string& name = "");
+  static void   DrawMessageInput(Message* msg, const std::string& name = "", const Message* identity = nullptr);
   static void   DrawMessageOutput(Message* msg, const std::string& name = "");
   void          DrawError(ImVec2 dim);
   bool          RenderRpcEx(ImVec2 dim);

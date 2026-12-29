@@ -184,7 +184,7 @@ message ControlMode {
 }
 
 message GetPidArg {
-  PidType n = 1;
+  PidType type = 1;
 }
 
 message PmsmFaultRet {
