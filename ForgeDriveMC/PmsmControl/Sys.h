@@ -46,6 +46,7 @@ class Sys {
   static StackType_t lcomStack[384];
   static StackType_t ctrlStack[128];
 public:
+  static PosDriver        position;
   static PmsmControl      pmsm1;
   static void             init();
   static inline bool      daqError = false;

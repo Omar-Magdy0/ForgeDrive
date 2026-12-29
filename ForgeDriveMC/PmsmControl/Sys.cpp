@@ -47,6 +47,8 @@ void FdTimerInst_Event(TIMERxMC, OnPeriod)() {
   xmcCodec.Push({pm.state.vBus_Q15, pm.state.theta_Q31, pm.state.omega_Q15});
 }
 void FdTimerInst_Event(TIMERxMC, OnChannel)(unsigned int) {}
+void FdHallInst_Event(Hall1, OnChange)(uint8_t previous, uint8_t current) { Sys::position.HallChange(previous, current); }
+void FdEncoderInst_Event(Encoder1, OnIndex)(uint16_t count) { Sys::position.Index(count); }
 }
 // dispatch incoming rpc command and respond
 inline void RpcHandle(etl::span<unsigned char> data) {
@@ -62,7 +64,12 @@ StaticTask_t     Sys::lcomBuf{};
 StaticTask_t     Sys::ctrlBuf{};
 StackType_t      Sys::lcomStack[]{};
 StackType_t      Sys::ctrlStack[128]{};
-PmsmControl      Sys::pmsm1(onPmsmFault, configGen);
+#if defined(FDMC_POSITION_Encoder)
+PosDriver Sys::position({.source = PosDriver::Source::Encoder, .indexReference = true});
+#else
+PosDriver Sys::position({.source = PosDriver::Source::Hall});
+#endif
+PmsmControl Sys::pmsm1(onPmsmFault, configGen, position);
 TaskHandle_t     Sys::lcomHandle = nullptr;
 TaskHandle_t     Sys::ctrlHandle = nullptr;
 Rpc::RpcServer<> Sys::rpcServer(Fdmc::registry);
@@ -160,8 +167,6 @@ ConfigGen Sys::configGen = {.maxPwm_hz      = 40000,
 void      Sys::init() {
   FdDrv_CCntInit();
   xmcCodec.SetSampleRate(configGen.xtick_hz);
-  TimMc::Init(configGen.xtick_hz);
-  TimMc::Enable(true);
   lcomHandle     = xTaskCreateStatic(lcom, "lcom", std::size(lcomStack), NULL, LCOM_PRIO, lcomStack, &lcomBuf);
   ctrlHandle     = xTaskCreateStatic(ctrl, "ctrl", std::size(ctrlStack), NULL, CTRL_PRIO, ctrlStack, &ctrlBuf);
   bool config_ok = true;
@@ -179,7 +184,7 @@ void      Sys::init() {
                               .csW         = {.offset = 1, .gain = 1},
                               .offsetCalib = true};
     ConfigScomm   scomm    = {.sampleCycles = 20000, .minSettleTicks = 10000, .hfiN = 20, .dcVinj = 2.5, .hfiVinj = 2};
-    PmsmModel     model    = {.res_ohm = 0.1, .indD_h = 0.001, .indQ_h = 0.001, .flux_wb = 1, .inertia_kgm2 = 0.1, .friction_nms = 0.1, .polePairs = 1};
+    PmsmModel     model    = {.res_ohm = 0.1, .indD_h = 0.001, .indQ_h = 0.001, .flux_wb = 1, .inertia_kgm2 = 0.1, .friction_nms = 0.1, .polePairs = position.Settings().polePairs};
     Pid           pidCD    = {.kp = 0.1, .ki = 0.01, .kd = 0, .type = PidType_CD};
     Pid           pidCQ    = {.kp = 0.1, .ki = 0.01, .kd = 0, .type = PidType_CQ};
     Pid           pidPos   = {.kp = 0.1, .ki = 1e-5, .kd = 1e-5, .type = PidType_Position};
@@ -200,6 +205,7 @@ void      Sys::init() {
   }
   while (!config_ok);
   pmsm1.Init();
-  pmsm1.SetControlMode({McMode_Foc, MechMode_Torque});
-  pmsm1.SetSetpoint({5});
+  TimMc::Init(configGen.xtick_hz);
+  TimMc::Enable(true);
+  if (pmsm1.SetControlMode({McMode_Foc, MechMode_Torque}) == PmsmErr_Ok) pmsm1.SetSetpoint({5});
 }

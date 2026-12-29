@@ -19,12 +19,12 @@ void              PmsmControl::FocOnEnter(McMode prev_mct) {
 }
 void PmsmControl::FocOnExit() {}
 void PmsmControl::FocXmcLoop() {
-  const uint32_t pTick = pTicks.load(std::memory_order_relaxed);
-  POS1.XTickEnter(pTick);
-  POS1.GetThetaOmega(state.theta_Q31, state.omega_Q15, model.polePairs);
   if (control.posLoopCnt == 0) {
     if (control.mechMode == MechMode_Position) {
-      int32_t eTheta_Q31 = Fd::Clamp(state.thetaSp_Q31 - state.theta_Q31, -PosErrStep, PosErrStep);
+      int64_t error;
+      if (__builtin_sub_overflow(state.thetaSp_Q31, state.theta_Q31, &error))
+        error = state.thetaSp_Q31 < 0 ? -PosErrStep : PosErrStep;
+      int32_t eTheta_Q31 = Fd::Clamp(error, -PosErrStep, PosErrStep);
       state.omegaSp_Q15  = Fd::Sat_Q31(state.omegaSp_Q15 + control.pidPosition.Step(eTheta_Q31));
     } else {
       control.pidPosition.Step(0);
@@ -54,12 +54,13 @@ void PmsmControl::FocXmcLoop() {
     focState.dSp_Q15 = dSp;
     focState.qSp_Q15 = qSp;
   }
-  POS1.XTickExit();
 }
 void PmsmControl::FocPwmLoop() {
   state.vBus_Q15 = eSyncMeas.svm.vBus_Q15;
-  POS1.PTickEnter(pTicks);
-  POS1.GetETheta(state.eTheta_Q15, model.polePairs);
+  if (!position.ElectricalAngle(state.eTheta_Q15)) {
+    Mc3p::WriteFloat();
+    return;
+  }
   int16_t sin, cos;
   int16_t cAlpha_Q15, cBeta_Q15;
   int16_t valpha_Q15, vBeta_Q15;
@@ -78,7 +79,6 @@ void PmsmControl::FocPwmLoop() {
   if (state.cMag_UQ15 > control.tripCMag_UQ15) state.fault |= (uint32_t)PmsmFault_Overcurrent;
   if (state.fault != (uint32_t)PmsmFault_Ok) {
     Mc3p::WriteFloat();
-    POS1.PTickExit();
     return;
   }
   if (control.elecMode == ElecMode_Current) {
@@ -105,5 +105,4 @@ void PmsmControl::FocPwmLoop() {
   alpha_Q15 = ((int32_t)valpha_Q15 * 32768) / (state.vBus_Q15);
   beta_Q15  = ((int32_t)vBeta_Q15 * 32768) / (state.vBus_Q15);
   Mc3p::WriteSvm(alpha_Q15, beta_Q15);
-  POS1.PTickExit();
 }

@@ -5,6 +5,8 @@ Start with [main.cpp](@${fdBase}$@/ForgeDriveMC/main.cpp) for startup and [Sys.c
 ```mermaid
 flowchart LR
   ADC[Sync scan] --> PWM[PwmLoop]
+  PWM --> POS[PosDriver]
+  XMC --> POS
   Timer[XMC timer] --> XMC[XmcLoop]
   XMC -->|FOC setpoints| PWM
   PWM --> P[PWM ring]
@@ -21,7 +23,7 @@ flowchart LR
 ## Trace a control change
 
 1. Check mode dispatch in [PmsmControl.cpp](@${fdBase}$@/ForgeDriveMC/PmsmControl/PmsmControl.cpp). Follow the selected mode into [FOC](@${fdBase}$@/ForgeDriveMC/PmsmControl/PmsmControlFoc.cpp) or [Scomm tuning and parameter identification](@${fdBase}$@/ForgeDriveMC/PmsmControl/PmsmControlScomm.cpp).
-2. In FOC, XMC updates position feedback and derives current references according to the active mode. Position updates use a divider. The PWM loop transforms measured currents, checks faults, runs current control and produces modulation. Follow early returns when investigating stale telemetry.
+2. PWM and XMC update [position feedback](PosDriver.md) in every mode. In FOC, XMC derives current references according to the active mode. The position controller uses a divider. The PWM loop transforms measured currents, checks faults, runs current control and produces modulation. Follow early returns when investigating stale telemetry.
 3. The sampling callbacks push after each loop returns. PWM records the explicit PWM counter. XMC uses the codec's implicit counter. Use the stream's rate and synchronization data when correlating samples across streams.
 
 ## Timing and deployment

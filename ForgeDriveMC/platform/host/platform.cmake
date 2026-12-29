@@ -29,6 +29,7 @@ set(IMGUI_SRC
 set(platform_src
     ${CMAKE_CURRENT_LIST_DIR}/platform.cpp
     ${CMAKE_CURRENT_LIST_DIR}/Mc3p.cpp
+    ${CMAKE_SOURCE_DIR}/PosDriver/PosDriverSIL.cpp
     ${CMAKE_CURRENT_LIST_DIR}/SilScope.cpp
     ${CMAKE_CURRENT_LIST_DIR}/SilGui.cpp
 )
@@ -98,3 +99,13 @@ add_executable(SilScopeTests EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_LIST_DIR}/test_SilScope.cpp
     ${CMAKE_CURRENT_LIST_DIR}/SilScope.cpp)
 target_link_libraries(SilScopeTests PRIVATE rtplot_imgui imgui)
+
+add_executable(PosDriverTests EXCLUDE_FROM_ALL
+    ${CMAKE_SOURCE_DIR}/PosDriver/test_PosDriver.cpp
+    ${CMAKE_SOURCE_DIR}/PosDriver/PosDriver.cpp
+    ${CMAKE_SOURCE_DIR}/PosDriver/PosDriverSIL.cpp
+    ${PMSMCONTROL_DIR}/PmsmControl.cpp
+    ${PMSMCONTROL_DIR}/PmsmControlApi.cpp
+    ${PMSMCONTROL_DIR}/PmsmControlFoc.cpp
+    ${PMSMCONTROL_DIR}/PmsmControlScomm.cpp)
+target_link_libraries(PosDriverTests PRIVATE fd_drv CMSISDSP etl::etl)

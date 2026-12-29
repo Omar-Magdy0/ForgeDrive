@@ -12,7 +12,7 @@ struct CoreState {
   int16_t              eTheta_Q15;
   int64_t              theta_Q31;
   int64_t              thetaSp_Q31;
-  int32_t              omega_Q15; /** Mechanical Angular velocity rad per second*/
+  int32_t              omega_Q15; /** Mechanical angular velocity in turns per second, Q15*/
   int32_t              omegaSp_Q15;
   int16_t              eTorqueSp_Q15;
 };

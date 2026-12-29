@@ -47,3 +47,22 @@ drvCfg = {
   },
 }
 hooks = {"preSetup": None, "postSetup": None, "postRender": None, "postDirectives": None}
+
+# The firmware generator selects the physical bindings for its target.
+positionInputs = {
+  "host": {
+    "Hall": {"instances": [{"name": "Hall1"}]},
+    "Encoder": {"instances": [{"name": "Encoder1", "index": True}]},
+  },
+  "stm32": {
+    "Hall": {"instances": [{
+      "name": "Hall1", "irq": {"hall": 1},
+      "gpio": {signal: ("B", pin, "IN", "PU", "low") for signal, pin in zip("abc", (0, 1, 2))},
+    }]},
+    "Encoder": {"instances": [{
+      "name": "Encoder1", "tim": 4, "index": True, "irq": {"index": 1},
+      "gpio": {"a": ("B", 6, "AF2_PP", "PU", "low"), "b": ("B", 7, "AF2_PP", "PU", "low"),
+               "z": ("B", 5, "IN", "PU", "low")},
+    }]},
+  },
+}

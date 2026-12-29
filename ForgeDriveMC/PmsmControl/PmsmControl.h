@@ -3,6 +3,7 @@
 #include "Atomic.h"
 #include "Mc3p.h"
 #include "PmsmControlTypes.h"
+#include "PosDriver/PosDriver.h"
 #include "qmath.h"
 #include <cstdint>
 #define PMSMCONTROL_MODEDECL(mode)     \
@@ -13,6 +14,9 @@
   void mode##XmcLoop();
 struct PmsmControl {
   using Mc3p = Fd::MC3P1;
+  PosDriver& position;
+  bool FeedbackReady(MechMode mode) const;
+  static bool FeedbackReady(MechMode mode, const PosDriver::Feedback& sample);
   Fd::Atomic<uint32_t> xTicks{};
   uint32_t             xTicksPeriod_ns{};
   Fd::Atomic<uint32_t> pTicks{};         /** PWM period in ticks (timer ticks). */
@@ -76,7 +80,7 @@ struct PmsmControl {
   void PwmConfigUpdate(ConfigPwm cfg);
   void ModelUpdate();
   // API
-  PmsmControl(void (*_onFault)(void*, PmsmFault), const ConfigGen& _conf);
+  PmsmControl(void (*_onFault)(void*, PmsmFault), const ConfigGen& _conf, PosDriver& position);
   PmsmErr      SetSetpoint(Setpoint sp);
   Setpoint     GetSetpoint() const;
   PmsmErr      SetModel(PmsmModel m);

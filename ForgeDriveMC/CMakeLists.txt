@@ -59,10 +59,9 @@ target_include_directories(fd_drv PRIVATE ${PLATFORM_DIR})
 add_subdirectory(${THIRDPARTY_DIR}/etl etl)
 add_subdirectory(${CMSIS_DSP_DIR}/Source ${CMAKE_CURRENT_BINARY_DIR}/cmsis_dsp)
 
-if(DEVICE_PLATFORM STREQUAL "host")
-    set(POSDRIVER "${CMAKE_CURRENT_SOURCE_DIR}/PosDriver/PosDriverSIL.cpp")
-else()
-    set(POSDRIVER "${CMAKE_CURRENT_SOURCE_DIR}/PosDriver/PosDriverVIRT.cpp")
+set(FDMC_POSITION "Hall" CACHE STRING "Position source for motor 1 (Hall or Encoder)")
+if(NOT FDMC_POSITION MATCHES "^(Hall|Encoder)$")
+    message(FATAL_ERROR "FDMC_POSITION must be Hall or Encoder")
 endif()
 
 set(APPLICATION_SRC
@@ -72,7 +71,7 @@ set(APPLICATION_SRC
     ${PMSMCONTROL_DIR}/PmsmControlScomm.cpp
     ${PMSMCONTROL_DIR}/Sys.cpp
     ${PMSMCONTROL_DIR}/FdmcRpcDef.cpp
-    ${POSDRIVER}
+    PosDriver/PosDriver.cpp
     ${PLATFORM_SRC}
     ${CMAKE_SOURCE_DIR}/main.cpp
 )
@@ -103,6 +102,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 )
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     ${PLATFORM_DEFINITIONS}
+    FDMC_POSITION_${FDMC_POSITION}
     PB_NO_ERRMSG
     PB_BUFFER_ONLY
     FONTS_DIR="${THIRDPARTY_DIR}/fonts"

@@ -47,7 +47,15 @@ def GenerateFirmware(dev, build):
   with tempfile.TemporaryDirectory(dir=build) as tmp:
     stage = Path(tmp)
     drvs = stage / "FdDrv"
-    RunCmd([sys.executable, LibDir / "driver/Gen/Gen.py", McDir / "FdDrvCfg.py", "-d", dev, "-o", drvs])
+    # Keep the shared board configuration usable independently of the firmware build.
+    cfg = stage / "FdDrvCfg.py"
+    platform = "host" if dev.startswith("host") else "stm32"
+    cfg.write_text("from runpy import run_path\n"
+                   f"board = run_path({str(McDir / 'FdDrvCfg.py')!r})\n"
+                   f"drvCfg = {{**board['drvCfg'], **board['positionInputs'][{platform!r}]}}\n"
+                   "hooks = board.get('hooks', {})\n"
+                   "buildCfg = board.get('buildCfg', {})\n", encoding="utf-8")
+    RunCmd([sys.executable, LibDir / "driver/Gen/Gen.py", cfg, "-d", dev, "-o", drvs])
     manifest = drvs / ".fd_manifest"
     data = json.loads(manifest.read_text(encoding="utf-8"))
     if data["error"]:
@@ -63,6 +71,8 @@ class ForgeDriveMC(Project):
   operations = {**Project.operations, "generate": "Generate drivers, toolchain and application bindings"}
 
   def AddOptions(self, parser, operation):
+    if operation in ("build", "configure"):
+      parser.add_argument("--position", choices=("Hall", "Encoder"), default="Hall", help="Position source for motor 1")
     parser.add_argument("--device", dest="dev", metavar="DEVICE", required=operation != "clean", type=str.lower, help="MCU part or host for SIL (optional with clean --all)")
 
   def GetCleanCandidates(self, args):
@@ -83,7 +93,10 @@ class ForgeDriveMC(Project):
     return self.buildRoot / dev
 
   def GetCfg(self, args):
-    return self.GetDevRoot(args.dev) / args.mode, [f"-DDEVICE={args.dev}"]
+    defines = [f"-DDEVICE={args.dev}"]
+    if hasattr(args, "position"):
+      defines.append(f"-DFDMC_POSITION={args.position}")
+    return self.GetDevRoot(args.dev) / args.mode, defines
 
   def GetGenCmds(self, args, build):
     return [[PythonExe, "-u", str(Path(__file__).resolve()), "--worker", args.dev, str(build)]]

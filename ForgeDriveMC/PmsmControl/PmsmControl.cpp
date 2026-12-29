@@ -3,7 +3,7 @@
 #include "Mc3p.h"
 #include "PosDriver/PosDriver.h"
 #include "qmath.h"
-PmsmControl::PmsmControl(void (*_onFault)(void*, PmsmFault), const ConfigGen& _conf) : onFault(_onFault) {
+PmsmControl::PmsmControl(void (*_onFault)(void*, PmsmFault), const ConfigGen& _conf, PosDriver& position) : position(position), onFault(_onFault) {
   Fd::AtomicGuard guard;
   control.maxCMag_UQ15  = Fd::FToUQ15(Fd::Abs(_conf.maxCMag / FDMC3P_CS_SCALE));
   control.tripCMag_UQ15 = Fd::FToUQ15(Fd::Abs(_conf.tripCMag / FDMC3P_CS_SCALE));
@@ -28,23 +28,39 @@ PmsmErr PmsmControl::Init() {
   ScommInit();
   FocInit();
   /* hardware initialization */
-  POS1.Init();
+  position.Init();
   Mc3p::Init();
   Mc3p::WriteFloat();
-  return PmsmErr_Ok;
+  return position.Read().valid ? PmsmErr_Ok : PmsmErr_NotInitialized;
 };
 void PmsmControl::ModelUpdate() {
   const float     kt = model.flux_wb * model.polePairs;
   Fd::AtomicGuard guard;
   control.invKt = (kt != 0.0f) ? (1.0f / kt) : 0.0f;
 }
+bool PmsmControl::FeedbackReady(MechMode mode) const {
+  return FeedbackReady(mode, position.Read());
+}
+bool PmsmControl::FeedbackReady(MechMode mode, const PosDriver::Feedback& sample) {
+  if (mode != MechMode_Torque && mode != MechMode_Position && mode != MechMode_Speed) return false;
+  return sample.Ready() && (mode != MechMode_Position || sample.referenced) &&
+         (mode == MechMode_Torque || sample.speedReady);
+}
 void PmsmControl::XmcLoop() {
+  position.XTick(xTicksPeriod_ns);
+  const auto sample = position.Read();
+  {
+    Fd::AtomicGuard guard;
+    state.theta_Q31 = sample.theta_Q31;
+    state.omega_Q15 = sample.omega_Q15;
+  }
+  xTicks.store(xTicks.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
+  if (control.mcMode != McMode_Idle && !FeedbackReady(control.mechMode, sample)) return;
   switch (control.mcMode) {
   case McMode_Foc: return FocXmcLoop();
   case McMode_Scomm: return ScommXmcLoop();
   default: break;
   }
-  xTicks.store(xTicks.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
 }
 void PmsmControl::PwmConfigUpdate(ConfigPwm cfg) {
   Fd::AtomicGuard guard;
@@ -61,7 +77,12 @@ void PmsmControl::PwmConfigUpdate(ConfigPwm cfg) {
   focState.maxMod_Q15        = (dutySpan_Q15 > 0) ? roundf(cfg.maxModIdx * Fd::InvSqrt3 * dutySpan_Q15) : 0;
 }
 void PmsmControl::PwmLoop() {
+  position.PwmTick(pTickPeriod_ns);
   Mc3p::ReadSync(&eSyncMeas);
+  if (control.mcMode != McMode_Idle && !FeedbackReady(control.mechMode)) {
+    Fd::AtomicGuard guard;
+    SetControlMode(McMode_Idle);
+  }
   switch (control.mcMode) {
   case McMode_Idle: Mc3p::WriteFloat(); break;
   case McMode_Foc: FocPwmLoop(); break;

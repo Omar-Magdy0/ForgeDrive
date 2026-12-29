@@ -3,25 +3,24 @@
 #include "qmath.h"
 #include <cstdint>
 PmsmErr PmsmControl::SetSetpoint(Setpoint sp) {
+  Fd::AtomicGuard guard;
   if (sp.mechMode == MechMode_Unspecified) { sp.mechMode = control.mechMode; }
+  if (control.mcMode != McMode_Idle && !FeedbackReady(sp.mechMode)) return PmsmErr_ConfigNotAllowed;
   switch (sp.mechMode) {
   case MechMode_Speed: {
     const auto      omegaSp_Q15 = Fd::FToQ15<int32_t>(sp.val / Fd::TwoPi);
-    Fd::AtomicGuard guard;
     state.omegaSp_Q15 = omegaSp_Q15;
     control.mechMode  = sp.mechMode;
     break;
   }
   case MechMode_Position: {
     const auto      thetaSp_Q31 = Fd::FToQ31<int64_t>(sp.val / Fd::TwoPi);
-    Fd::AtomicGuard guard;
     state.thetaSp_Q31 = thetaSp_Q31;
     control.mechMode  = sp.mechMode;
     break;
   }
   case MechMode_Torque: {
     const auto      eTorqueSp_Q15 = Fd::FToQ15(Torque2ETorque(sp.val, control.invKt) / FDMC3P_CS_SCALE);
-    Fd::AtomicGuard guard;
     state.eTorqueSp_Q15 = eTorqueSp_Q15;
     control.mechMode    = sp.mechMode;
     break;
@@ -40,7 +39,9 @@ Setpoint PmsmControl::GetSetpoint() const {
 }
 // Configuration
 PmsmErr PmsmControl::SetModel(PmsmModel m) {
+  Fd::AtomicGuard guard;
   if (control.mcMode != McMode_Idle) { return PmsmErr_ConfigNotAllowed; }
+  if (!position.SetPolePairs(m.polePairs)) return PmsmErr_ConfigBad;
   model = m;
   ModelUpdate();
   return PmsmErr_Ok;
@@ -48,7 +49,9 @@ PmsmErr PmsmControl::SetModel(PmsmModel m) {
 PmsmModel PmsmControl::GetModel() const { return model; }
 PmsmErr   PmsmControl::SetControlMode(ControlMode mode) {
   Fd::AtomicGuard guard;
+  if (mode.mcMode != McMode_Idle && mode.mcMode != McMode_Foc && mode.mcMode != McMode_Scomm) return PmsmErr_ConfigBad;
   if (mode.mcMode != McMode_Idle && control.mcMode != McMode_Idle) { return PmsmErr_ConfigNotAllowed; }
+  if (mode.mcMode != McMode_Idle && !FeedbackReady(mode.mechMode)) return PmsmErr_ConfigNotAllowed;
   SetControlMode(mode.mcMode);
   control.mechMode = mode.mechMode;
   return PmsmErr_Ok;

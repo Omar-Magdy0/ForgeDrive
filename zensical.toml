@@ -70,6 +70,7 @@ nav = [
         { "ForgeDriveMC" = [
             { "Overview" = "ForgeDriveMC/index.md" },
             { "Code generation" = "ForgeDriveMC/CodeGeneration.md" },
+            { "Position feedback" = "ForgeDriveMC/PosDriver.md" },
             { "Control numerics" = "ControlNumerics.md" },
         ] },
         { "ForgeTool" = [
