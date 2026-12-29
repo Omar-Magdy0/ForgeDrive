@@ -130,7 +130,7 @@ private:
   const Panel& FirstPanel() const;
   std::string  SignalKey(std::size_t id) const;
   void         SetNavigation(Panel& panel, double durationUs, double panUs);
-  void         LayoutControls();
+  void         LayoutControls(const std::string& saveKey, const std::string& loadKey);
   void         Controls();
   void         TriggerControls();
   void         DrawPanel(Panel& panel, ImVec2 size, bool showTimeAxis);
@@ -155,7 +155,7 @@ private:
   Settings                missingTrigger;
   ColumnId                nextColumn       = 0;
   PlotId                  nextPanel        = 0;
-  char                    layoutPath[1024] = "layout.json";
+  std::string             layoutPath = "layout.json";
   std::string             layoutError;
   bool                    running = true;
   bool                    linked  = true;

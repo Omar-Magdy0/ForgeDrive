@@ -66,7 +66,6 @@ private:
     std::shared_ptr<FdrpcConnection> connection;
     std::shared_ptr<FdrpcTool> inspector;
     std::string resource;
-    char path[512] = {};
   };
   std::map<IComm*, Device> devices;
   void PollDevices();

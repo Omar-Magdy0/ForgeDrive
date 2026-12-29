@@ -1,5 +1,6 @@
 #include "Fdmc.h"
 #include "ForgeTool.h"
+#include <ImGuiFileDialog.h>
 #include <format>
 // --------------------------------------------------
 // Connections list
@@ -65,11 +66,21 @@ void ForgeTool::DrawDevice(IComm* comm) {
     }
     if (!session.resolved && !session.loading.valid() && !session.automatic) {
       ImGui::Spacing();
-      ImGui::SetNextItemWidth(-FLT_MIN);
-      ImGui::InputTextWithHint("##schemaPath", "Schema path", device->path, sizeof(device->path));
+      const auto key = "Schema##" + std::to_string(ImGui::GetID(comm));
+      auto* dialog = ImGuiFileDialog::Instance();
       if (ImGui::Button("Load schema")) {
+        IGFD::FileDialogConfig config;
+        config.path = ".";
+        config.flags = ImGuiFileDialogFlags_Modal;
+        dialog->OpenDialog(key, "Load schema", ".desc", config);
+      }
+      if (dialog->Display(key)) {
+        const bool accepted = dialog->IsOk();
+        const auto path = dialog->GetFilePathName();
+        dialog->Close();
+        if (!accepted) return;
         try {
-          LoadSchema(comm, device->path);
+          LoadSchema(comm, path);
         } catch (const std::exception& e) { SetStatus(Style().colors.Error, e.what()); }
       }
     }

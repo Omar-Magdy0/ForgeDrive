@@ -4,10 +4,8 @@
 #include <cstdio>
 #include <cstring>
 #include <implot.h>
-#ifdef FD_RTPLOT_HDF
 #include <ImGuiFileDialog.h>
 #include <filesystem>
-#endif
 #include <limits>
 #include <stdexcept>
 #include <type_traits>
@@ -399,13 +397,24 @@ void Scope::TriggerControls() {
   }
   if (invalid) ImGui::TextUnformatted("Check trigger settings and use a decimation of at least 1.");
 }
-void Scope::LayoutControls() {
-  ImGui::SetNextItemWidth(220);
-  ImGui::InputText("##layoutPath", layoutPath, sizeof(layoutPath));
+void Scope::LayoutControls(const std::string& saveKey, const std::string& loadKey) {
+  const auto path = std::filesystem::path(layoutPath);
+  ImGui::TextWrapped("%s", path.filename().string().c_str());
+  if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", layoutPath.c_str());
+  if (ImGui::Button("Save Layout")) {
+    IGFD::FileDialogConfig config;
+    config.path = path.has_parent_path() ? path.parent_path().string() : ".";
+    config.fileName = path.filename().string();
+    config.flags = ImGuiFileDialogFlags_Modal | ImGuiFileDialogFlags_ConfirmOverwrite;
+    ImGuiFileDialog::Instance()->OpenDialog(saveKey, "Save Layout", ".json", config);
+  }
   ImGui::SameLine();
-  if (ImGui::Button("Save Layout")) SaveLayout(layoutPath);
-  ImGui::SameLine();
-  if (ImGui::Button("Load Layout")) LoadLayout(layoutPath);
+  if (ImGui::Button("Load Layout")) {
+    IGFD::FileDialogConfig config;
+    config.path = path.has_parent_path() ? path.parent_path().string() : ".";
+    config.flags = ImGuiFileDialogFlags_Modal;
+    ImGuiFileDialog::Instance()->OpenDialog(loadKey, "Load Layout", ".json", config);
+  }
   if (!layoutError.empty()) ImGui::TextWrapped("%s", layoutError.c_str());
   if (!missingSource.empty()) ImGui::Text("Unavailable trigger: %s", missingSource.c_str());
   for (const auto& entry : unresolved) ImGui::Text("Unavailable signal: %s", entry.key.c_str());
@@ -535,9 +544,20 @@ void Scope::Controls() {
 #ifdef FD_RTPLOT_HDF
   if (recording) menu("Recording");
 #endif
+  const auto suffix = std::to_string(ImGui::GetID("Layout"));
+  const auto saveKey = "Save layout##" + suffix;
+  const auto loadKey = "Load layout##" + suffix;
   if (ImGui::BeginPopup("Layout")) {
-    LayoutControls();
+    LayoutControls(saveKey, loadKey);
     ImGui::EndPopup();
+  }
+  auto* dialog = ImGuiFileDialog::Instance();
+  for (const auto& key : {saveKey, loadKey}) {
+    if (!dialog->Display(key)) continue;
+    const bool accepted = dialog->IsOk();
+    const auto path = dialog->GetFilePathName();
+    dialog->Close();
+    if (accepted && (key == saveKey ? SaveLayout(path) : LoadLayout(path))) layoutPath = path;
   }
   if (ImGui::BeginPopup("Trigger")) {
     TriggerControls();

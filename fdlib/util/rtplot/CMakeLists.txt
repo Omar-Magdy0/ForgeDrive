@@ -15,13 +15,13 @@ if(FD_RTPLOT_IMGUI)
     target_include_directories(rtplot_imgui PUBLIC
         "${RTPLOT_THIRDPARTY}/imgui"
         "${RTPLOT_THIRDPARTY}/implot")
+    target_sources(rtplot_imgui PRIVATE "${RTPLOT_THIRDPARTY}/ImGuiFileDialog/ImGuiFileDialog.cpp")
+    target_include_directories(rtplot_imgui PRIVATE "${RTPLOT_THIRDPARTY}/ImGuiFileDialog")
     if(FD_RTPLOT_HDF)
         if(NOT TARGET hdfUtil)
             add_subdirectory(../HdfUtil HdfUtil)
         endif()
-        target_sources(rtplot_imgui PRIVATE RtPlotRecording.cpp
-            "${RTPLOT_THIRDPARTY}/ImGuiFileDialog/ImGuiFileDialog.cpp")
-        target_include_directories(rtplot_imgui PRIVATE "${RTPLOT_THIRDPARTY}/ImGuiFileDialog")
+        target_sources(rtplot_imgui PRIVATE RtPlotRecording.cpp)
         target_compile_definitions(rtplot_imgui PUBLIC FD_RTPLOT_HDF)
         target_link_libraries(rtplot_imgui PUBLIC hdfUtil)
     endif()
