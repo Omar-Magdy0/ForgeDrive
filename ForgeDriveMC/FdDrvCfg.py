@@ -23,8 +23,8 @@ drvCfg = {
       {
         "name": "MC3P1",
         "pwm": {"tim": 1, "vh": (1, 1), "wh": (1, 2), "uh": (1, 3), "vl": (1, -1), "wl": (1, -2), "ul": (1, -3)},
-        "analog": {"adc": 1, "inj": {"vsbus": (0, 15), "vsu": (1, 15), "vsv": (2, 15), "vsw": (3, 15), "csw": (4, 15), "csu": (6, 15)}, "bg": {"temp": (18, 56), "pot": (18, 56)}},
-        "dma": {"bg": ("DMA1_STREAM0_CH1", "medium")},
+        "analog": {"adc": 1, "inj": {"vsbus": (0, 15), "vsu": (1, 15), "vsv": (2, 15), "vsw": (3, 15), "csw": (4, 15), "csu": (5, 15)}, "bg": {"temp": (6, 56), "pot": (7, 56)}},
+        "dma": {"bg": ("DMA2_STREAM0_CH0", "medium")},
         "irq": {"sync": 0, "tim": 1, "bkin": 0, "bg": 5},
         "gpio": {
           "vh": ("A", 8, "AF1_PP", None, "low"),

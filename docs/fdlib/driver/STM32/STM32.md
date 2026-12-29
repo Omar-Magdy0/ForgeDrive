@@ -30,17 +30,17 @@ The availability macro is evaluated when Drv.h is first included. The current Dr
 
 [Timer.c](../../../../fdlib/driver/stm32/Timer.c) takes the peripheral number from `Timer.instances[].tim` and the requested vector priority from `irq.tim`. Initialization selects up-counting with prescaler zero and auto-reload preload. Frequency writes the reload value, generates an update and clears its flag. Enable controls the selected counter. Check the actual input clock, divider and reload width against the [requested period](../Timer.md).
 
-**Interrupt routing gap.** The template calls `LL_TIM_EnableIT_UPDATE(TIM1)` even when the selected timer differs. A generated TIM10 instance configures TIM10 and binds its shared vector but still enables the TIM1 update source. A valid vector binding alone therefore cannot establish periodic callbacks.
+Initialization validates the reload before changing hardware and enables the update interrupt on the selected timer. Frequency applies the same limits before writing the reload register.
 
 The handler clears the update flag before OnPeriod. It checks CC1 through CC4 and calls OnChannel with indices 1–4 without clearing those flags in this handler. The template does not configure capture or PWM channels. Supply referenced callback symbols even if channel events are unused.
 
 ## Usbxch
 
-[Usbxch.c](../../../../fdlib/driver/stm32/Usbxch.c) initializes fixed TX and RX arrays sized by `txBufSz` and `rxBufSz` per instance. Each [C ring](@${fdBase}$@/fdlib/fd/CRing.h) uses a 16-bit capacity and leaves one slot empty. Use sizes from 2 through 65535 bytes and budget for the required contiguous endpoint transfer. The USB device and class context are shared. Initialization failures call Error_Handler.
+[Usbxch.c](../../../../fdlib/driver/stm32/Usbxch.c) initializes fixed TX and RX arrays sized by `txBufSz` and `rxBufSz` per instance. Each [C ring](@${fdBase}$@/fdlib/fd/CRing.h) uses a 16-bit capacity and leaves one slot empty. Use 2 through 65535 bytes for TX and 65 through 65535 bytes for RX. The USB device and class context are shared. Initialization failures call Error_Handler.
 
 - **TX** has one foreground producer and a USB completion consumer. Write enqueues the whole request or returns zero for insufficient room, provided the length fits 16 bits. Larger lengths narrow before reservation. Update or Flush attempts to start the first contiguous span. Flush returns 1 if already busy and otherwise 0, even if no transfer starts. Completion releases that span and attempts the next. A failed start leaves bytes queued.
-- **RX** publishes the contiguous OUT transfer on completion. A foreground [reservation](../Usbxch.md#borrowed-input) can expose two spans across wrap. A partial commit retains the suffix. The length check uses current occupancy, so the caller must still enforce the original reservation bound.
-- **Full RX** returns null storage and zero length to the [USB class](../../../../thirdparty/stm32/usbd/Class/XCH/Src/usbd_xch.c), which calls PrepareReceive. Neither ReadCommit nor Update explicitly rearms reception. Verify recovery after freeing space and behavior with a short contiguous span on target.
+- **RX** uses one 64-byte packet buffer in the [XCH class](../../../../thirdparty/stm32/usbd/Class/XCH/Src/usbd_xch.c). Completion copies the packet into one or two ring spans and publishes it once. A partial foreground commit retains the suffix. The length check uses current occupancy, so the caller must still enforce the original reservation bound.
+- **Backpressure** leaves the endpoint unarmed when fewer than 64 bytes are free. Read, ReadCommit, Clear and Update retry under the driver critical section. The class tracks an outstanding receive to prevent duplicate arms. On STM32F401XC the full-speed OTG HAL disables DMA and uses the receive FIFO. Its OUT transfer setup rounds a short or zero request up to a full packet, so every arm supplies a complete packet buffer.
 - **Reset** cancels endpoint ownership while retaining unconfirmed TX bytes. Connected tests the configured device state. After reconfiguration, Update or Flush can retry pending bytes. Clear discards queued RX and unsent TX while preserving an active TX span and leaving the armed receive operation intact.
 
 ## MC3P

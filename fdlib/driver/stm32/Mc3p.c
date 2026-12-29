@@ -11,7 +11,6 @@
 #include "stm32/*@ device.family @*/xx_ll_dma.h"
 #include "stm32/*@ device.family @*/xx.h"
 //============================================================
-//TODO:Single Shunt current sensing implementation
 /// Instance templated code with jinja2 codegen
 //TODO: add break feature, BKIN as a core feature
 #define LL_ADC_RES_M(n)  LL_ADC_RES_M_(n)
@@ -52,11 +51,8 @@ typedef struct {
 //@% set instPrefix = inst.name ~ "_"
 //@% set timName = "TIM" ~ inst.pwm.tim
 //@% set adcName = "ADC" ~ inst.analog.adc
-//@% if inst.analog.bg | length > 0
 //@% set bgDma = ParseDma(inst.dma["bg"], device.dmaArch)
-//@% set useBg = true
 //@% set bgLen = inst.analog.bg | length
-//@% endif
 static inj_rank_t /*@ instPrefix -@*/ trapVsTable[6] =
     {
         //@% for entry in inst.trapVsVector
@@ -77,6 +73,7 @@ static void /*@ instPrefix -@*/ TimInit(FdMc3pHandle* h) {
   //ENABLE Peripheral CLOCK
   __FDGEN__CLK_EN(/*@ timName @*/)
   TIM_TypeDef* const tim = /*@ timName @*/;
+  LL_TIM_DisableCounter(tim);
   //=====================================================
   // BASIC TIMER CONFIGURATION
   //=====================================================
@@ -121,7 +118,6 @@ static void /*@ instPrefix -@*/ TimInit(FdMc3pHandle* h) {
   LL_TIM_OC_EnablePreload(tim, /*@ channel @*/);
   //@% endfor
   LL_TIM_CC_EnablePreload(tim);
-  //## Configure use TIM1 CH4 for adc triggering (we exlusively use CH4 for adc triggering)
   //==================================================================
   // USE CHANNEL 4 Exlusively FOR Injected Adc channel (adcPWM Scan)
   //==================================================================
@@ -136,20 +132,20 @@ static void /*@ instPrefix -@*/ TimInit(FdMc3pHandle* h) {
   LL_TIM_OC_EnablePreload(tim, LL_TIM_CHANNEL_CH4);
   LL_TIM_OC_Init(tim, LL_TIM_CHANNEL_CH4, &ch4_tim_OCInit);
   LL_TIM_SetTriggerOutput(tim, LL_TIM_TRGO_OC4REF);
-  //GET TIMER MAX MAX VALUE TO BE USED FOR DUTY CALCULATION
+  // Cache the reload for duty calculation.
   h->maxTimer = LL_TIM_GetAutoReload(tim);
-  // Finally enable the timer (Configuration done)
-  LL_TIM_EnableAllOutputs(tim);
-  LL_TIM_EnableCounter(tim);
 }
 void /*@ instPrefix -@*/ DmaIntInit(FdMc3pHandle* h) {
-  //@% if useBg
   // Enable DMA clock
   __FDGEN__CLK_EN(/*@ bgDma.dma @*/);
   DMA_TypeDef* bg_dma     = /*@ bgDma.dma @*/;
   uint32_t     bg_stream  = /*@ bgDma.stream @*/;
   uint32_t     bg_channel = /*@ bgDma.channel @*/;
   uint32_t     bg_prio    = /*@ bgDma.prio @*/;
+  // A second Init may follow an active circular background scan.
+  LL_DMA_DisableStream(bg_dma, bg_stream);
+  while (LL_DMA_IsEnabledStream(bg_dma, bg_stream)) {}
+  LL_DMA_DeInit(bg_dma, bg_stream);
   // =================================================================
   // DMA for Regular Scan (Slow Monitoring Channels)
   // =================================================================
@@ -165,19 +161,20 @@ void /*@ instPrefix -@*/ DmaIntInit(FdMc3pHandle* h) {
   LL_DMA_DisableFifoMode(bg_dma, bg_stream);
   // Set peripheral address (ADC data register)
   LL_DMA_SetPeriphAddress(bg_dma, bg_stream, (uint32_t)&(/*@ adcName @*/->DR));
-  // Set memory address (double buffer start)
-  LL_DMA_SetMemoryAddress(bg_dma, bg_stream, (uint32_t)h->bgData[0]);
-  // Set data length (total samples across both buffers)
+  _Static_assert(/*@ bgLen @*/ <= FDMC3P_BG_CHANNELS_MAX, "Background scan exceeds bgData");
+  const uint32_t destination = (uint32_t)(uintptr_t)&h->bgData[0];
+  LL_DMA_SetMemoryAddress(bg_dma, bg_stream, destination);
   LL_DMA_SetDataLength(bg_dma, bg_stream, /*@ bgLen @*/);
-  // Enable DMA transfer complete and half transfer interrupts
+  // Enable transfer completion only.
   LL_DMA_EnableIT_TC(bg_dma, bg_stream);
-  // Enable DMA stream
+  if (LL_DMA_GetMemoryAddress(bg_dma, bg_stream) != destination ||
+      LL_DMA_GetDataLength(bg_dma, bg_stream) != /*@ bgLen @*/) {
+    Error_Handler();
+    return;
+  }
   LL_DMA_EnableStream(bg_dma, bg_stream);
-  // Enable JEOS (Injected End Of Sequence) interrupt in ADC
-  LL_ADC_EnableIT_JEOS(/*@ adcName @*/);
   __FDGEN__IRQ_EN(/*@ bgDma.irqName @*/, /*@ inst.irq["bg"] @*/);
   __FDGEN__IRQ_BIND(/*@ bgDma.irqName @*/, /*@ instPrefix -@*/ bg_dma_irqhandler);
-  //@% endif
   __FDGEN__IRQ_EN(/*@ timName ~ "_UP" @*/, /*@ inst.irq["tim"] @*/);
   __FDGEN__IRQ_EN(ADC, /*@ inst.irq["sync"] @*/);
   __FDGEN__IRQ_BIND(/*@ timName ~ "_UP" @*/, /*@ instPrefix -@*/ tim_up_irqhandler);
@@ -186,11 +183,12 @@ void /*@ instPrefix -@*/ DmaIntInit(FdMc3pHandle* h) {
 void /*@ instPrefix -@*/ AdcInit(FdMc3pHandle* h) {
   __FDGEN__CLK_EN(/*@ adcName @*/)
   ADC_TypeDef* adc = /*@ adcName @*/;
+  LL_ADC_DeInit(adc);
   if (!FdAdc_CommonInitialized) {
     LL_ADC_CommonInitTypeDef adcCommonInitStruct = {
-        .CommonClock = LL_ADC_CLOCK_SYNC_PCLK_DIV2
+        .CommonClock = LL_ADC_CLOCK_SYNC_PCLK_DIV4,
 #ifdef LL_ADC_MULTI_INDEPENDENT
-                           .Multimode = LL_ADC_MULTI_INDEPENDENT,
+        .Multimode = LL_ADC_MULTI_INDEPENDENT,
         .MultiDMATransfer             = LL_ADC_MULTI_REG_DMA_EACH_ADC,
         .MultiTwoSamplingDelay        = LL_ADC_MULTI_TWOSAMPLINGDELAY_5CYCLES
 #endif
@@ -202,18 +200,15 @@ void /*@ instPrefix -@*/ AdcInit(FdMc3pHandle* h) {
       .DataAlignment      = LL_ADC_DATA_ALIGN_RIGHT,
       .SequencersScanMode = LL_ADC_SEQ_SCAN_ENABLE};
   LL_ADC_Init(adc, &adcInitStruct);
-  // Enable ADC
-  if (LL_ADC_IsEnabled(adc) == 0) {
-    LL_ADC_Enable(adc);
-  }
-  //Calibrate Adc
+  // Sample VREFINT before enabling regular DMA requests.
+  LL_ADC_Enable(adc);
   FdAdc_Calibrate();
+  LL_ADC_Disable(adc);
   //bg sequencer and rank config
-  //@% if useBg
   /* Configure regular ADC sequence */
   LL_ADC_REG_InitTypeDef adcRegInitStruct = {
       .TriggerSource    = LL_ADC_REG_TRIG_SOFTWARE,
-      .SequencerLength  = /*@ "LL_ADC_REG_SEQ_SCAN_ENABLE_" ~ bgLen -@*/ RANKS,
+      .SequencerLength  = /*@ "LL_ADC_REG_SEQ_SCAN_DISABLE" if bgLen == 1 else "LL_ADC_REG_SEQ_SCAN_ENABLE_" ~ bgLen ~ "RANKS" @*/,
       .SequencerDiscont = LL_ADC_REG_SEQ_DISCONT_DISABLE,
       .ContinuousMode   = LL_ADC_REG_CONV_CONTINUOUS,
       .DMATransfer      = LL_ADC_REG_DMA_TRANSFER_UNLIMITED};
@@ -224,11 +219,10 @@ void /*@ instPrefix -@*/ AdcInit(FdMc3pHandle* h) {
   LL_ADC_REG_SetSequencerRanks(adc, /*@ "LL_ADC_REG_RANK_" ~ loop.index @*/, /*@ adcChannel @*/);
   LL_ADC_SetChannelSamplingTime(adc, /*@ adcChannel @*/, /*@ "LL_ADC_SAMPLINGTIME_" ~ config[1] | default("56") -@*/ CYCLES);
   //@% endfor
-  //@% endif
-  // Initialize ADC injected group for time-critical measurements
+  // Initialize the injected group before enabling external triggers.
   LL_ADC_INJ_InitTypeDef adcInjInitStruct = {
       .TriggerSource    = LL_ADC_INJ_TRIG_EXT_TIM1_TRGO,
-      .SequencerLength  = LL_ADC_INJ_SEQ_SCAN_ENABLE_4RANKS,
+      .SequencerLength  = /*@ "LL_ADC_INJ_SEQ_SCAN_ENABLE_" ~ (inst.csFound | length + 1) ~ "RANKS" @*/,
       .SequencerDiscont = LL_ADC_INJ_SEQ_DISCONT_DISABLE,
       .TrigAuto         = LL_ADC_INJ_TRIG_INDEPENDENT};
   // Set sampling times for all PWM Scan channels (injected group)
@@ -236,23 +230,13 @@ void /*@ instPrefix -@*/ AdcInit(FdMc3pHandle* h) {
   LL_ADC_SetChannelSamplingTime(adc, /*@ "LL_ADC_CHANNEL_" ~ config[0] @*/, /*@ "LL_ADC_SAMPLINGTIME_" ~ config[1] | default("56") -@*/ CYCLES);
   //@% endfor
   LL_ADC_INJ_Init(adc, &adcInjInitStruct);
-  //ADC CONFIGURATIONS AND LINKAGE TO TIM1TRGO
-  LL_ADC_INJ_StartConversionExtTrig(adc, LL_ADC_INJ_TRIG_EXT_RISING);
-  // Enable ADC interrupts
-  LL_ADC_EnableIT_JEOS(adc); // Injected sequence end interrupt
-}
-void /*@ prvPrefix -@*/ HwInit(FdMc3pHandle* h) {
-  /*@ instPrefix -@*/ TimInit(h);
-  /*@ instPrefix -@*/ DmaIntInit(h);
-  /*@ instPrefix -@*/ AdcInit(h);
+  LL_ADC_Enable(adc);
 }
 //Mode and sector changes
-void /*@ instPrefix -@*/ SvmMode(FdMc3pHandle* h) {
-  //do needed pwm and adc updates
+static void /*@ instPrefix -@*/ ConfigureSvmScan(FdMc3pHandle* h) {
   ADC_TypeDef* adc = /*@ adcName @*/;
-  /*@ prefix -@*/ WritePhaseState(h, FdMc3pPhaseState_Comp, FdMc3pPhaseState_Comp, FdMc3pPhaseState_Comp);
-  LL_ADC_INJ_SetSequencerLength(adc, LL_ADC_INJ_SEQ_SCAN_ENABLE_4RANKS);
-  LL_ADC_INJ_SetSequencerRanks(adc, LL_ADC_INJ_RANK_1, /*@ inst.analog.inj["vsbus"][0] @*/);
+  LL_ADC_INJ_SetSequencerLength(adc, /*@ "LL_ADC_INJ_SEQ_SCAN_ENABLE_" ~ (inst.csFound | length + 1) ~ "RANKS" @*/);
+  LL_ADC_INJ_SetSequencerRanks(adc, LL_ADC_INJ_RANK_1, /*@ "LL_ADC_CHANNEL_" ~ inst.analog.inj["vsbus"][0] @*/);
   COPY_SCALE(0, FdMc3pSync_VsBus);
   //enable all current sensors
   //@% for phase, ch in inst.analog.inj.items() if phase.startswith("cs")
@@ -260,41 +244,38 @@ void /*@ instPrefix -@*/ SvmMode(FdMc3pHandle* h) {
   COPY_SCALE(/*@ loop.index @*/, /*@ "FdMc3pSync_Cs" ~ phase[2:] | upper @*/);
   //@% endfor
 }
+void /*@ prvPrefix -@*/ HwInit(FdMc3pHandle* h) {
+  /*@ instPrefix -@*/ TimInit(h);
+  /*@ instPrefix -@*/ AdcInit(h);
+  /*@ instPrefix -@*/ DmaIntInit(h);
+  if (h->config.offsetCalib) /*@ prvPrefix -@*/ OffsetCalib(h);
+  /*@ instPrefix -@*/ ConfigureSvmScan(h);
+  LL_ADC_ClearFlag_JEOS(/*@ adcName @*/);
+  LL_ADC_EnableIT_JEOS(/*@ adcName @*/);
+  LL_ADC_INJ_StartConversionExtTrig(/*@ adcName @*/, LL_ADC_INJ_TRIG_EXT_RISING);
+  LL_TIM_EnableAllOutputs(/*@ timName @*/);
+  LL_TIM_EnableCounter(/*@ timName @*/);
+}
+void /*@ instPrefix -@*/ SvmMode(FdMc3pHandle* h) {
+  /*@ instPrefix -@*/ ConfigureSvmScan(h);
+  /*@ prefix -@*/ WritePhaseState(h, FdMc3pPhaseState_Comp, FdMc3pPhaseState_Comp, FdMc3pPhaseState_Comp);
+}
 void /*@ instPrefix -@*/ TrapMode(FdMc3pHandle* h) {
-  //do needed pwm and adc updates
   ADC_TypeDef* adc = /*@ adcName @*/;
-  LL_ADC_INJ_SetSequencerLength(adc, LL_ADC_INJ_SEQ_SCAN_ENABLE_4RANKS);
-  LL_ADC_INJ_SetSequencerRanks(adc, LL_ADC_INJ_RANK_1, /*@ inst.analog.inj["vsbus"][0] @*/);
+  LL_ADC_INJ_SetSequencerLength(adc, LL_ADC_INJ_SEQ_SCAN_ENABLE_3RANKS);
+  LL_ADC_INJ_SetSequencerRanks(adc, LL_ADC_INJ_RANK_1, /*@ "LL_ADC_CHANNEL_" ~ inst.analog.inj["vsbus"][0] @*/);
   COPY_SCALE(0, FdMc3pSync_VsBus);
-  //@% if Mc3p.currentSensing.topology == "singleShunt"
-  LL_ADC_INJ_SetSequencerRanks(adc, LL_ADC_INJ_RANK_3, /*@ inst.analog.inj["csbus"][0] @*/);
-  COPY_SCALE_SIGNED(2, FdMc3pSync_CsBus, -1);
-  //@% endif
 }
 void /*@ instPrefix -@*/ TrapSector(FdMc3pHandle* h, FdMc3pSector sector) {
-  //do needed pwm and adc updates
   ADC_TypeDef*           adc        = /*@ adcName @*/;
   const inj_rank_t*      trapCs_map = &/*@ instPrefix -@*/ trapCsTable[sector - 1];
   const inj_rank_t*      trapVs_map = &/*@ instPrefix -@*/ trapVsTable[sector - 1];
   const FdMc3pSectorMap* pwm_map    = &trap_table[sector - 1];
-  LL_ADC_INJ_SetSequencerRanks(adc, LL_ADC_INJ_RANK_3, trapCs_map->channel);
+  LL_ADC_INJ_SetSequencerRanks(adc, LL_ADC_INJ_RANK_2, trapVs_map->channel);
   COPY_SCALE(1, trapVs_map->scale_idx);
-  //@% if not Mc3p.currentSensing.topology == "singleShunt"
   /*@ prefix -@*/ WritePhaseState(h, pwm_map->phase_state[0], pwm_map->phase_state[1], pwm_map->phase_state[2]);
   LL_ADC_INJ_SetSequencerRanks(adc, LL_ADC_INJ_RANK_3, trapCs_map->channel);
   COPY_SCALE_SIGNED(2, trapCs_map->scale_idx, trapCs_map->sign);
-  //@% endif
-}
-void /*@ instPrefix -@*/ SvmSector(FdMc3pHandle* h, FdMc3pSector sector) {
-  TIM_TypeDef* const tim = /*@ timName @*/;
-  ADC_TypeDef*       adc = /*@ adcName @*/;
-  (void)tim;
-  (void)adc;
-  //@% if Mc3p.currentSensing.topology == "threeShunt"
-  //@% elif Mc3p.currentSensing.topology == "twoShunt"
-  //@% elif Mc3p.currentSensing.topology == "twoInline"
-  //@% elif Mc3p.currentSensing.topology == "singleShunt"
-  //@% endif
 }
 void /*@ prvPrefix -@*/ SectorUpdate(FdMc3pHandle* h, FdMc3pSector sector) { //This method is called on sector changes, mode changes are inferred from sector
   //Check for mode changes....
@@ -314,21 +295,10 @@ void /*@ prvPrefix -@*/ SectorUpdate(FdMc3pHandle* h, FdMc3pSector sector) { //T
     h->mode = cm;
   }
   //update sector
-  switch (h->mode) {
-  case FdMc3pMode_Trap:
-    /*@ instPrefix -@*/ TrapSector(h, sector);
-    break;
-  case FdMc3pMode_Svm:
-    /*@ instPrefix -@*/ SvmSector(h, sector);
-    break;
-  default:
-    break;
-  }
+  if (h->mode == FdMc3pMode_Trap) /*@ instPrefix -@*/ TrapSector(h, sector);
   h->sectorLast = sector;
 }
 void /*@ prvPrefix -@*/ OffsetCalib(FdMc3pHandle* h) {
-  // Set all phases to Low (0,0,0)
-  // Set mode to calibration
   /*@ prefix -@*/ WriteFloat(h);
   h->mode                                 = FdMc3pMode_Calib;
   const uint32_t calibration_samples_log2 = /*@ Mc3p.currentSensing.calSplLog2 | default("10") @*/;
@@ -349,23 +319,22 @@ void /*@ prvPrefix -@*/ OffsetCalib(FdMc3pHandle* h) {
   //@% for phase, ch in inst.analog.inj.items() if phase.startswith("cs")
   LL_ADC_INJ_SetSequencerRanks(adc, /*@ "LL_ADC_INJ_RANK_" ~ loop.index @*/, /*@ "LL_ADC_CHANNEL_" ~ ch[0] @*/);
   //@% endfor
-  //Start conversion in software
-  for (int i = 0; i < sample_count; i++) {
+  for (uint32_t i = 0; i < sample_count; i++) {
+    LL_ADC_ClearFlag_JEOS(adc);
     LL_ADC_INJ_StartConversionSWStart(adc);
     //Read here and accumulate
     while (!LL_ADC_IsActiveFlag_JEOS(adc)) {}
-    //@% for phase, adc in inst.analog.inj.items() if phase.startswith("cs")
+    //@% for phase, ch in inst.analog.inj.items() if phase.startswith("cs")
     calibration_sum[/*@ loop.index0 @*/] += LL_ADC_INJ_ReadConversionData12(adc, /*@ "LL_ADC_INJ_RANK_" ~ loop.index @*/);
     //@% endfor
   }
-  //@% for phase, adc in inst.analog.inj.items() if phase.startswith("cs")
+  //@% for phase, ch in inst.analog.inj.items() if phase.startswith("cs")
   h->syncScale[/*@ "FdMc3pSync_Cs" ~ phase[2:] | upper @*/][1] = (calibration_sum[/*@ loop.index0 @*/] >> calibration_samples_log2);
   //@% endfor
-  //offset calibratin finished restore config we modified
+  // Restore the injected configuration before starting the timer.
   adc->CR1  = saved_cr1;
   adc->JSQR = saved_jsqr;
   adc->CR2  = saved_cr2;
-  //End of hardware specific code
   h->mode = FdMc3pMode_None;
   /*@ prefix -@*/ WriteFloat(h);
 }
@@ -373,7 +342,7 @@ void /*@ prefix -@*/ ReconfigurePwm(FdMc3pHandle* h) {
   TIM_TypeDef* tim = /*@ timName @*/;
   LL_TIM_SetAutoReload(tim, __LL_TIM_CALC_ARR(PeriphBusClk(tim), 1, h->config.pwm_hz));
   LL_TIM_OC_SetDeadTime(tim, (uint8_t)(__LL_TIM_CALC_DEADTIME(PeriphBusClk(tim), LL_TIM_GetClockDivision(tim), h->config.deadtime_ns)));
-  //GET TIMER MAX MAX VALUE TO BE USED FOR DUTY CALCULATION
+  // Cache the reload for duty calculation.
   h->maxTimer = LL_TIM_GetAutoReload(tim);
   h->maxDuty  = (uint16_t)((h->config.maxDuty) * 0x7FFF);
   h->minDuty  = (uint16_t)((h->config.minDuty) * 0x7FFF);
@@ -510,8 +479,7 @@ void /*@ prefix -@*/ ReadSync(FdMc3pHandle* h, void* data) {
   if (is_svm) {
     FdMc3pSvmData* svm = (FdMc3pSvmData*)data;
     //Read Current Sensors in the same order we put the rank
-    //@% if Mc3p.currentSensing.topology in ["threeShunt", "twoShunt", "twoInline"]
-    //@% for phase, adc in inst.analog.inj.items() if phase.startswith("cs")
+    //@% for phase, ch in inst.analog.inj.items() if phase.startswith("cs")
     svm->/*@ "c" ~ phase[2:] | upper ~ "_" -@*/ Q15 =
         ((int32_t)h->rankScale[/*@ loop.index @*/][0] *
          ((int32_t)LL_ADC_INJ_ReadConversionData12(adc, /*@ "LL_ADC_INJ_RANK_" ~ (loop.index + 1) @*/) -
@@ -522,8 +490,6 @@ void /*@ prefix -@*/ ReadSync(FdMc3pHandle* h, void* data) {
     //@% if Mc3p.currentSensing.topology in ["twoShunt", "twoInline"]
     svm->/*@ "c" ~ inst.csMissing[0] | upper ~ "_" -@*/ Q15 =
         -svm->/*@ "c" ~ inst.csFound[0] | upper ~ "_" -@*/ Q15 - svm->/*@ "c" ~ inst.csFound[1] | upper ~ "_" -@*/ Q15;
-    //@% endif
-    //@% elif Mc3p.currentSensing.topology == "singleShunt"
     //@% endif
     // Dead-time compensation
     PrvMc3p_DtcUpdatePolarity(h, svm->cU_Q15, 0);

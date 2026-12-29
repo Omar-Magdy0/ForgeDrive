@@ -12,9 +12,11 @@ FdDrv_Delay polls the shared counter. The [driver clock](../Drv.md#millisecond-c
 
 ## Timer
 
-[Timer.cpp](@${fdBase}$@/fdlib/driver/host/Timer.cpp) stores the rate per name. Enabling queues an event with a delay of `1000000000 / freq` whole nanoseconds. In internal mode the scheduler thread runs the callback outside its queue lock. While enabled, the callback schedules its successor **before** calling OnPeriod. Updating Frequency leaves an already queued deadline unchanged.
+[Timer.cpp](@${fdBase}$@/fdlib/driver/host/Timer.cpp) schedules one event per enabled instance. The first deadline is `1000000000 / freq` whole nanoseconds after enabling. Repeating the same enable state has no effect. Frequency changes preserve the pending deadline. After OnPeriod returns, the timer uses the current rate for the next interval.
 
-**Pending events survive disable.** The queued callback checks the enable flag only when rescheduling. It still calls OnPeriod. Repeated enables or disable followed by immediate re-enable can create multiple event chains. The rate and enabled flag are atomic. Serialize control operations because updating a flag and scheduling a callback are separate steps. OnChannel has no dispatch path here. See the [Timer contract](../Timer.md).
+Timer operations and OnPeriod share the recursive driver mutex. Disable invalidates the current generation. A pending event can remain in the queue until its deadline, when it exits without calling OnPeriod or scheduling a successor. Re-enabling starts a fresh interval. A disable from another thread waits for an executing callback to finish. A callback can disable itself and finish normally. The driver skips rescheduling that generation even if the callback re-enables the timer.
+
+Keep callbacks bounded and avoid waiting for another thread that needs the driver mutex. SilTick dispatches outside its queue lock. Internal mode uses its worker and external mode uses the caller of AdvanceExt. OnChannel has no host dispatch path. See the [Timer contract](../Timer.md).
 
 ## Usbxch
 

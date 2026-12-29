@@ -243,11 +243,9 @@ static uint8_t USBD_XCH_Init(USBD_HandleTypeDef *pdev, uint8_t cfgidx)
   USBD_XCH_HandleTypeDef *hxch = pdev->pClassData;
   USBD_LL_OpenEP(pdev, XCH_IN_EP, USBD_EP_TYPE_BULK, XCH_IN_MPS);
   USBD_LL_OpenEP(pdev, XCH_OUT_EP, USBD_EP_TYPE_BULK, XCH_OUT_MPS);
-  uint8_t *ptr; uint16_t size;
-  USBD_XCH_GetRxStorage(hxch->ctx, &ptr, &size);
-  hxch->rx_buf = ptr; hxch->rx_size = size;
-  USBD_LL_PrepareReceive(pdev, XCH_OUT_EP, ptr, size);
+  hxch->rx_armed = 0U;
   USBD_XCH_SetConfigured(hxch->ctx, 1U);
+  USBD_XCH_TryReceive(pdev);
   return (uint8_t)USBD_OK;
 }
 
@@ -263,8 +261,7 @@ static uint8_t USBD_XCH_DeInit(USBD_HandleTypeDef *pdev, uint8_t cfgidx)
   USBD_XCH_HandleTypeDef *hxch = pdev->pClassData;
   USBD_LL_CloseEP(pdev, XCH_IN_EP);
   USBD_LL_CloseEP(pdev, XCH_OUT_EP);
-  hxch->rx_buf = NULL;
-  hxch->rx_size = 0U;
+  hxch->rx_armed = 0U;
   USBD_XCH_SetConfigured(hxch->ctx, 0U);
   return (uint8_t)USBD_OK;
 }
@@ -437,20 +434,19 @@ static uint8_t USBD_XCH_IsoOutIncomplete(USBD_HandleTypeDef *pdev, uint8_t epnum
   */
 static uint8_t USBD_XCH_DataOut(USBD_HandleTypeDef *pdev, uint8_t epnum)
 {
-  //Recieve data
   USBD_XCH_HandleTypeDef *h = pdev->pClassData;
+  if (epnum != (XCH_OUT_EP & 0x7FU) || !h->rx_armed)
+  {
+    return (uint8_t)USBD_FAIL;
+  }
+  h->rx_armed = 0U;
   uint32_t received = USBD_LL_GetRxDataSize(pdev, XCH_OUT_EP);
-  //Recieve callback
-  USBD_XCH_RxComplete(h->ctx, h->rx_buf, received);
-  //Rearm
-  uint8_t *ptr; uint16_t size;
-  USBD_XCH_GetRxStorage(h->ctx, &ptr, &size);
-  h->rx_buf = ptr; h->rx_size = size;
-  USBD_LL_PrepareReceive(
-    pdev,
-    XCH_OUT_EP,
-    ptr,
-    size);
+  if (received > XCH_OUT_MPS)
+  {
+    return (uint8_t)USBD_FAIL;
+  }
+  USBD_XCH_RxComplete(h->ctx, h->rx_buf, (uint16_t)received);
+  USBD_XCH_TryReceive(pdev);
   return (uint8_t)USBD_OK;
 }
 
@@ -478,13 +474,26 @@ __weak void USBD_XCH_SetConfigured(void *ctx, uint8_t configured)
     (void)configured;
 }
 
-__weak void USBD_XCH_GetRxStorage(void *ctx,
-                                  uint8_t **ptr,
-                                  uint16_t *size)
+/* Called by the USB callback or by the foreground with interrupts masked.
+ * OTG FS rounds OUT transfers up to whole packets, even for length zero. */
+void USBD_XCH_TryReceive(USBD_HandleTypeDef *pdev)
+{
+  USBD_XCH_HandleTypeDef *h = pdev->pClassData;
+  if (h->rx_armed || USBD_XCH_RxAvailableSpace(h->ctx) < XCH_OUT_MPS)
+  {
+    return;
+  }
+  h->rx_armed = 1U;
+  if (USBD_LL_PrepareReceive(pdev, XCH_OUT_EP, h->rx_buf, XCH_OUT_MPS) != USBD_OK)
+  {
+    h->rx_armed = 0U;
+  }
+}
+
+__weak uint16_t USBD_XCH_RxAvailableSpace(void *ctx)
 {
     (void)ctx;
-    *ptr = NULL;
-    *size = 0;
+    return 0U;
 }
 
 __weak void USBD_XCH_RxComplete(void *ctx,

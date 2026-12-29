@@ -2,7 +2,7 @@
 #include "Timer.h"
 enum : uint32_t { TimerPeriod = 1, FrequencyChange, PeriodChange, ZeroPeriod, Stop, Restart, Terminal };
 static FdAtomicU32 periods = {0};
-static uint32_t    started, frequencyIdx, quietIdx, activeStep;
+static uint32_t    started, frequencyIdx, quietIdx, activeStep, rejectionIdx, rejectionResult;
 static bool        enabled;
 void               FdTimerInst_Event(Dut, OnPeriod)() { FdAtomicU32_FetchAdd(&periods, 1); }
 void               FdTimerInst_Event(Dut, OnChannel)(unsigned int) {}
@@ -15,6 +15,7 @@ void               PcdDeinit() {
 }
 static void Start(uint32_t rate, bool stopping) {
   frequencyIdx = EXPECTED("frequency_hz", rate, uint32_t(rate / 20));
+  if (testIdx == ZeroPeriod) rejectionIdx = EXPECTED("rejection_errors", uint32_t(0));
   if (stopping) quietIdx = EXPECTED("after_stop", uint32_t(0), int32_t(1));
   EEND();
   activeStep = testIdx;
@@ -50,7 +51,13 @@ void PcdLoop(uint32_t idx) {
     break;
   case ZeroPeriod:
     if (TEST("ZeroPeriod")) {
-      Fd::Dut::PeriodNs(0);
+      rejectionResult = 0;
+      rejectionResult += Fd::Dut::Init(0) != FdTimer_InvalidArgument;
+      rejectionResult += Fd::Dut::Frequency(0) != FdTimer_InvalidArgument;
+      rejectionResult += Fd::Dut::PeriodNs(0) != FdTimer_InvalidArgument;
+      rejectionResult += Fd::Dut::Init(1000000001U) != FdTimer_OutOfRange;
+      rejectionResult += Fd::Dut::Frequency(1000000001U) != FdTimer_OutOfRange;
+      rejectionResult += Fd::Dut::PeriodNs(1000000001U) != FdTimer_OutOfRange;
       Start(500, false);
     }
     break;
@@ -78,6 +85,7 @@ void PcdLoop(uint32_t idx) {
       enabled = false;
     }
     REPORT(frequencyIdx, count * 1000U / elapsed);
+    if (idx == ZeroPeriod) REPORT(rejectionIdx, rejectionResult);
     if (idx == Stop) {
       FdAtomicU32_Store(&periods, 0);
       started = FdDrv_TickMs();

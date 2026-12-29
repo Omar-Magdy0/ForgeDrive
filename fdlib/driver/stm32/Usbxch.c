@@ -9,6 +9,7 @@
  * Public API
  * =========================================================================== */
 static USBD_HandleTypeDef     hUsbDeviceFS;
+static void                   Usbxch_StartRx(FdUsbxchHandle* h);
 static void                   Usbxch_StartTx(FdUsbxchHandle* h);
 extern PCD_HandleTypeDef      hpcd;
 static USBD_XCH_HandleTypeDef s_usbxch;
@@ -29,6 +30,7 @@ void /*@ prefix -@*/ Init(FdUsbxchHandle* h) {
   memset(h, 0, sizeof(*h));
   /* --- Initialise ring buffers --- */
   FdCRing_Init(&h->tx, /*@ instPrefix -@*/ txBuf, sizeof(/*@ instPrefix -@*/ txBuf));
+  _Static_assert(/*@ inst.rxBufSz @*/ > XCH_OUT_MPS && /*@ inst.rxBufSz @*/ <= UINT16_MAX, "Usbxch RX ring must fit one OUT packet plus the sentinel");
   FdCRing_Init(&h->rx, /*@ instPrefix -@*/ rxBuf, sizeof(/*@ instPrefix -@*/ rxBuf));
   s_usbxch.ctx            = h;
   hUsbDeviceFS.pClassData = (void*)&s_usbxch;
@@ -75,6 +77,7 @@ uint32_t /*@ prefix -@*/ Clear(FdUsbxchHandle* h) {
     if (head >= h->tx.capacity) head -= h->tx.capacity;
   }
   FdAtomicU16_Store(&h->tx.head, (uint16_t)head);
+  if (h->flags & FdUsbxchFlags_Configured) USBD_XCH_TryReceive(&hUsbDeviceFS);
   FdDrv_AtomicEnd(irq);
   return 0;
 }
@@ -84,6 +87,7 @@ bool /*@ prefix -@*/ ReadReserve(FdUsbxchHandle* h, void** readptr1, uint16_t* c
 bool /*@ prefix -@*/ ReadCommit(FdUsbxchHandle* h, size_t len) {
   if (len > FdCRing_Size(&h->rx)) return false;
   FdCRing_ReadCommit(&h->rx, (uint16_t)len);
+  Usbxch_StartRx(h);
   return true;
 }
 /* ---------------------------------------------------------------------------
@@ -104,6 +108,7 @@ uint32_t /*@ prefix -@*/ Read(FdUsbxchHandle* h, unsigned char* data, uint32_t l
       total += copy_from_second;
     }
     FdCRing_ReadCommit(&h->rx, (uint16_t)total);
+    Usbxch_StartRx(h);
   }
   return total;
 }
@@ -125,6 +130,7 @@ bool /*@ prefix -@*/ Connected(FdUsbxchHandle* h) {
  * Update – periodic housekeeping (call from main/super-loop)
  * --------------------------------------------------------------------------- */
 void /*@ prefix -@*/ Update(FdUsbxchHandle* h) {
+  Usbxch_StartRx(h);
   /* Start IN transfer for EP1 if data is pending */
   if (!(h->flags & FdUsbxchFlags_TxBusy) && FdCRing_Size(&h->tx) > 0) Usbxch_StartTx(h);
 }
@@ -158,26 +164,22 @@ void USBD_XCH_SetConfigured(void* ctx, uint8_t configured) {
   h->rxToRelease = 0;
   h->flags       = configured ? FdUsbxchFlags_Configured : FdUsbxchFlags_None;
 }
-void USBD_XCH_GetRxStorage(void* ctx, uint8_t** ptr, uint16_t* size) {
+static void Usbxch_StartRx(FdUsbxchHandle* h) {
+  const FdDrvAtomicState irq = FdDrv_AtomicStart();
+  if (h->flags & FdUsbxchFlags_Configured) USBD_XCH_TryReceive(&hUsbDeviceFS);
+  FdDrv_AtomicEnd(irq);
+}
+uint16_t USBD_XCH_RxAvailableSpace(void* ctx) {
   FdUsbxchHandle* h = ctx;
-  void *          r1, *r2;
-  uint16_t        c1, c2;
-  uint16_t        fs = FdCRing_Free(&h->rx);
-  if (fs == 0U) {
-    *ptr  = NULL;
-    *size = 0U;
-    return;
-  }
-  if (!FdCRing_WriteReserve(&h->rx, fs, &r1, &c1, &r2, &c2)) {
-    *ptr  = NULL;
-    *size = 0U;
-    return;
-  }
-  *ptr  = r1;
-  *size = c1;
+  return FdCRing_Free(&h->rx);
 }
 void USBD_XCH_RxComplete(void* ctx, uint8_t* rx_buf, uint16_t size) {
   FdUsbxchHandle* h = ctx;
+  void *          first, *second;
+  uint16_t        a, b;
+  if (!size || !FdCRing_WriteReserve(&h->rx, size, &first, &a, &second, &b)) return;
+  memcpy(first, rx_buf, a);
+  if (b) memcpy(second, rx_buf + a, b);
   FdCRing_WriteCommit(&h->rx, size);
 }
 void USBD_XCH_TxComplete(void* ctx) {

@@ -14,14 +14,14 @@ Each entry in `Mc3p.instances` combines an instance name with the following grou
 | `analog.bg`, `dma.bg` | Regular scan entries in conversion order and a (DMA resource, priority) pair interpreted by the [platform generator](../../../../fdlib/driver/stm32/Gen/Gen.py). Keep the count within the eight-entry buffer. |
 | `irq.sync`, `irq.tim`, `irq.bg` | Priorities for ADC, timer update and background DMA. Check the generated vector bindings. |
 
-For example, `"csu": (6, 15)` in the injected map selects ADC channel 6 with a requested 15-cycle sampling time. This fragment does not establish a valid pin or sampling time for a given device.
+The STM32F401 configurations use TIM1, ADC1 and DMA2 stream 0 channel 0. FDGEN also accepts DMA2 stream 4 channel 0. It rejects other timer and ADC selections, missing phase inputs, unsupported topologies and background maps outside 1 through 8 entries. Check board wiring against the declared pins. ForgeDriveMC maps PA5 to current U, PA6 to temperature and PA7 to the potentiometer.
 
 ## Timing and measurement paths
 
 - **PWM** uses a center-aligned timer and OC4 reference for TRGO. Phase duties are clamped to the cached bounds, multiplied by the auto-reload value and shifted right by 15. ReconfigurePwm refreshes the timer period, deadtime, cached bounds and compensation magnitude. It does not recompute the current threshold.
 - **Synchronized scans** use a rising injected trigger. The ADC handler clears the completion flag and calls OnSyncScan. Rank 1 provides bus voltage. SVM reads phase currents from following ranks. Trap reads back EMF from rank 2 and bus current from rank 3. Match the destination to the completed conversion before changing modes.
-- **Background scans** are software-started regular conversions. The intended path uses circular halfword DMA into bgData and calls OnBgScan on transfer completion. Review the DMA issue below before use. Both callbacks execute in interrupt context.
-- **Offset calibration** temporarily disables injected completion interrupts and external triggering, polls software conversions and averages 2 raised to `currentSensing.calSplLog2` samples (default exponent 10). It updates current offsets, restores ADC registers and requests Float. The completion wait has no timeout.
+- **Background scans** are software-started regular conversions. Circular halfword DMA writes one scan into bgData in map order and calls OnBgScan on transfer completion. Before enabling the stream the driver checks the destination register against the address of the first element and the transfer count against the scan length. Both callbacks execute in interrupt context.
+- **Offset calibration** runs before timer startup when offsetCalib is enabled. It polls software conversions of the configured current channels and averages 2 raised to `currentSensing.calSplLog2` samples (default exponent 10). It updates current offsets, restores ADC registers and requests Float. The completion wait has no timeout.
 
 ## Scaling and reconstruction
 
@@ -37,13 +37,19 @@ Check coefficient and result ranges before use. Storage narrows to signed 16 bit
 
 For `twoShunt` and `twoInline`, supply exactly two of `csu`, `csv`, `csw`. SVM derives the missing current as the negative sum of the measured pair. For trap operation the generator prefers the low-side conducting phase with reversed sign, then the complementary phase with positive sign. The floating phase identifies the intended back-EMF input.
 
-## Implementation gaps to verify
+For `threeShunt`, supply all three phase currents. SVM reads all three in injected map order. Trap uses the low-side phase with reversed sign. The STM32 generator rejects `singleShunt` and `inline`.
 
-| Observation | Consequence |
+## Conversion order and timing
+
+The driver samples VREFINT before enabling regular DMA requests. It configures both sequencers with the ADC disabled, then runs optional offset calibration. The initial synchronized sequence uses the SVM layout. The driver starts TIM1 only after the ranks and scales are ready.
+
+| Scan | Rank order |
 |---|---|
-| The DMA memory argument casts `h->bgData[0]` to an integer, using the first sample value instead of the buffer address. | The generated destination can be invalid. Treat background DMA as unverified and resolve the address before enabling it. |
-| TrapSector copies the floating phase's scale but programs rank 3 for current without selecting the corresponding rank 2 voltage channel. | Back EMF can come from a stale channel. Verify the rank mapping across all six sectors. |
-| The injected trigger explicitly names TIM1 TRGO. Both mode setup paths select four ranks even when fewer are assigned. | Changing the PWM timer alone does not retarget the trigger. Inspect the full sequence and conversion time. |
-| The single-shunt SVM reconstruction branch is empty. Calibration references `csFound`, derived only for the two-sensor paths. Background DMA variables depend on a nonempty background map. | Do not infer support for every topology or an empty background list. Generate and inspect each configuration independently. |
+| SVM | Bus voltage followed by the two or three configured currents in map order |
+| Trap | Bus voltage, floating phase voltage, signed conducting phase current |
+| Offset calibration | Only the configured currents in map order |
+| Background | One to eight channels in map order |
 
-Check [platform generation](STM32.md), actual timer and ADC routing, scale polarity, callback timing and background memory ownership before claiming target conformance.
+For the U/W fixture, the six trap sectors select W, V, U, W, V, U for back EMF and +U, −W, −W, −U, −U, +W for current. Each sector refreshes both the channel and its coefficient. A return to SVM restores the current sequence.
+
+With the 84 MHz APB2 clock and divide-by-four setting, ADC1 runs at 21 MHz. At 15 sampling cycles plus 12 conversion cycles per rank, three ranks take about 3.86 µs and four take about 5.14 µs. The 20 kHz PWM period is 50 µs. These estimates exclude trigger latency, regular scan interference and interrupt execution. Verify the sampling window, polarity and callback timing on the board. Change sectors between completed scans and the next rising trigger.

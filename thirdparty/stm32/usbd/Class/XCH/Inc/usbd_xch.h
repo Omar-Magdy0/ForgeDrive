@@ -82,13 +82,14 @@ extern USBD_ClassTypeDef USBD_XCH;
 
 typedef struct 
 {
-    uint8_t *rx_buf;
-    uint16_t rx_size;
+    uint8_t rx_buf[XCH_OUT_MPS];
+    uint8_t rx_armed;
     void* ctx;
 }USBD_XCH_HandleTypeDef;
 
 void USBD_XCH_SetConfigured(void *ctx, uint8_t configured);
-void USBD_XCH_GetRxStorage(void *ctx, uint8_t **ptr, uint16_t *size);
+uint16_t USBD_XCH_RxAvailableSpace(void *ctx);
+void USBD_XCH_TryReceive(USBD_HandleTypeDef *pdev);
 void USBD_XCH_RxComplete(void *ctx, uint8_t *rx_buf, uint16_t size);
 void USBD_XCH_TxComplete(void *ctx);
 uint8_t USBD_XCH_Transmit(USBD_HandleTypeDef *pdev, uint8_t *buf, uint16_t len);

@@ -162,8 +162,10 @@ static inline void /*@ prefix -@*/ Init(FdMc3pHandle* h) {
   h->sectorLast = FdMc3pSector_Float;
   h->mode       = FdMc3pMode_None;
   /*@ prvPrefix -@*/ HwInit(h);
+  //@% if device.platform != "stm32"
   if (h->config.offsetCalib) /*@ prvPrefix -@*/
     OffsetCalib(h);
+  //@% endif
 }
 void /*@ prefix -@*/               ReconfigurePwm(FdMc3pHandle* h);
 void /*@ prefix -@*/               BgStartConv(FdMc3pHandle* h);
