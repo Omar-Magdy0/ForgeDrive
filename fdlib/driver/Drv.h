@@ -11,7 +11,10 @@ extern "C" {
 /*@ "#define FDDRV_PLATFORM_" ~ device.platform | upper @*/
 /*@ "#define FDDRV_FAMILY_" ~ device.family | upper @*/
 /*@ "#define FDDRV_DEVICE_CPUCORE_" ~ device.cpuCore | upper @*/
-#if defined(DWT) && defined(DWT_CTRL_CYCCNTENA_Msk) && defined(CoreDebug_DEMCR_TRCENA_Msk)
+// Use the generated target, independent of CMSIS include order.
+#if defined(FDDRV_PLATFORM_STM32) && (defined(FDDRV_DEVICE_CPUCORE_CORTEX_M3) || \
+                                     defined(FDDRV_DEVICE_CPUCORE_CORTEX_M4) || \
+                                     defined(FDDRV_DEVICE_CPUCORE_CORTEX_M7))
 #define FDDRV_CCNT_AVAILABLE 1
 #else
 #define FDDRV_CCNT_AVAILABLE 0

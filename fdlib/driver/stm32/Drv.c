@@ -36,7 +36,11 @@ uint32_t FdDrv_CCnt(void) {
 #endif
 }
 uint32_t FdDrv_CCntFreq(void) {
+#if FDDRV_CCNT_AVAILABLE
   return FD_CPU_CLK;
+#else
+  return 0;
+#endif
 }
 FdDrvAtomicState FdDrv_AtomicStart(void) {
   uint32_t primask = __get_PRIMASK();

@@ -22,6 +22,32 @@ class FdgenTests(unittest.TestCase):
     subprocess.run([PythonExe, Root / "fdlib/driver/Gen/Gen.py", path, "-d", dev, "-o", self.out], check=True)
     return json.loads((self.out / ".fd_manifest").read_text())
 
+  def testCycleCounterCapability(self):
+    self.assertEqual(self.Generate("drvCfg = {}")["error"], [])
+    cmsis = Root / "thirdparty/CMSIS"
+    flags = ["-mthumb", "-I", self.out, "-I", Root / "fdlib/fd", "-I", cmsis / "Core/Include",
+             "-I", cmsis / "Device/ST/STM32F4xx/Include"]
+    header = self.out / "Drv.h"
+    original = header.read_text()
+    for core, device, expected in (("cortex-m4", "stm32f401xc.h", 1), ("cortex-m0plus", "core_cm0plus.h", 0)):
+      # The checkout has no M0+ board package. Substitute only the generated core ID.
+      header.write_text(original.replace("#define FDDRV_DEVICE_CPUCORE_CORTEX_M4",
+                                         "#define FDDRV_DEVICE_CPUCORE_" + core.upper().replace("-", "_")))
+      for order in (("Drv.h", device), (device, "Drv.h")):
+        source = "typedef int IRQn_Type;\n#define __NVIC_PRIO_BITS 2\n" if expected == 0 else ""
+        source += "".join(f'#include "{name}"\n' for name in order)
+        source += f"static_assert(FDDRV_CCNT_AVAILABLE == {expected});\n"
+        subprocess.run(["arm-none-eabi-g++", *flags, f"-mcpu={core}", "-std=c++17", "-x", "c++",
+                        "-c", "-", "-o", self.root / "caller.o"], input=source, text=True, check=True)
+    # Cross-compile the actual unavailable implementation without F4 peripheral definitions.
+    driver = (self.out / "Drv.c").read_text()
+    counter = driver[driver.index("void  FdDrv_CCntInit"):driver.index("FdDrvAtomicState FdDrv_AtomicStart")]
+    subprocess.run(["arm-none-eabi-gcc", *flags, "-mcpu=cortex-m0plus", "-x", "c", "-c", "-",
+                    "-o", self.root / "counter.o"], input=source.split("static_assert")[0] + counter, text=True, check=True)
+    self.assertEqual(self.Generate("drvCfg = {}", "host")["error"], [])
+    subprocess.run(["cc", "-I", self.out, "-I", Root / "fdlib/fd", "-x", "c", "-fsyntax-only", "-"],
+                   input='#include "Drv.h"\n_Static_assert(!FDDRV_CCNT_AVAILABLE, "host");\n', text=True, check=True)
+
   def testStm32UsbReceive(self):
     cfg = (Root / "Dvp/platform/stm32/FdDrvCfg.py").read_text() + "\ndrvCfg = IoPort"
     self.assertEqual(self.Generate(cfg)["error"], [])

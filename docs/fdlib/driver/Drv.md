@@ -80,7 +80,7 @@ A reader needing a coherent pair must protect the entire read as well. This exam
 
 ## Cycle measurements
 
-Check `FDDRV_CCNT_AVAILABLE` and a nonzero frequency. A zero reading by itself can also mean reset or wrap. With a stable clock and fewer than 2³² elapsed cycles, unsigned subtraction handles a counter crossing zero. Convert using a wide intermediate, for example `uint64_t(elapsed) * 1000000 / frequency` for whole microseconds. Include read overhead when interpreting short intervals.
+Check `FDDRV_CCNT_AVAILABLE` and a nonzero frequency. The default unavailable path leaves initialization empty and returns zero for both count and frequency. A zero reading by itself can also mean reset or wrap. With a stable clock and fewer than 2³² elapsed cycles, unsigned subtraction handles a counter crossing zero. Convert using a wide intermediate, for example `uint64_t(elapsed) * 1000000 / frequency` for whole microseconds. Include read overhead when interpreting short intervals.
 
 ## Verification
 

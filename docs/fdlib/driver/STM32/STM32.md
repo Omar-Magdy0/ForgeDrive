@@ -22,9 +22,11 @@ The generated [System.c](@${fdBase}$@/fdlib/driver/stm32/System.c) overrides STâ
 
 Start the driver tick producer before USB initialization or any HAL operation that uses a timeout. HAL_IncTick updates STâ€™s separate counter and cannot advance these waits. Keep the producer runnable during HAL calls.
 
-[AtomicStart](../Drv.md#critical-sections) saves PRIMASK, disables interrupts and restores the saved mask on exit. Keep sections short and nested in reverse acquisition order. Interrupt masking does not stop DMA. For cycle measurements, check `FDDRV_CCNT_AVAILABLE` before using the DWT counter. The count can return zero even when the frequency function returns the CPU clock.
+[AtomicStart](../Drv.md#critical-sections) saves PRIMASK, disables interrupts and restores the saved mask on exit. Keep sections short and nested in reverse acquisition order. Interrupt masking does not stop DMA. For cycle measurements, check `FDDRV_CCNT_AVAILABLE` before using the DWT counter.
 
-The availability macro is evaluated when Drv.h is first included. The current Drv.c includes it before the device header. Check whether the compiler already sees the CMSIS DWT definitions. When available, CCntInit resets and enables CYCCNT.
+Drv.h selects DWT cycle counting from the generated STM32 Cortex-M3, M4 or M7 target. CMSIS include order has no effect. CCntInit enables tracing, resets CYCCNT and enables counting. CCntFreq returns SystemCoreClock in Hz. The STM32F401XC default clock setup selects the HSE-fed PLL and sets SystemCoreClock to 84 MHz. On other cores initialization is a no-op and both reads return zero.
+
+On the board, initialize the counter after clock setup, sample it twice around a known interval and compare the unsigned difference against the clock frequency. Record the actual clock source, frequency and count delta.
 
 ## Timer
 
