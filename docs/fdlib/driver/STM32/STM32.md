@@ -8,6 +8,10 @@ The STM32 backend specializes [portable operations](../index.md) using device me
 2. Platform helpers expose resource information to Jinja. Templates such as [Mc3p.c](../../../../fdlib/driver/stm32/Mc3p.c) request clocks, interrupt priorities and handler bindings through FDGEN directives.
 3. STM32 registers `CLK_EN`, `IRQ_EN` and `IRQ_BIND` with the [common scanner](../index.md#post-render-directives). After rendering, `EmitGpio` appends GPIO setup to `System.c` so the scan includes its clock requests. STM32 keeps the lowest numeric priority for each IRQ. `EmitSystem` writes clock enables, NVIC setup and one vector per IRQ with callbacks in discovery order. Inspect the generated [system layer](../../../../fdlib/driver/stm32/System.c) alongside each peripheral implementation. Check interrupt vectors, shared IRQ dispatch, GPIO alternate functions and DMA request routing against the selected device.
 
+[Resource collection](@${fdBase}$@/fdlib/driver/Gen/Drv.py) tracks each peripheral's physical pins. The generated system setup configures those pins and their alternate functions. [Gpio](../Gpio.md) claims pins for application I/O. Dedicated drivers claim their own pins directly.
+
+The STM32 generator validates EXTI line ownership independently of physical pin ownership. [Gpio](../Gpio.md), [Hall](../Hall.md) and [Encoder](../Encoder.md) use the same [EXTI template](@${fdBase}$@/fdlib/driver/stm32/Gen/Exti.j2) for routing, masking and acknowledgment. Each handler checks its enabled pending bits and clears only those bits. Hall samples its ports and the encoder samples its counter under the interrupt guard. Callbacks run after the guard restores the previous interrupt mask. FDGEN emits direct calls in the shared vector.
+
 GPIO speed and DMA priority use `low`, `medium`, `high` or `veryHigh`. The STM32F4 backend emits `LL_GPIO_SPEED_FREQ_VERY_HIGH` for GPIO and `LL_DMA_PRIORITY_VERYHIGH` for DMA. Keep hardware identifiers such as `AF10_PP` and `DMA1_STREAM0_CH1` unchanged.
 
 ## Drv

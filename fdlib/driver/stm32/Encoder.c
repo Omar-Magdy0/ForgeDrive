@@ -1,6 +1,6 @@
 #include "Encoder.h"
 #include "stm32/*@ device.family @*/xx.h"
-//@% from "Gen/Exti.j2" import Route
+//@% from "Gen/Exti.j2" import Route, ChangeMask, Acknowledge
 //@% for inst in Encoder.instances
 //@% set prefix = "FdEncoder_" ~ inst.name ~ "_"
 //@% set timer = "TIM" ~ inst.tim
@@ -30,7 +30,7 @@ void /*@ prefix -@*/ Init(FdEncoderHandle* h) {
   tim->CR1 = TIM_CR1_CEN;
 //@% if inst.index
   const uint32_t mask = /*@ prefix -@*/ Mask;
-  /*@ Route(inst, "z", inst.irq.index, prefix ~ "Irq", "rising") @*/
+/*@ Route(inst, "z", inst.irq.index, prefix ~ "Irq", "rising") @*/
   h->enabled = true;
   EXTI->IMR |= mask;
 //@% endif
@@ -64,10 +64,8 @@ bool /*@ prefix -@*/ IndexEvent(FdEncoderHandle* h, bool enable) {
   const uint32_t mask = /*@ prefix -@*/ Mask;
   const bool active = h->active;
   if (active && enable != h->enabled) {
-    EXTI->IMR &= ~mask;
-    EXTI->PR = mask;
     h->enabled = enable;
-    if (enable) EXTI->IMR |= mask;
+/*@ ChangeMask("mask", "enable") @*/
   }
   FdDrv_AtomicEnd(lock);
   return active;
@@ -80,13 +78,7 @@ bool /*@ prefix -@*/ IndexEvent(FdEncoderHandle* h, bool enable) {
 //@% if inst.index
 
 void /*@ prefix -@*/ Irq(void) {
-  const FdDrvAtomicState lock = FdDrv_AtomicStart();
-  const uint32_t pending = EXTI->PR & EXTI->IMR & /*@ prefix -@*/ Mask;
-  if (!pending) {
-    FdDrv_AtomicEnd(lock);
-    return;
-  }
-  EXTI->PR = pending;
+/*@ Acknowledge(prefix ~ "Mask") @*/
   const uint16_t position = /*@ timer @*/->CNT + /*@ inst.name @*/.offset;
   FdDrv_AtomicEnd(lock);
   /*@ prefix -@*/ OnIndex(position);

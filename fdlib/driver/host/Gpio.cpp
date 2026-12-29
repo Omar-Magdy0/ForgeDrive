@@ -1,4 +1,5 @@
 #include "Gpio.h"
+//@% from "Gen/Input.j2" import UpdateInput
 //@% for inst in Gpio.instances
 //@% set prefix = "FdGpio_" ~ inst.name ~ "_"
 //@% set initial = "true" if inst.initial else "false"
@@ -72,11 +73,18 @@ bool /*@ prefix -@*/ Input(FdGpioHandle* h, bool high) {
   (void)high;
   return false;
 //@% else
-  Fd::AtomicGuard guard;
-  if (h->level == high) return true;
-  h->level = high;
-//@% if inst.trigger != "none"
-  if (h->enabled/*@% if inst.trigger == "rising" %@*/ && high/*@% elif inst.trigger == "falling" %@*/ && !high/*@% endif %@*/) /*@ prefix -@*/ OnChange();
+//@% if inst.trigger == "none"
+/*@ UpdateInput("level", "high") | trim | indent(2, true) @*/
+//@% else
+//@% call UpdateInput("level", "high")
+//@% if inst.trigger == "rising"
+  if (high) /*@ prefix -@*/ OnChange();
+//@% elif inst.trigger == "falling"
+  if (!high) /*@ prefix -@*/ OnChange();
+//@% else
+  /*@ prefix -@*/ OnChange();
+//@% endif
+//@% endcall
 //@% endif
   return true;
 //@% endif

@@ -1,0 +1,12 @@
+//@# The caller supplies the notification for a changed level or packed input sample.
+//@% macro UpdateInput(field, value)
+  Fd::AtomicGuard guard;
+  const auto previous = h->/*@ field @*/;
+  if (previous == /*@ value @*/) return true;
+  h->/*@ field @*/ = /*@ value @*/;
+//@% if caller is defined
+  if (h->enabled) {
+    /*@ caller() | trim @*/
+  }
+//@% endif
+//@% endmacro

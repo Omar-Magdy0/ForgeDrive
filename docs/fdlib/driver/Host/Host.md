@@ -10,6 +10,10 @@ The [host generator](../../../../fdlib/driver/host/Gen/Gen.py) adds simulation h
 
 FdDrv_Delay polls the shared counter. The [driver clock](../Drv.md#millisecond-clock) advances only on explicit increments. The optional [SysTick backend](@${fdBase}$@/fdlib/driver/host/Systick.cpp) schedules each interval using SilTick.RegisterEvent. Stopping invalidates queued events so an immediate restart cannot deliver an old callback. The callback runs under the recursive driver mutex. INTERNAL mode runs them on the existing worker. EXTERNAL mode runs them on the caller of AdvanceExt, so pausing simulation also pauses deadlines based on those events. The weak cycle-counter implementations return zero for both count and frequency. An override must establish a consistent counter and clock before using it for measurement.
 
+## Digital inputs
+
+[Gpio](../Gpio.md) and [Hall](../Hall.md) use the [Host input template](@${fdBase}$@/fdlib/driver/host/Gen/Input.j2) to update their own stored samples under the recursive driver guard. Unchanged samples produce no callback. Each driver selects its notification and arguments. Hall accepts all three bits in one injection. [Encoder](../Encoder.md) simulates decoded motion and explicit index pulses. Each pulse can trigger an event independently of the previous pulse.
+
 ## Timer
 
 [Timer.cpp](@${fdBase}$@/fdlib/driver/host/Timer.cpp) derives counts from SilTick nanoseconds divided by prescaler plus one. It schedules the next wrap or enabled match. Update-only instances retain their pending deadline on frequency changes and start a fresh interval on restart. Mixed instances reset phase on frequency changes and resume a stopped count. Reconfiguration invalidates obsolete queue entries.

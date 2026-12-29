@@ -1,6 +1,6 @@
 #include "Hall.h"
 #include "stm32/*@ device.family @*/xx.h"
-//@% from "Gen/Exti.j2" import Route
+//@% from "Gen/Exti.j2" import Route, ChangeMask, Acknowledge
 //@% for inst in Hall.instances
 //@% set prefix = "FdHall_" ~ inst.name ~ "_"
 FdHallHandle /*@ inst.name @*/;
@@ -17,7 +17,7 @@ uint8_t /*@ prefix -@*/ Read(FdHallHandle* h) {
 void /*@ prefix -@*/ Init(FdHallHandle* h) {
   const FdDrvAtomicState lock = FdDrv_AtomicStart();
   const uint32_t mask = /*@ prefix -@*/ Mask;
-  /*@ Route(inst, "abc", inst.irq.hall, prefix ~ "Irq") @*/
+/*@ Route(inst, "abc", inst.irq.hall, prefix ~ "Irq") @*/
   h->previous = /*@ prefix -@*/ Read(h);
   h->enabled = true;
   EXTI->IMR |= mask;
@@ -28,13 +28,10 @@ void /*@ prefix -@*/ ChangeEvent(FdHallHandle* h, bool enable) {
   const FdDrvAtomicState lock = FdDrv_AtomicStart();
   const uint32_t mask = /*@ prefix -@*/ Mask;
   if (enable != h->enabled) {
-    EXTI->IMR &= ~mask;
-    EXTI->PR = mask;
     h->enabled = enable;
-    if (enable) {
-      h->previous = /*@ prefix -@*/ Read(h);
-      EXTI->IMR |= mask;
-    }
+//@% call ChangeMask("mask", "enable")
+    h->previous = /*@ prefix -@*/ Read(h);
+//@% endcall
   }
   FdDrv_AtomicEnd(lock);
 }
@@ -45,13 +42,7 @@ void /*@ prefix -@*/ Deinit(FdHallHandle* h) {
 
 void /*@ prefix -@*/ Irq(void) {
   FdHallHandle* h = &/*@ inst.name @*/;
-  const FdDrvAtomicState lock = FdDrv_AtomicStart();
-  const uint32_t pending = EXTI->PR & EXTI->IMR & /*@ prefix -@*/ Mask;
-  if (!pending) {
-    FdDrv_AtomicEnd(lock);
-    return;
-  }
-  EXTI->PR = pending;
+/*@ Acknowledge(prefix ~ "Mask") @*/
   const uint8_t previous = h->previous;
   const uint8_t current = /*@ prefix -@*/ Read(h);
   h->previous = current;

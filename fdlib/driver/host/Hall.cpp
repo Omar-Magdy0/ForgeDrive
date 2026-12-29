@@ -1,4 +1,5 @@
 #include "Hall.h"
+//@% from "Gen/Input.j2" import UpdateInput
 //@% for inst in Hall.instances
 //@% set prefix = "FdHall_" ~ inst.name ~ "_"
 FdHallHandle /*@ inst.name @*/;
@@ -23,10 +24,9 @@ void /*@ prefix -@*/ Deinit(FdHallHandle* h) {
 
 bool /*@ prefix -@*/ Input(FdHallHandle* h, uint8_t state) {
   if (state > 7) return false;
-  Fd::AtomicGuard guard;
-  const uint8_t previous = h->state;
-  h->state = state;
-  if (h->enabled && previous != state) /*@ prefix -@*/ OnChange(previous, state);
+//@% call UpdateInput("state", "state")
+  /*@ prefix -@*/ OnChange(previous, state);
+//@% endcall
   return true;
 }
 //@% endfor

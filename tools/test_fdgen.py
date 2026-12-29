@@ -109,6 +109,8 @@ drvCfg = {key: drvCfg[key] for key in ("Hall", "Encoder")}
     manifest = self.Generate(cfg)
     self.assertEqual(manifest["error"], [])
     device = manifest["device"]
+    self.assertFalse((self.out / "Gpio.h").exists())
+    self.assertNotIn("FdGpio", (self.out / "Hall.c").read_text() + (self.out / "Encoder.c").read_text())
     self.assertEqual(device["irqBind"]["EXTI9_5"], ["FdEncoder_Shaft_Irq", "FdHall_Rotor_Irq"])
     self.assertEqual(device["irqEn"]["EXTI9_5"], 1)
     self.assertIn("TIM2", device["clkEn"])
@@ -707,11 +709,14 @@ drvCfg = {key: defaults[key] for key in ("Hall", "Encoder")}
 encoder = drvCfg["Encoder"]["instances"][0]
 encoder.update(name="Shaft")
 encoder["gpio"]["z"] = ("B", 8, "IN", None, "low")
+drvCfg["Gpio"] = {"instances": [dict(name="Limit", gpio={"pin": ("B", 9, "IN", None, "low")},
+                                     trigger="falling", irq={"gpio": 2})]}
 """)
     fixture = """
 #include <assert.h>
 #include "Hall.h"
 #include "Encoder.h"
+#include "Gpio.h"
 static struct { unsigned PR, IMR, RTSR, FTSR, EMR; } exti;
 static struct { unsigned IDR; } gpio;
 static struct { unsigned CNT; } timer;
@@ -722,14 +727,25 @@ static struct { unsigned EXTICR[4]; } config;
 #define SYSCFG (&config)
 FdDrvAtomicState FdDrv_AtomicStart(void) { return 0; }
 void FdDrv_AtomicEnd(FdDrvAtomicState state) {}
-static unsigned changes, indices;
+static unsigned changes, indices, limits, pending;
+static void ApplyAck(unsigned mask) {
+  assert(exti.PR == mask);
+  pending &= ~mask;
+  exti.PR = pending;
+}
+void FdGpioInst_Event(Limit, OnChange)(void) {
+  ++limits;
+  ApplyAck(0x200);
+}
 void FdHallInst_Event(Dut, OnChange)(uint8_t previous, uint8_t current) {
-  assert(exti.PR == 0x60 && previous == 1 && current == 7);
+  assert(previous == 1 && current == 7);
   ++changes;
+  ApplyAck(0x60);
 }
 void FdEncoderInst_Event(Shaft, OnIndex)(uint16_t position) {
-  assert(exti.PR == 0x100 && position == 3);
+  assert(position == 3);
   ++indices;
+  ApplyAck(0x100);
 }
 """
     hall = (self.out / "Hall.c").read_text()
@@ -737,24 +753,27 @@ void FdEncoderInst_Event(Shaft, OnIndex)(uint16_t position) {
     fixture += hall[hall.index("FdHallHandle Dut;"):]
     fixture += encoder[encoder.index("FdEncoderHandle Shaft;"):encoder.index("void FdEncoder_Shaft_Init")]
     fixture += encoder[encoder.index("void FdEncoder_Shaft_Irq"):]
+    gpio = (self.out / "Gpio.c").read_text()
+    fixture += gpio[gpio.index("FdGpioHandle Limit;"):]
+    system = (self.out / "System.c").read_text()
+    fixture += system[system.index("void EXTI9_5_IRQHandler(void)"):]
     fixture += """
 int main(void) {
   gpio.IDR = 0x80;
   FdHallInst_Init(Dut);
   assert(exti.IMR == 0xe0 && exti.RTSR == 0xe0 && exti.FTSR == 0xe0);
   assert(exti.PR == 0xe0 && FdHallInst_Read(Dut) == 1 && changes == 0);
+  FdGpioInst_Init(Limit);
   exti.IMR |= 0x100;
-  exti.PR = 0x160;
+  pending = exti.PR = 0x760;
   gpio.IDR = 0xe0;
-  FdHall_Dut_Irq();
-  assert(changes == 1 && exti.PR == 0x60);
-  exti.PR = 0x100; // Apply write-one-to-clear to the original pending bits.
-  FdHall_Dut_Irq();
-  assert(exti.PR == 0x100 && changes == 1);
   timer.CNT = 5;
   Shaft.offset = 65534;
-  FdEncoder_Shaft_Irq();
-  assert(indices == 1 && exti.PR == 0x100);
+  EXTI9_5_IRQHandler();
+  assert(changes == 1 && indices == 1 && limits == 1 && exti.PR == 0x400);
+  EXTI9_5_IRQHandler();
+  assert(changes == 1 && indices == 1 && limits == 1 && exti.PR == 0x400);
+  FdGpioInst_Deinit(Limit);
   exti.PR = 0x20;
   FdHall_Dut_Irq();
   assert(changes == 1 && exti.PR == 0x20);

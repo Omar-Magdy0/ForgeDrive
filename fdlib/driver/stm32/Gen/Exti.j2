@@ -23,3 +23,30 @@
 //@% endif
   EXTI->PR = mask;
 //@% endmacro
+
+//@% macro MaskAndClear(mask)
+  EXTI->IMR &= ~/*@ mask @*/;
+  EXTI->PR = /*@ mask @*/;
+//@% endmacro
+
+//@# Call with the driver guard held. Sample a new baseline before unmasking if needed.
+//@% macro ChangeMask(mask, enable)
+/*@ MaskAndClear(mask) | indent(2, true) @*/
+    if (/*@ enable @*/) {
+//@% if caller is defined
+/*@ caller() | trim | indent(6, true) @*/
+//@% endif
+      EXTI->IMR |= /*@ mask @*/;
+    }
+//@% endmacro
+
+//@# Leave the guard held for the driver's sample. Only acknowledge owned, enabled lines.
+//@% macro Acknowledge(mask)
+  const FdDrvAtomicState lock = FdDrv_AtomicStart();
+  const uint32_t pending = EXTI->PR & EXTI->IMR & /*@ mask @*/;
+  if (!pending) {
+    FdDrv_AtomicEnd(lock);
+    return;
+  }
+  EXTI->PR = pending;
+//@% endmacro

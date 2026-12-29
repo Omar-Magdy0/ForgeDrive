@@ -86,7 +86,7 @@ add_custom_command(
             "${FDLIB_DIR}/test/driver/GpioCfg.py" -d host -o "${GPIO_GENERATED}"
     DEPENDS test/driver/GpioCfg.py driver/Gen/Gen.py driver/Gen/Api.j2
             driver/Gen/Config.py driver/Gen/Drv.py driver/Gen/Mc3p.py driver/Gen/Render.py
-            driver/host/Gen/Dev.py driver/host/Gen/Gen.py driver/host/SilTick.h
+            driver/host/Gen/Dev.py driver/host/Gen/Gen.py driver/host/Gen/Input.j2 driver/host/SilTick.h
             driver/Gpio.h driver/Drv.h driver/DrvAtomic.h driver/host/Gpio.cpp driver/host/Drv.cpp
     VERBATIM
 )
@@ -101,7 +101,7 @@ add_custom_command(
             "${FDLIB_DIR}/test/driver/PositionCfg.py" -d host -o "${POSITION_GENERATED}"
     DEPENDS test/driver/PositionCfg.py driver/Gen/Gen.py driver/Gen/Api.j2
             driver/Gen/Config.py driver/Gen/Drv.py driver/Gen/Mc3p.py driver/Gen/Render.py
-            driver/host/Gen/Dev.py driver/host/Gen/Gen.py driver/host/SilTick.h
+            driver/host/Gen/Dev.py driver/host/Gen/Gen.py driver/host/Gen/Input.j2 driver/host/SilTick.h
             driver/Hall.h driver/Encoder.h driver/Drv.h driver/DrvAtomic.h
             driver/host/Hall.cpp driver/host/Encoder.cpp driver/host/Drv.cpp
     VERBATIM
