@@ -29,6 +29,10 @@ conflicts = (drvCfg.keys() & IoPort.keys()) | (commonCfg.keys() & (drvCfg.keys()
 if conflicts:
   raise ValueError(f"Modules shared between commonCfg, drvCfg or IoPort: {sorted(conflicts)}")
 
-Bind(drvCfg[procedure]["instances"], "Dut")
+if procedure == "Gpio":
+  if {pin["name"] for pin in drvCfg[procedure]["instances"]} != {"Dut", "Rise", "Fall", "Drive"}:
+    raise ValueError("Gpio requires Dut, Rise, Fall and Drive")
+else:
+  Bind(drvCfg[procedure]["instances"], "Dut")
 Bind([i for driver in IoPort.values() for i in driver.get("instances", [])], "Io")
 drvCfg = {**drvCfg, **IoPort, **commonCfg}

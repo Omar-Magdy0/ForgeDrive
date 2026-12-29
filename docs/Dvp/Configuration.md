@@ -35,7 +35,7 @@ The CLI matches the device prefix to a platform directory. [FdDrvCfg.py](@${fdBa
 | Section | Resolution |
 |---|---|
 | `commonCfg` | Starts with `Systick`, adds platform modules and applies external entries by module name. Each entry replaces the whole module. STM32 includes `Remap`. A setting affects hardware only if the backend consumes it. |
-| `drvCfg` | Defaults to the module named by `--procedure`. An external dictionary replaces the section and must include that module with one instance. Dvp assigns it the name `Dut`. |
+| `drvCfg` | Defaults to the module named by `--procedure`. An external dictionary replaces the section and must include that module with one instance. Dvp assigns it the name `Dut`. Gpio uses four named pins in one module, `Drive` for output and `Dut`, `Rise` and `Fall` for the three input triggers. |
 | `IoPort` | Defaults to Usbxch. An external dictionary replaces the entire section, including any required USB descriptors and pins. Dvp names the single communication instance `Io`. |
 
 A module cannot belong to multiple sections. The resolver combines the sections into the final FDGEN `drvCfg`. The [configuration decision](adr/Configuration.md) explains why nested peripheral settings are never merged.

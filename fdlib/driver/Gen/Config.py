@@ -68,6 +68,10 @@ FIELDS = {
   "Adc.instances.name": Field(str, "API identifier"),
   "Adc.instances.adc": Field(int, "Converter number", 1, 3),
   "Adc.instances.channels": Field(list, "Ordered external channel numbers"),
+  "Gpio.instances": Field(list, "Digital pins"),
+  "Gpio.instances.name": Field(str, "API identifier"),
+  "Gpio.instances.initial": Field(bool, "Initial output or Host input level", default=False),
+  "Gpio.instances.trigger": Field(str, "none, rising, falling or both", default="none"),
   "Hall.instances": Field(list, "Digital Hall sensors"),
   "Hall.instances.name": Field(str, "API identifier"),
   "Encoder.instances": Field(list, "Quadrature encoders"),
@@ -198,7 +202,7 @@ def Validate(ctx, backend, peripherals):
   if "Usbxch" not in ctx["exclude"]:
     for inst in ctx["drvCfg"].get("Usbxch", {}).get("instances", []):
       backend.ValidateUsbxch(inst)
-  for driver in ("Hall", "Encoder"):
+  for driver in ("Gpio", "Hall", "Encoder"):
     if driver not in ctx["drvCfg"]:
       continue
     cfg = ctx["drvCfg"][driver]
@@ -207,10 +211,18 @@ def Validate(ctx, backend, peripherals):
     if driver in ctx["exclude"]:
       continue
     for inst in cfg["instances"]:
-      allowed = {"name"} | ({"index"} if driver == "Encoder" else set())
+      allowed = {path.split(".")[-1] for path in FIELDS if path.startswith(driver + ".instances.")}
       allowed.update(path.split(".")[-1] for path in backend.FIELDS if path.startswith(driver + ".instances."))
       if set(inst) - allowed:
         raise ValueError(f"Unsupported {driver} settings: {sorted(set(inst) - allowed)}")
+      if driver == "Gpio":
+        if hasattr(backend, "ValidateGpio"):
+          backend.ValidateGpio(inst)
+        if inst["mode"] not in ("IN", "OUT_PP", "OUT_OD"):
+          raise ValueError("Unsupported Gpio mode")
+        if inst["trigger"] not in ("none", "rising", "falling", "both") or (
+            inst["mode"] != "IN" and inst["trigger"] != "none"):
+          raise ValueError("Invalid Gpio trigger")
   names = set()
   for driver in ctx["drvCfg"]:
     if f"{driver}.instances.name" not in FIELDS:

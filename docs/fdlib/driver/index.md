@@ -12,6 +12,7 @@ See [platform ownership](adr/PlatformOwnership.md), [driver ownership and static
 | Protect a short update | [DrvAtomic.h](@${fdBase}$@/fdlib/driver/DrvAtomic.h) — `FdDrv_AtomicStart`, `FdDrv_AtomicEnd` | Pass each saved state back in reverse nesting order. [Fd::AtomicGuard](@${fdBase}$@/fdlib/fd/Atomic.h) scopes the pair in C++. |
 | Delay or measure elapsed cycles | [Drv.h](@${fdBase}$@/fdlib/driver/Drv.h) — `FdDrv_Delay`, `FdDrv_CCntInit`, `FdDrv_CCnt`, `FdDrv_CCntFreq` | Delay takes milliseconds. Check availability and a nonzero frequency before converting a counter difference to time. |
 | [Time events, drive PWM and capture edges](Timer.md) | [Timer.h](@${fdBase}$@/fdlib/driver/Timer.h) — `Init`, `Frequency`, `PeriodNs`, `Enable`, `OnPeriod`, `OnChannel` | Configure the time base and channels, then bind callbacks before enabling the counter. Verify the achievable period and callback context. |
+| [Read and drive digital pins](Gpio.md) | [Gpio.h](@${fdBase}$@/fdlib/driver/Gpio.h) | Configure each pin once and enable optional input events. |
 | [Read digital Hall states](Hall.md) | [Hall.h](@${fdBase}$@/fdlib/driver/Hall.h) | Sample three inputs and receive changed states. |
 | [Count quadrature motion](Encoder.md) | [Encoder.h](@${fdBase}$@/fdlib/driver/Encoder.h) | Assign a timer and optionally route an index pulse. |
 | Sample an analog input | [Adc.h](@${fdBase}$@/fdlib/driver/Adc.h) — [ADC sampling](Adc.md) | Assign each converter to one driver. |
@@ -23,7 +24,7 @@ See [platform ownership](adr/PlatformOwnership.md), [driver ownership and static
 
 The configuration selects instances and binds resources. An instance name becomes part of generated symbols. Renaming it affects callers and callbacks. Keep handle lifetime and initialization consistent with the emitted definitions. Serialize changes to configuration against active callbacks. No shared synchronization or interrupt-safety guarantee applies to every driver.
 
-[Hall](Hall.md), [Encoder](Encoder.md), [Timer](Timer.md), [MC3P](Mc3p.md) and [Usbxch](Usbxch.md) use [Api.j2](@${fdBase}$@/fdlib/driver/Gen/Api.j2). Choose the binding that fits the caller. All bindings for one instance use the same generated handle. [Drv](Drv.md) exposes plain C functions directly to C and C++.
+[Gpio](Gpio.md), [Hall](Hall.md), [Encoder](Encoder.md), [Timer](Timer.md), [MC3P](Mc3p.md) and [Usbxch](Usbxch.md) use [Api.j2](@${fdBase}$@/fdlib/driver/Gen/Api.j2). Choose the binding that fits the caller. All bindings for one instance use the same generated handle. [Drv](Drv.md) exposes plain C functions directly to C and C++.
 
 ## Calling a method
 
@@ -106,6 +107,10 @@ Fields apply when their module is selected. Public fields also apply to excluded
 | `Adc.instances.name` | str | — | Required | API identifier |
 | `Adc.instances.adc` | int | 1–3 | Required | Converter number |
 | `Adc.instances.channels` | list | — | Required | Ordered external channel numbers |
+| `Gpio.instances` | list | — | Required | Digital pins |
+| `Gpio.instances.name` | str | — | Required | API identifier |
+| `Gpio.instances.initial` | bool | — | False | Initial output or Host input level |
+| `Gpio.instances.trigger` | str | — | none | none, rising, falling or both |
 | `Hall.instances` | list | — | Required | Digital Hall sensors |
 | `Hall.instances.name` | str | — | Required | API identifier |
 | `Encoder.instances` | list | — | Required | Quadrature encoders |
@@ -156,6 +161,7 @@ Fields apply when their module is selected. Public fields also apply to excluded
 
 | Field | Type | Range | Default | Purpose |
 | --- | --- | --- | --- | --- |
+| `Gpio.instances.mode` | str | — | Required | IN, OUT_PP or OUT_OD |
 | `Uart.instances.index` | int | 0–15 | Required | Virtual UART index |
 | `AdcCommon.simulatedMv` | int | 0–3600 | 3300 | Simulated full scale in mV |
 | `AdcCommon.inputMv` | int | -1–3600 | -1 | Simulated channel voltage in mV or minus one for known voltage |
@@ -168,6 +174,8 @@ Fields apply when their module is selected. Public fields also apply to excluded
 | `Uart.instances.irq` | dict | — | Required | Priority map with uart |
 | `Uart.instances.gpio` | dict | — | Required | TX and RX pin map |
 | `Uart.instances.dma` | dict | — | Required | TX and RX stream and priority map |
+| `Gpio.instances.gpio` | dict | — | Required | Single pin map with pin |
+| `Gpio.instances.irq` | dict | — | {} | Priority map with gpio for interrupt inputs |
 | `Hall.instances.gpio` | dict | — | Required | Input pins a, b and c |
 | `Hall.instances.irq` | dict | — | Required | Priority map with hall |
 | `Encoder.instances.tim` | int | 1–5 | Required | Encoder timer |
@@ -195,7 +203,7 @@ FDGEN rejects malformed module dictionaries, invalid instance identifiers, dupli
 
 ### Resource assignments and dependencies
 
-- `gpio` maps signal names to (port letter, pin number, mode, pull, speed). STM32 uses pins 0–15, modes `AN`, `IN`, `OUT` or `AF` plus alternate number, optionally with a suffix such as `AF10_PP`. Pull is `None`, `PU` or `PD`. Speed is `low`, `medium`, `high`, `veryHigh` or `None` for low. The current emitter defaults to push-pull for a single suffix. GPIO and DMA claims are exclusive by pin and configured DMA identifier. Conflicts appear in the manifest.
+- `gpio` maps signal names to (port letter, pin number, mode, pull, speed). STM32 uses pins 0–15, modes `AN`, `IN`, `OUT` or `AF` plus alternate number, optionally with a suffix such as `AF10_PP`. Pull is `None`, `PU` or `PD`. Speed is `low`, `medium`, `high`, `veryHigh` or `None` for low. Use `OUT_PP` for push-pull and `OUT_OD` for open-drain outputs. GPIO and DMA claims are exclusive by pin and configured DMA identifier. Conflicts appear in the manifest.
 - `irq` maps signal names to integer NVIC priorities. Shared vectors use the lowest number. `Mc3p.instances[].irq.bkin` is optional and unused. `Timer.instances[].tim` selects the timer peripheral. Host timers use simulated scheduling and need only a name.
 - STM32 `Usb` owns the descriptor and pin setup. Use `dp` and `dm` for the data pins. `Usb.class` is optional application metadata. The STM32 exchange implementation uses the XCH class and requires USB support. Host exchange uses TCP. Both sizes must be positive integers. Active host RX requires 2–65535 bytes and host TX has no ring capacity limit. Active STM32 TX requires 2–65535 bytes and RX requires `XCH_OUT_MPS + 1` through 65535 bytes (currently 65–65535). Each ring reserves one slot. FDGEN reads the packet size from the XCH header and the generated C checks it again.
 - MC3P scales and resolution feed the public fixed-point conversions. `currentSensing.topology` selects the current reconstruction. STM32 accepts `twoInline`, `twoShunt` or `threeShunt`. Shared preparation also recognizes `inline` and `singleShunt` without deriving a trap current vector for them.

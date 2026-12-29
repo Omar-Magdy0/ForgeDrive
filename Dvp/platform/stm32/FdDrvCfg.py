@@ -17,6 +17,12 @@ IoPort = {
 }
 
 drvCfg = {
+  "Gpio": {"instances": [
+    {"name": "Dut", "gpio": {"pin": ("B", 5, "IN", None, "low")}, "trigger": "both", "irq": {"gpio": 2}},
+    {"name": "Rise", "gpio": {"pin": ("B", 6, "IN", None, "low")}, "trigger": "rising", "irq": {"gpio": 2}},
+    {"name": "Fall", "gpio": {"pin": ("B", 7, "IN", None, "low")}, "trigger": "falling", "irq": {"gpio": 2}},
+    {"name": "Drive", "gpio": {"pin": ("B", 8, "OUT_PP", None, "low")}, "initial": True},
+  ]},
   "Hall": {"instances": [{
     "name": "Dut", "irq": {"hall": 2},
     "gpio": {signal: ("B", pin, "IN", "PU", "low") for signal, pin in zip("abc", (5, 6, 7))},

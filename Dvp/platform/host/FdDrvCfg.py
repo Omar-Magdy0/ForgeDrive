@@ -3,6 +3,12 @@ commonCfg = {}
 IoPort = {"Usbxch": {"instances": [{"name": "Io", "txBufSz": 64, "rxBufSz": 128}]}}
 
 drvCfg = {
+  "Gpio": {"instances": [
+    {"name": "Dut", "mode": "IN", "trigger": "both"},
+    {"name": "Rise", "mode": "IN", "trigger": "rising"},
+    {"name": "Fall", "mode": "IN", "trigger": "falling"},
+    {"name": "Drive", "mode": "OUT_PP", "initial": True},
+  ]},
   "Hall": {"instances": [{"name": "Dut"}]},
   "Encoder": {"instances": [{"name": "Dut", "index": True}]},
   "Uart": {"instances": [dict(name="Dut", txBufSz=127, rxBufSz=129, index=0)]},

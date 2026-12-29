@@ -1,6 +1,7 @@
 from Config import Field
 
 FIELDS = {
+  "Gpio.instances.mode": Field(str, "IN, OUT_PP or OUT_OD"),
   "Uart.instances.index": Field(int, "Virtual UART index", 0, 15),
   "AdcCommon.simulatedMv": Field(int, "Simulated full scale in mV", 0, 3600, 3300),
   "AdcCommon.inputMv": Field(int, "Simulated channel voltage in mV or minus one for known voltage", -1, 3600, -1),

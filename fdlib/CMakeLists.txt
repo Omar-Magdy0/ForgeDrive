@@ -79,6 +79,21 @@ add_fd_test(usbxch_tests test/driver/test_usbxch.cpp
 target_include_directories(usbxch_tests PRIVATE test/driver/usbxch
     "${USB_GENERATED}" fd middleware)
 
+set(GPIO_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/generated/gpio")
+add_custom_command(
+    OUTPUT "${GPIO_GENERATED}/Gpio.cpp" "${GPIO_GENERATED}/Drv.cpp"
+    COMMAND "${Python3_EXECUTABLE}" "${FDLIB_DIR}/driver/Gen/Gen.py"
+            "${FDLIB_DIR}/test/driver/GpioCfg.py" -d host -o "${GPIO_GENERATED}"
+    DEPENDS test/driver/GpioCfg.py driver/Gen/Gen.py driver/Gen/Api.j2
+            driver/Gen/Config.py driver/Gen/Drv.py driver/Gen/Mc3p.py driver/Gen/Render.py
+            driver/host/Gen/Dev.py driver/host/Gen/Gen.py driver/host/SilTick.h
+            driver/Gpio.h driver/Drv.h driver/DrvAtomic.h driver/host/Gpio.cpp driver/host/Drv.cpp
+    VERBATIM
+)
+add_fd_test(gpio_tests test/driver/test_gpio.cpp "${GPIO_GENERATED}/Gpio.cpp" "${GPIO_GENERATED}/Drv.cpp")
+target_include_directories(gpio_tests PRIVATE "${GPIO_GENERATED}" fd)
+target_link_libraries(gpio_tests PRIVATE Threads::Threads)
+
 set(POSITION_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/generated/position")
 add_custom_command(
     OUTPUT "${POSITION_GENERATED}/Hall.cpp" "${POSITION_GENERATED}/Encoder.cpp" "${POSITION_GENERATED}/Drv.cpp"

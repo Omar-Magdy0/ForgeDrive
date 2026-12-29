@@ -1,4 +1,4 @@
-//@% macro Route(inst, signals, priority, handler)
+//@% macro Route(inst, signals, priority, handler, trigger="both")
 //@% for vector in inst.vectors
   __FDGEN__IRQ_EN(/*@ vector @*/, /*@ priority @*/)
   __FDGEN__IRQ_BIND(/*@ vector @*/, /*@ handler @*/)
@@ -11,8 +11,12 @@
   SYSCFG->EXTICR[/*@ pin[1] // 4 @*/] = (SYSCFG->EXTICR[/*@ pin[1] // 4 @*/] & ~(15U << /*@ shift @*/)) |
       (/*@ "ABC".index(pin[0]) @*/U << /*@ shift @*/);
 //@% endfor
+//@% if trigger == "falling"
+  EXTI->RTSR &= ~mask;
+//@% else
   EXTI->RTSR |= mask;
-//@% if signals == "abc"
+//@% endif
+//@% if trigger != "rising"
   EXTI->FTSR |= mask;
 //@% else
   EXTI->FTSR &= ~mask;

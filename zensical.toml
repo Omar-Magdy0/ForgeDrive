@@ -31,6 +31,7 @@ nav = [
         { "Drv" = "fdlib/driver/Drv.md" },
         { "MC3P" = "fdlib/driver/Mc3p.md" },
         { "Timer" = "fdlib/driver/Timer.md" },
+        { "Gpio" = "fdlib/driver/Gpio.md" },
         { "Hall" = "fdlib/driver/Hall.md" },
         { "Encoder" = "fdlib/driver/Encoder.md" },
         { "UART" = "fdlib/driver/Uart.md" },

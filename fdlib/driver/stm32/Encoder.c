@@ -30,7 +30,7 @@ void /*@ prefix -@*/ Init(FdEncoderHandle* h) {
   tim->CR1 = TIM_CR1_CEN;
 //@% if inst.index
   const uint32_t mask = /*@ prefix -@*/ Mask;
-  /*@ Route(inst, "z", inst.irq.index, prefix ~ "Irq") @*/
+  /*@ Route(inst, "z", inst.irq.index, prefix ~ "Irq", "rising") @*/
   h->enabled = true;
   EXTI->IMR |= mask;
 //@% endif

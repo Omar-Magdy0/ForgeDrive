@@ -53,6 +53,51 @@ class FdgenTests(unittest.TestCase):
       self.assertIn(error, result.stderr)
       self.assertEqual((self.out / ".fd_manifest").read_bytes(), original)
 
+  def testGpioConfiguration(self):
+    cfg = """
+from runpy import run_path
+defaults = run_path("Dvp/platform/stm32/FdDrvCfg.py")["drvCfg"]
+drvCfg = {"Gpio": defaults["Gpio"]}
+pin = drvCfg["Gpio"]["instances"][0]
+drive = drvCfg["Gpio"]["instances"][3]
+pin["irq"]["gpio"] = 1
+drive["gpio"]["pin"] = ("B", 8, "OUT_OD", "PU", "medium")
+"""
+    device = self.Generate(cfg)["device"]
+    self.assertEqual(device["irqEn"]["EXTI9_5"], 1)
+    self.assertEqual(device["irqBind"]["EXTI9_5"], ["FdGpio_Dut_Irq", "FdGpio_Rise_Irq", "FdGpio_Fall_Irq"])
+    system = (self.out / "System.c").read_text()
+    output = system[system.index("// GPIO B8"):]
+    self.assertIn("LL_GPIO_OUTPUT_OPENDRAIN", output)
+    self.assertIn("LL_GPIO_PULL_UP", output)
+    self.assertIn("LL_GPIO_SPEED_FREQ_MEDIUM", output)
+    self.assertLess(output.index("GPIOB->BSRR = LL_GPIO_PIN_8;"), output.index("LL_GPIO_Init(GPIOB"))
+    self.Generate(cfg + 'drive["initial"] = False')
+    self.assertIn("GPIOB->BSRR = LL_GPIO_PIN_8 << 16;", (self.out / "System.c").read_text())
+    for number, (change, error) in enumerate((
+      ('pin["gpio"]["pin"] = ("A", 6, "IN", None, "low")', "EXTI line 6"),
+      ('pin["gpio"]["pin"] = ("B", 6, "IN", None, "low")', "sharing GPIO"),
+      ('pin["gpio"]["pin"] = ("C", 0, "IN", None, "low")', "Unavailable GPIO"),
+      ('pin["gpio"]["pin"] = ("B", 5, "IN", "bad", "low")', "Invalid Gpio"),
+      ('pin["gpio"]["pin"] = ("B", 5, "IN", "PD", "high")', "output speed"),
+      ('pin["irq"]["gpio"] = 16', "IRQ priority"),
+      ('pin["irq"] = {}', "IRQ configuration"),
+      ('pin["trigger"] = "level"', "Invalid Gpio trigger"),
+      ('drive["trigger"] = "rising"', "Invalid Gpio trigger"),
+      ('drive["gpio"]["pin"] = ("A", 0, "AF1_PP", None, "low")', "Unsupported Gpio mode"),
+      ('drive["gpio"]["pin"] = ("C", 13, "OUT_PP", None, "high")', "low speed"),
+      ('drvCfg["Hall"] = defaults["Hall"]; drvCfg["Hall"]["instances"][0]["name"] = "Rotor"', "sharing GPIO"),
+      ('drvCfg["Encoder"] = defaults["Encoder"]; e = drvCfg["Encoder"]["instances"][0]; e["name"] = "Shaft"; e["gpio"]["z"] = ("A", 5, "IN", None, "low")', "EXTI line 5"),
+      ('drvCfg["Adc"] = defaults["Adc"]; drvCfg["Adc"]["instances"][0]["name"] = "Analog"; drive["gpio"]["pin"] = ("A", 0, "OUT_PP", None, "low")', "sharing GPIO"),
+    )):
+      with self.subTest(change=change):
+        path = self.root / f"Gpio{number}.py"
+        path.write_text(cfg + change)
+        result = subprocess.run([PythonExe, Root / "fdlib/driver/Gen/Gen.py", path, "-d", "stm32f401xc", "-o", self.out],
+                                capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(error, result.stderr)
+
   def testPositionInputs(self):
     cfg = (Root / "Dvp/platform/stm32/FdDrvCfg.py").read_text() + """
 drvCfg["Encoder"]["instances"][0]["name"] = "Shaft"
@@ -581,6 +626,78 @@ buildCfg = {"exclude": ["Mc3p"]}
     self.assertIn("FdMc3p_Bridge_WriteTrap", (self.out / "Mc3p.h").read_text())
     self.assertTrue((self.out / "Adc.c").exists())
     self.assertFalse((self.out / "Mc3p.c").exists())
+
+  def testGpioInterruptDispatch(self):
+    self.Generate("""
+from runpy import run_path
+drvCfg = {"Gpio": run_path("Dvp/platform/stm32/FdDrvCfg.py")["drvCfg"]["Gpio"]}
+""")
+    source = (self.out / "Gpio.c").read_text()
+    system = (self.out / "System.c").read_text()
+    fixture = """
+#include "Gpio.h"
+#include <assert.h>
+static struct { unsigned PR, IMR, RTSR, FTSR, EMR; } exti;
+static struct { unsigned IDR, ODR, BSRR; } gpio;
+static struct { unsigned EXTICR[4]; } config;
+#define EXTI (&exti)
+#define GPIOB (&gpio)
+#define SYSCFG (&config)
+FdDrvAtomicState FdDrv_AtomicStart(void) { return 0; }
+void FdDrv_AtomicEnd(FdDrvAtomicState state) {}
+static unsigned pending, calls;
+static void Observe(unsigned mask) {
+  assert(exti.PR == mask);
+  pending &= ~mask;
+  exti.PR = pending;
+  calls |= mask;
+}
+void FdGpioInst_Event(Dut, OnChange)(void) { Observe(0x20); }
+void FdGpioInst_Event(Rise, OnChange)(void) { Observe(0x40); }
+void FdGpioInst_Event(Fall, OnChange)(void) { Observe(0x80); }
+"""
+    fixture += source[source.index("FdGpioHandle Dut;"):]
+    fixture += system[system.index("void EXTI9_5_IRQHandler(void)"):]
+    fixture += """
+int main(void) {
+  exti.RTSR = exti.FTSR = 0x1e0;
+  FdGpioInst_Init(Dut);
+  FdGpioInst_Init(Rise);
+  FdGpioInst_Init(Fall);
+  assert(exti.IMR == 0xe0 && exti.RTSR == 0x160 && exti.FTSR == 0x1a0);
+  assert(config.EXTICR[1] == 0x1110);
+  pending = exti.PR = 0x1e0;
+  EXTI9_5_IRQHandler();
+  assert(calls == 0xe0 && exti.PR == 0x100);
+  calls = 0;
+  EXTI9_5_IRQHandler();
+  assert(!calls && exti.PR == 0x100);
+  FdGpioInst_ChangeEvent(Rise, false);
+  pending = exti.PR = 0x160;
+  EXTI9_5_IRQHandler();
+  assert(calls == 0x20 && exti.PR == 0x140);
+  FdGpioInst_ChangeEvent(Rise, true);
+  assert(exti.PR == 0x40);
+  exti.PR = 0x100;
+  EXTI9_5_IRQHandler();
+  assert(calls == 0x20);
+  FdGpioInst_Deinit(Dut);
+  assert(!(exti.IMR & 0x20) && exti.PR == 0x20);
+  assert(!FdGpioInst_ChangeEvent(Dut, true));
+  FdGpioInst_Init(Drive);
+  assert(gpio.BSRR == 0x100);
+  gpio.ODR = 0x100;
+  FdGpioInst_Toggle(Drive);
+  assert(gpio.BSRR == 0x1000000);
+  gpio.ODR = 0;
+  FdGpioInst_Toggle(Drive);
+  assert(gpio.BSRR == 0x100);
+}
+"""
+    binary = self.root / "gpio_irq"
+    subprocess.run(["cc", "-std=c11", "-I", self.out, "-I", Root / "fdlib/fd", "-x", "c", "-", "-o", binary],
+                   input=fixture, text=True, check=True)
+    subprocess.run([binary], check=True)
 
   def testPositionInterruptDispatch(self):
     self.Generate("""
