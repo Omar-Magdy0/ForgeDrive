@@ -38,13 +38,15 @@ void /*@ prefix -@*/ Init(FdUsbxchHandle* h) {
  * Write
  * --------------------------------------------------------------------------- */
 uint32_t /*@ prefix -@*/ Write(FdUsbxchHandle* h, const unsigned char* data, uint32_t length) {
+  if (length == 0 || length > FdCRing_Free(&h->tx)) return 0;
+  const uint16_t count = (uint16_t)length;
   void *   w1, *w2;
   uint16_t c1, c2;
-  if (FdCRing_WriteReserve(&h->tx, (uint16_t)length, &w1, &c1, &w2, &c2)) {
+  if (FdCRing_WriteReserve(&h->tx, count, &w1, &c1, &w2, &c2)) {
     memcpy(w1, data, c1);
     if (w2) memcpy(w2, data + c1, c2);
-    FdCRing_WriteCommit(&h->tx, length);
-    return length;
+    FdCRing_WriteCommit(&h->tx, count);
+    return count;
   }
   return 0;
 }
