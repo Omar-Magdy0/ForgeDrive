@@ -31,6 +31,7 @@ private:
     writing_ = true;
     socket_.async_write_some(asio::buffer(tx_queue_.front()) + write_offset_,
                              [this, self = shared_from_this()](const asio::error_code& ec, std::size_t written) {
+      if (written) CountTx(written);
       writing_ = false;
       if (ec) {
         // Handle disconnection / transmission error
@@ -138,6 +139,7 @@ public:
       Disconnect(shared_from_this());
       return 0;
     }
+    if (n) CountRx(n);
     return n;
   }
   size_t Available() const override {

@@ -70,6 +70,7 @@ private:
   };
   std::map<IComm*, Device> devices;
   void PollDevices();
+  void DrawDevices();
   State                                    pState; // Pending state
   State                                    cState; // Current populated state
   std::mutex                               stateMutex;
@@ -99,6 +100,7 @@ public:
   void        RegisterLaunch(Mcp& mcp);
   void        RegisterState(Mcp& mcp);
   void LoadSchema(IComm* comm, std::string path);
+  void DrawDevice(IComm* comm);
   Device* FindDevice(IComm* comm);
   LaunchFdmc* FindTool(const std::string& id);
   void        Register(Mcp& mcp);

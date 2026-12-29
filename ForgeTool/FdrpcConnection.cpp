@@ -63,6 +63,13 @@ bool FdrpcConnection::Poll() {
     rpc.Cancel("Disconnected");
     return false;
   }
+  const auto now = IComm::Clock::now();
+  if (usb) {
+    if (!Usbxch::WithConnection(usb, [&](IComm& current) {
+          bandwidth = current.SampleBandwidth(now);
+          return true;
+        })) return false;
+  } else bandwidth = comm->SampleBandwidth(now);
   if (overflow.exchange(false)) rpc.Cancel("RPC reply queue overflow");
   Reply reply;
   while (incoming.Pop(reply)) rpc.Process({reply.data, reply.size});

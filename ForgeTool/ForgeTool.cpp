@@ -255,7 +255,7 @@ void ForgeTool::DrawMainPanel() {
   ImGui::PopStyleVar();
   switch (cState.currentPage) {
   case MainPage::Connections: connectionPage.Render(); break;
-  case MainPage::Devices: break;
+  case MainPage::Devices: DrawDevices(); break;
   case MainPage::Settings: break;
   case MainPage::Launchables: launchablePage.Render(); break;
   case MainPage::About: break;

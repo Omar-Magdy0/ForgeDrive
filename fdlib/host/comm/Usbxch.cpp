@@ -265,6 +265,7 @@ size_t Usbxch::Read(std::span<uint8_t> data) {
     memcpy(data.data() + n1, r2, n2);
   }
   rx_stream.ReadCommit(rd);
+  CountRx(rd);
   arm_rx();
   return static_cast<int>(rd);
 }
@@ -315,6 +316,7 @@ void LIBUSB_CALL Usbxch::tx_callback(libusb_transfer* transfer) {
   std::lock_guard lock(ctx->transfer_mutex_);
   ctx->tx_active_ = false;
   if (transfer->status == LIBUSB_TRANSFER_COMPLETED) {
+    ctx->CountTx(transfer->actual_length);
     ctx->tx_stream.ReadCommit(transfer->actual_length);
     ctx->arm_tx();
   } else {

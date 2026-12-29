@@ -67,6 +67,7 @@ public:
     if (!comm || receiver.joinable()) throw std::logic_error("Invalid receiver state");
     receiver = std::jthread([this](std::stop_token stop) { Receive(stop); });
   }
+  bool Disconnected() const { return lost || (disconnected && disconnected->load()); }
   bool CheckDisconnected() {
     if (!disconnected || !disconnected->load()) return false;
     receiver.request_stop();
@@ -78,6 +79,7 @@ public:
   }
   IComm* Connection() const { return comm; }
   bool   Attach(IComm* connection);
+  IComm::Bandwidth bandwidth;
   bool   Poll();
   void   Send(bool byName = true);
   ~FdrpcConnection() {
