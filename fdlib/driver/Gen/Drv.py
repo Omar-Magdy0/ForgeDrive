@@ -48,8 +48,8 @@ def CollectResources(ctx, backend):
         channels = inst["channels"]
         if not channels or any(type(ch) is not int or ch not in range(16) for ch in channels) or len(set(channels)) != len(channels):
           raise ValueError(f"{owner}: expected distinct external ADC channels 0–15")
-        if hasattr(backend, "ValidateAdc"):
-          backend.ValidateAdc(inst, ctx)
+        if hasattr(backend.Adc, "ValidateAdc"):
+          backend.Adc.ValidateAdc(inst, ctx)
   for name, cfg in ctx["drvCfg"].items():
     if name not in ctx["exclude"]:
       Collect(cfg, (name,))

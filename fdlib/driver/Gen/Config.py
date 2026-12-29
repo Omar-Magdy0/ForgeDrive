@@ -1,9 +1,14 @@
 import importlib
-from copy import deepcopy
 import importlib.util
 import re
+import sys
+from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
+
+
+# Both the generator and standalone schema reference import platform modules.
+sys.path.append(str(Path(__file__).resolve().parents[1]))
 
 
 @dataclass
@@ -163,7 +168,7 @@ def Validate(ctx, backend, peripherals):
     elif cfg["adc"] or cfg["channel"] >= 0:
       raise ValueError("AdcCommon adc and channel require channel mode")
     cfg["source"] = source
-    backend.ValidateAdcCommon(cfg, ctx)
+    backend.Adc.ValidateAdcCommon(cfg, ctx)
   if "Timer" not in ctx["exclude"]:
     timers = set()
     for inst in ctx["drvCfg"].get("Timer", {}).get("instances", []):
@@ -195,13 +200,13 @@ def Validate(ctx, backend, peripherals):
     for inst in ctx["drvCfg"].get("Uart", {}).get("instances", []):
       if inst["parity"] not in ("none", "even", "odd") or (inst["wordLength"] == 9 and inst["parity"] == "none"):
         raise ValueError("Uart requires 7 or 8 payload bits")
-      resource = backend.ValidateUart(inst)
+      resource = backend.Uart.ValidateUart(inst)
       if resource in used:
         raise ValueError(f"Duplicate Uart resource {resource}")
       used.add(resource)
   if "Usbxch" not in ctx["exclude"]:
     for inst in ctx["drvCfg"].get("Usbxch", {}).get("instances", []):
-      backend.ValidateUsbxch(inst)
+      backend.Usbxch.ValidateUsbxch(inst)
   for driver in ("Gpio", "Hall", "Encoder"):
     if driver not in ctx["drvCfg"]:
       continue
@@ -216,8 +221,8 @@ def Validate(ctx, backend, peripherals):
       if set(inst) - allowed:
         raise ValueError(f"Unsupported {driver} settings: {sorted(set(inst) - allowed)}")
       if driver == "Gpio":
-        if hasattr(backend, "ValidateGpio"):
-          backend.ValidateGpio(inst)
+        if hasattr(backend.Gpio, "ValidateGpio"):
+          backend.Gpio.ValidateGpio(inst)
         if inst["mode"] not in ("IN", "OUT_PP", "OUT_OD"):
           raise ValueError("Unsupported Gpio mode")
         if inst["trigger"] not in ("none", "rising", "falling", "both") or (

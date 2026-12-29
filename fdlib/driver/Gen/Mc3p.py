@@ -32,8 +32,8 @@ def Prepare(ctx, backend):
   phNames = ["u", "v", "w"]
 
   for inst in mc3pCfg["instances"]:
-    if hasattr(backend, "ValidateMc3p"):
-      backend.ValidateMc3p(inst, mc3pCfg, ctx["device"])
+    if hasattr(backend, "Mc3p"):
+      backend.Mc3p.ValidateMc3p(inst, mc3pCfg, ctx["device"])
     for name in inst["pwm"]:
       if name != "tim" and inst["gpio"].get(name) is None:
         ctx["error"].append(f"[MC3P] gpio for pwm signal {name} not found")
