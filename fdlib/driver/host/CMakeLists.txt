@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 # Include device-specific CMake configuration
-//@% if HasImpl("Usbxch")
+//@% if HasImpl("Usbxch") or HasImpl("Uart")
 find_path(ASIO_INCLUDE_DIR asio.hpp REQUIRED)
 //@% endif
 find_package(Threads REQUIRED)
@@ -14,7 +14,7 @@ target_sources(fd_drv PRIVATE
 )
 
 target_include_directories(fd_drv PUBLIC
-//@% if HasImpl("Usbxch")
+//@% if HasImpl("Usbxch") or HasImpl("Uart")
     ${ASIO_INCLUDE_DIR}
 //@% endif
     ${fd_drv_includes}

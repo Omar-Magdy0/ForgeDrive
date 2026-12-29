@@ -12,6 +12,16 @@ uint32_t HAL_GetTick(void) {
 void HAL_Delay(uint32_t delay_ms) {
   FdDrv_Delay(delay_ms);
 }
+void SystemDelayUs(uint32_t delay_us) {
+  // Cortex-M4 SUBS and BNE take at least one cycle each. Round up and
+  // split long waits so the 32-bit loop counter never wraps.
+  uint64_t iterations = ((uint64_t)FD_CPU_CLK * delay_us + 1999999U) / 2000000U;
+  while (iterations) {
+    uint32_t count = iterations > UINT32_MAX ? UINT32_MAX : (uint32_t)iterations;
+    iterations -= count;
+    __asm__ volatile("1: subs %0, %0, #1\n\tbne 1b" : "+r"(count) : : "cc", "memory");
+  }
+}
 __attribute__((weak)) void Error_Handler(void) { while (1); }
 __attribute__((weak)) void SystemClock_Config() {
   LL_FLASH_SetLatency(LL_FLASH_LATENCY_2);

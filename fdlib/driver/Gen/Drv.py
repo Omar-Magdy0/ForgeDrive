@@ -1,5 +1,6 @@
 from Config import Validate
 import Mc3p
+import re
 
 PERIPHERALS = {"Mc3p": Mc3p}
 
@@ -22,6 +23,8 @@ def CollectResources(ctx, backend):
           if not isinstance(cfg, (tuple, list)) or len(cfg) != size:
             raise ValueError(f"{owner}: {key} requires {size} values")
           name = f"{cfg[0]}{cfg[1]}" if key == "gpio" else str(cfg[0])
+          if key == "dma":
+            name = re.sub(r"_CH[0-9]+$", "", name) if "_STREAM" in name else name
           resources = claims[key]
           if name in resources:
             kind = key.upper()

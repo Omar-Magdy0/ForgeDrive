@@ -60,7 +60,10 @@ class Field:
 
 # Paths descend through dictionaries and each instance in a list.
 FIELDS = {
-  "AdcCommon.referenceMv": Field(int, "Fixed reference in mV or zero for automatic", 0, 3600, 0),
+  "AdcCommon.source": Field(str, "auto, vrefint, fixed, vrefPlus or channel", default="auto"),
+  "AdcCommon.referenceMv": Field(int, "Known voltage in mV or zero for automatic", 0, 3600, 0),
+  "AdcCommon.adc": Field(int, "Reference converter for channel mode", 0, 3, 0),
+  "AdcCommon.channel": Field(int, "External reference channel", -1, 15, -1),
   "Adc.instances": Field(list, "ADC instances"),
   "Adc.instances.name": Field(str, "API identifier"),
   "Adc.instances.adc": Field(int, "Converter number", 1, 3),
@@ -77,6 +80,14 @@ FIELDS = {
   "Timer.instances.channels.gpio": Field(dict, "STM32 PWM or capture pin map", default={}),
   "Timer.instances.channels.event": Field(bool, "Initially deliver channel events", default=False),
   "Timer.instances.update": Field(bool, "Initially deliver update events", default=True),
+  "Uart.instances": Field(list, "UART instances"),
+  "Uart.instances.name": Field(str, "API identifier"),
+  "Uart.instances.txBufSz": Field(int, "Transmit buffer in bytes", 2, 65535),
+  "Uart.instances.rxBufSz": Field(int, "Receive buffer in bytes", 2, 65535),
+  "Uart.instances.baud": Field(int, "Bits per second", 1, 6000000, 115200),
+  "Uart.instances.wordLength": Field(int, "Word bits including parity", 8, 9, 8),
+  "Uart.instances.parity": Field(str, "none, even or odd", default="none"),
+  "Uart.instances.stopBits": Field(int, "Stop bits", 1, 2, 1),
   "Usbxch.instances": Field(list, "Exchange instances"),
   "Usbxch.instances.name": Field(str, "API identifier"),
   "Usbxch.instances.txBufSz": Field(int, "Transmit buffer in bytes", 1),
@@ -124,6 +135,26 @@ def Validate(ctx, backend, peripherals):
   for peripheral in peripherals.values():
     ValidateFields(ctx, peripheral.FIELDS, implementation=True)
   ValidateFields(ctx, getattr(backend, "FIELDS", {}), implementation=True)
+  if "AdcCommon" in ctx["drvCfg"] and "AdcCommon" not in ctx["exclude"]:
+    cfg = ctx["drvCfg"]["AdcCommon"]
+    source = cfg["source"]
+    if source == "auto":
+      source = "fixed" if cfg["referenceMv"] else "vrefint"
+    if source not in ("vrefint", "fixed", "vrefPlus", "channel"):
+      raise ValueError("Invalid AdcCommon source")
+    if bool(cfg["referenceMv"]) != (source != "vrefint"):
+      raise ValueError(f"AdcCommon {source}: invalid referenceMv")
+    if source == "vrefPlus" and cfg["referenceMv"] < 1700:
+      raise ValueError("AdcCommon vrefPlus requires at least 1700 mV")
+    if source == "channel":
+      if cfg["referenceMv"] >= 3600:
+        raise ValueError("AdcCommon channel reference must be below full scale")
+      if not cfg["adc"] or cfg["channel"] < 0:
+        raise ValueError("AdcCommon channel requires adc and channel")
+    elif cfg["adc"] or cfg["channel"] >= 0:
+      raise ValueError("AdcCommon adc and channel require channel mode")
+    cfg["source"] = source
+    backend.ValidateAdcCommon(cfg, ctx)
   if "Timer" not in ctx["exclude"]:
     timers = set()
     for inst in ctx["drvCfg"].get("Timer", {}).get("instances", []):
@@ -150,6 +181,15 @@ def Validate(ctx, backend, peripherals):
       for bridge in ctx["drvCfg"].get("Mc3p", {}).get("instances", []):
         if bridge["pwm"].get("tim") in timers:
           raise ValueError("Timer conflicts with Mc3p PWM")
+  if "Uart" not in ctx["exclude"]:
+    used = set()
+    for inst in ctx["drvCfg"].get("Uart", {}).get("instances", []):
+      if inst["parity"] not in ("none", "even", "odd") or (inst["wordLength"] == 9 and inst["parity"] == "none"):
+        raise ValueError("Uart requires 7 or 8 payload bits")
+      resource = backend.ValidateUart(inst)
+      if resource in used:
+        raise ValueError(f"Duplicate Uart resource {resource}")
+      used.add(resource)
   if "Usbxch" not in ctx["exclude"]:
     for inst in ctx["drvCfg"].get("Usbxch", {}).get("instances", []):
       backend.ValidateUsbxch(inst)
@@ -171,6 +211,7 @@ def Reference():
   sections = {"Public interfaces": FIELDS}
   for name, peripheral in PERIPHERALS.items():
     sections[f"{name} implementation"] = peripheral.FIELDS
+  sections["Host implementations"] = LoadModule(Path(__file__).resolve().parents[1] / "host/Gen/Gen.py", "host_gen").FIELDS
   sections["STM32 implementations"] = stm32.FIELDS
   for title, fields in sections.items():
     print(f"### {title}\n")

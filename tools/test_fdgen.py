@@ -359,6 +359,156 @@ analog = inst["analog"]
     self.assertNotIn("TIM1_UP_TIM10_IRQHandler", system)
     self.assertNotIn("stm32f4xx_ll_tim.c", (self.out / "CMakeLists.txt").read_text())
 
+  def testAdcReferenceSources(self):
+    config = 'drvCfg = {"AdcCommon": dict(source="channel", referenceMv=1200, adc=3, channel=10)}'
+    device = self.Generate(config, "stm32f407vx")["device"]
+    self.assertEqual(device["adc"], {})
+    self.assertEqual(device["gpio"]["C0"]["cfg"], ["C", 0, "AN", None, "low"])
+    self.assertIn("ADC3", device["clkEn"])
+    system = (self.out / "System.c").read_text()
+    self.assertIn("__HAL_RCC_GPIOC_CLK_ENABLE()", system)
+    self.assertIn("LL_GPIO_MODE_ANALOG", system)
+    self.assertIn("LL_GPIO_PULL_NO", system)
+    manager = (self.out / "AdcCommon.c").read_text()
+    self.assertIn("ADC_TypeDef* adc = ADC3", manager)
+    self.assertIn("LL_ADC_CHANNEL_10", manager)
+    self.assertIn("LL_ADC_SAMPLINGTIME_480CYCLES", manager)
+    self.assertLess(manager.index("MeasureReference(adc)"), manager.index("LL_ADC_DeInit(adc)"))
+    self.assertNotIn("VREFINT", manager)
+    for channel, pin in ((4, "F6"), (9, "F3"), (14, "F4"), (15, "F5")):
+      route = config.replace("channel=10", f"channel={channel}")
+      self.assertIn(pin, self.Generate(route, "stm32f407zx")["device"]["gpio"])
+    runtime = config + '\ndrvCfg["Adc"] = {"instances": [dict(name="Aux", adc=3, channels=[11])]}'
+    device = self.Generate(runtime, "stm32f407vx")["device"]
+    self.assertEqual(device["adc"], {"3": "Adc.Aux"})
+    drv = (self.out / "Drv.c").read_text()
+    self.assertLess(drv.index("SystemGPIO_Init();"), drv.index("FdAdcCommon_Init(h)"))
+    self.assertLess(drv.index("FdAdcCommon_Init(h)"), drv.index("FdAdc_Init();"))
+    dedicated = 'drvCfg = {"AdcCommon": dict(source="vrefPlus", referenceMv=2500)}'
+    self.assertEqual(self.Generate(dedicated, "stm32f407vx")["device"]["gpio"], {})
+    self.assertNotIn("MeasureReference", (self.out / "AdcCommon.c").read_text())
+    for invalid, target in ((dedicated, "stm32f401xc"), (config, "stm32f401xc"),
+                            (config.replace("adc=3", "adc=1"), "stm32f401xc"),
+                            (config.replace("adc=3", "adc=1"), "stm32f401cc"),
+                            (config.replace("channel=10", "channel=14"), "stm32f407vx"),
+                            (runtime.replace("channels=[11]", "channels=[10]"), "stm32f407vx"),
+                            (config.replace("channel=10", "channel=4"), "stm32f407vx"),
+                            (config.replace("referenceMv=1200", "referenceMv=0"), "host"),
+                            (config.replace("source=\"channel\"", "source=\"fixed\""), "host")):
+      with self.assertRaises(subprocess.CalledProcessError):
+        self.Generate(invalid, target)
+
+  def testAdcCalibrationStartup(self):
+    fixture = """
+#include "AdcCommon.h"
+#include <assert.h>
+typedef struct { unsigned CCR; } ADC_TypeDef;
+typedef struct { unsigned CommonClock; } LL_ADC_CommonInitTypeDef;
+static ADC_TypeDef converter;
+static unsigned enabled, released, failures, delay, reads, sample, timeout;
+static uint16_t factoryCode = 1500;
+#define ADC1 (&converter)
+#define ADC ADC1
+#define VREFINT_CAL_ADDR (&factoryCode)
+#define VREFINT_CAL_VREF 3300
+#define LL_ADC_DELAY_VREFINT_STAB_US 10
+#define ADC_CCR_TSVREFE 1
+#define LL_ADC_CHANNEL_VREFINT 17
+#define LL_ADC_CHANNEL_3 3
+#define LL_ADC_SAMPLINGTIME_480CYCLES 480
+#define LL_ADC_REG_RANK_1 1
+#define LL_ADC_CLOCK_SYNC_PCLK_DIV4 4
+#define LL_ADC_CommonInit(a,b) ((void)0)
+#define LL_ADC_SetChannelSamplingTime(a,b,c) ((void)0)
+#define LL_ADC_REG_SetSequencerRanks(a,b,c) ((void)0)
+#define LL_ADC_Enable(a) (enabled=1)
+#define LL_ADC_Disable(a) (enabled=0)
+#define LL_ADC_DeInit(a) (released=1)
+#define LL_ADC_REG_StartConversionSWStart(a) assert(enabled && delay)
+#define LL_ADC_IsActiveFlag_EOCS(a) (!timeout)
+#define LL_ADC_REG_ReadConversionData12(a) (reads++ ? sample : 0)
+static void SystemDelayUs(uint32_t us) { delay=us; }
+static void Error_Handler(void) { assert(!enabled && released); ++failures; }
+"""
+    for source, voltage, count, delay in (("vrefint", 0, 30, 10), ("channel", 1200, 8, 3)):
+      cfg = f'drvCfg = {{"AdcCommon": dict(source="{source}", referenceMv={voltage})}}'
+      if source == "channel":
+        cfg += '\ndrvCfg["AdcCommon"].update(adc=1, channel=3)'
+      self.Generate(cfg)
+      manager = (self.out / "AdcCommon.c").read_text()
+      program = fixture + manager[manager.index("static float MeasureReference"):] + f"""
+int main(void) {{
+  FdDrv h = {{0}};
+  sample = {1650 if source == "vrefint" else 1638};
+  FdAdcCommon_Init(&h);
+  assert(!failures && released && !enabled && !converter.CCR);
+  assert(reads == {count + 1} && delay == {delay});
+  assert(h.adcRefVlt > 2.9999f && h.adcRefVlt < 3.0001f);
+  assert(h.adc2Vlt == h.adcRefVlt / 4095.0f);
+  for (unsigned i=0; i<4; ++i) {{
+    reads = released = 0;
+    sample = i==0 ? 0 : i==1 ? 4095 : 1;
+    timeout = i==3;
+    FdAdcCommon_Init(&h);
+    assert(failures == i+1 && !enabled && released && !converter.CCR);
+    assert(!h.adcRefVlt && !h.adc2Vlt);
+  }}
+}}
+"""
+      binary = self.root / "reference"
+      subprocess.run(["cc", "-std=c11", "-I", self.out, "-I", Root / "fdlib/fd", "-x", "c", "-", "-o", binary],
+                     input=program, text=True, check=True)
+      subprocess.run([binary], check=True, timeout=5)
+
+  def testHostReferenceModes(self):
+    for options, expected in (("", 3300), ("source='vrefint', simulatedMv=2900", 2900),
+                              ("referenceMv=2500", 2500), ("source='fixed', referenceMv=2800", 2800),
+                              ("source='vrefPlus', referenceMv=3000", 3000)):
+      self.Generate(f'drvCfg = {{"AdcCommon": dict({options})}}', "host")
+      program = f"""
+#include "AdcCommon.h"
+#include <cassert>
+int main() {{
+  FdDrv h{{}};
+  FdAdcCommon_Init(&h);
+  assert(h.adcRefVlt == {expected}/1000.0f);
+  assert(h.adc2Vlt == h.adcRefVlt/4095.0f);
+}}
+"""
+      binary = self.root / "reference"
+      subprocess.run(["c++", "-std=c++20", "-I", self.out, "-I", Root / "fdlib/fd",
+                      self.out / "AdcCommon.cpp", "-x", "c++", "-", "-o", binary],
+                     input=program, text=True, check=True)
+      subprocess.run([binary], check=True, timeout=5)
+
+  def testHostAdcReference(self):
+    config = """drvCfg = {"AdcCommon": dict(source="channel", referenceMv=1200, adc=1, channel=10,
+                                             simulatedMv=3000),
+                       "Adc": {"instances": [dict(name="A", adc=1, channels=[0]),
+                                             dict(name="B", adc=2, channels=[1])]}}"""
+    self.Generate(config, "host")
+    self.BuildHostTimer("""
+#include "AdcCommon.h"
+#include "Adc.h"
+#include <cassert>
+#include <cmath>
+int main() {
+  assert(FdAdcCommon_Reference(1.2f,0)==0);
+  assert(FdAdcCommon_Reference(1.2f,4095)==0);
+  assert(FdAdcCommon_Reference(1.2f,10)==0);
+  assert(FdAdcCommon_Reference(1.2f,4000)==0);
+  FdDrv_Init(&DRV);
+  assert(std::abs(DRV.adcRefVlt-3.0f)<0.00001f);
+  assert(DRV.adc2Vlt==DRV.adcRefVlt/4095.0f);
+  float a,b;
+  assert(Fd::A::Input(0,1638) && Fd::B::Input(0,1638));
+  assert(Fd::A::Trigger() && Fd::B::Trigger());
+  assert(Fd::A::Wait(1) && Fd::B::Wait(1));
+  assert(Fd::A::Read(0,&a) && Fd::B::Read(0,&b));
+  assert(a==b && std::abs(a-1.2f)<0.00001f);
+}
+""")
+
   def testAdcOwnership(self):
     cfg = (Root / "ForgeDriveMC/FdDrvCfg.py").read_text() + """
 drvCfg["Adc"] = {"instances": [{"name": "Aux", "adc": 3, "channels": [10, 11]}]}
@@ -443,6 +593,244 @@ int main(void) {
         self.assertIn("TIM1_UP_TIM10_IRQHandler", system)
         self.assertIn("TIM1_CC_IRQHandler", system)
         self.assertIn("TIM_BDTR_MOE", source)
+
+  def testUartResources(self):
+    config = """
+from runpy import run_path
+drvCfg = {"Uart": run_path("Dvp/platform/stm32/FdDrvCfg.py")["drvCfg"]["Uart"]}
+"""
+    self.Generate(config)
+    system = (self.out / "System.c").read_text()
+    for vector in ("USART2", "DMA1_Stream5", "DMA1_Stream6"):
+      self.assertIn(f"NVIC_SetPriority({vector}_IRQn, 5)", system)
+      self.assertIn(f"void {vector}_IRQHandler", system)
+    for change in (
+        'drvCfg["Uart"]["instances"][0]["dma"]["rx"] = ("DMA1_STREAM5_CH3", "high")',
+        'drvCfg["Uart"]["instances"][0]["gpio"]["rx"] = ("A", 3, "AF8_PP", None, "high")',
+        'drvCfg["Uart"]["instances"].append(dict(drvCfg["Uart"]["instances"][0], name="Other"))',
+        'drvCfg["Uart"]["instances"][0]["wordLength"] = 9'):
+      with self.assertRaises(subprocess.CalledProcessError):
+        self.Generate(config + change)
+    with self.assertRaises(subprocess.CalledProcessError):
+      self.Generate(config + """
+instances = drvCfg["Uart"]["instances"]
+instances[0].update(uart=1, gpio={"tx": ("A",9,"AF7_PP",None,"high"), "rx": ("A",10,"AF7_PP",None,"high")},
+                    dma={"tx": ("DMA2_STREAM7_CH4","medium"), "rx": ("DMA2_STREAM2_CH4","high")})
+instances.append(dict(instances[0], name="Other", uart=6,
+                      gpio={"tx": ("C",6,"AF8_PP",None,"high"), "rx": ("C",7,"AF8_PP",None,"high")},
+                      dma={"tx": ("DMA2_STREAM6_CH5","medium"), "rx": ("DMA2_STREAM2_CH5","high")}))
+""")
+    for index in (0, 16):
+      with self.assertRaises(subprocess.CalledProcessError):
+        self.Generate(f'drvCfg = {{"Uart": {{"instances": [dict(name="A", index=0, txBufSz=8, rxBufSz=8), '
+                      f'dict(name="B", index={index}, txBufSz=8, rxBufSz=8)]}}}}', "host")
+
+  def testUartDmaHandlers(self):
+    self.Generate("""from runpy import run_path
+drvCfg = {"Uart": run_path("Dvp/platform/stm32/FdDrvCfg.py")["drvCfg"]["Uart"]}
+""")
+    source = (self.out / "Uart.c").read_text()
+    handlers = source[source.index("// Only enable IDLE"):source.index("bool FdUart_Dut_Init")]
+    fixture = """
+#include "Uart.h"
+#include <assert.h>
+typedef struct { unsigned CR, NDTR; uintptr_t M0AR; } DMA_Stream_TypeDef;
+#ifdef TEST_IDLE
+typedef struct { unsigned ISR, ICR; } USART_TypeDef;
+#define USART_ISR_IDLE 16
+#define USART_CR1_IDLEIE 16
+#define USART_ICR_IDLECF 16
+#define USART_ISR_ORE 1
+#define USART_ISR_PE 2
+#define USART_ISR_FE 4
+#define USART_ISR_NE 8
+#define USART_ICR_ORECF 1
+#define USART_ICR_PECF 2
+#define USART_ICR_FECF 4
+#define USART_ICR_NECF 8
+#else
+typedef struct { unsigned SR, DR; } USART_TypeDef;
+#endif
+static DMA_Stream_TypeDef rx, tx;
+static USART_TypeDef registers;
+#define USART2 (&registers)
+#define DMA1_Stream5 (&rx)
+#define DMA1_Stream6 (&tx)
+#define DMA_SxCR_EN 1
+#define USART_SR_ORE 1
+#define USART_SR_PE 2
+#define USART_SR_FE 4
+#define USART_SR_NE 8
+#define __DMB() ((void)0)
+FdDrvAtomicState FdDrv_AtomicStart(void) { return 0; }
+void FdDrv_AtomicEnd(unsigned state) {}
+"""
+    for stream in (5, 6):
+      for flag in ("HT", "TC", "TE", "DME", "FE"):
+        name = f"{flag}{stream}"
+        fixture += f"static unsigned {name};\n#define LL_DMA_ClearFlag_{name}(d) ({name}=0)\n"
+        fixture += f"#define LL_DMA_IsActiveFlag_{name}(d) ({name})\n"
+    fixture += handlers + """
+int main(void) {
+  FdCRing_Init(&Dut.rx, FdUart_Dut_rx, sizeof FdUart_Dut_rx);
+  FdCRing_Init(&Dut.tx, FdUart_Dut_tx, sizeof FdUart_Dut_tx);
+  Dut.kick = FdUart_Dut_kick;
+  unsigned char bytes[128] = {0};
+  for (unsigned i=0;i<64;++i) FdUart_Dut_dma.stage[i]=i;
+  rx.NDTR=61;
+  FdUart_Dut_Update(&Dut);
+#ifdef TEST_IDLE
+  assert(FdUartHandle_ReadAvailable(&Dut)==0);
+  registers.ISR=USART_ISR_IDLE;
+  FdUart_Dut_RxIrq();
+  assert(registers.ICR==USART_ICR_IDLECF);
+  registers.ISR=0;
+#endif
+  FdUart_Dut_RxIrq();
+  assert(FdUartHandle_ReadAvailable(&Dut)==3);
+  rx.NDTR=32;
+  HT5=1;
+#ifdef TEST_IDLE
+  registers.ISR=USART_ISR_IDLE;
+#endif
+  FdUart_Dut_RxIrq();
+#ifdef TEST_IDLE
+  registers.ISR=0;
+#endif
+  FdUart_Dut_RxIrq();
+  rx.NDTR=60;
+  TC5=1;
+  FdUart_Dut_RxIrq();
+  assert(FdUartHandle_Read(&Dut,bytes,128)==68);
+  for (unsigned i=0;i<68;++i) assert(bytes[i]==i%64);
+  for (unsigned i=0;i<5;++i) {
+    rx.NDTR=32;
+    HT5=1;
+    FdUart_Dut_RxIrq();
+    rx.NDTR=64;
+    TC5=1;
+    FdUart_Dut_RxIrq();
+  }
+  assert(FdUartHandle_ReadAvailable(&Dut)==128);
+  assert(FdUartHandle_Errors(&Dut)==188);
+  HT5=TC5=1;
+  FdUart_Dut_RxIrq();
+  assert(FdUartHandle_Errors(&Dut)==189);
+#ifdef TEST_IDLE
+  registers.ISR=USART_ISR_ORE;
+#else
+  registers.SR=USART_SR_ORE;
+#endif
+  FdUart_Dut_RxIrq();
+  assert(rx.NDTR==64 && FdUartHandle_Errors(&Dut)==190);
+  for (unsigned i=0;i<256;++i) {
+    assert(FdUartHandle_Write(&Dut,bytes,17)==17);
+    assert(FdUartHandle_Write(&Dut,bytes,9)==9);
+    unsigned transferred=0;
+    while (FdUartHandle_Flush(&Dut)) {
+      assert(tx.NDTR && tx.CR & DMA_SxCR_EN);
+      transferred+=tx.NDTR;
+      tx.NDTR=0;
+      TC6=1;
+      FdUart_Dut_TxIrq();
+    }
+    assert(transferred==26 && FdUartHandle_WriteAvailable(&Dut)==126);
+  }
+  assert(FdUartHandle_Write(&Dut,bytes,3)==3);
+  tx.NDTR=1;
+  TE6=1;
+  FdUart_Dut_TxIrq();
+  assert(FdCRing_Size(&Dut.tx)==1);
+  FdUartHandle_Flush(&Dut);
+  assert(tx.NDTR==1 && tx.CR & DMA_SxCR_EN);
+}
+"""
+    binary = self.root / "dma"
+    for flags in ([], ["-DTEST_IDLE"]):
+      subprocess.run(["cc", "-std=c11", *flags, "-I", self.out, "-I", Root / "fdlib/fd", "-x", "c", "-", "-o", binary],
+                     input=fixture, text=True, check=True)
+      subprocess.run([binary], check=True, timeout=5)
+
+  def testHostUart(self):
+    self.Generate("""drvCfg = {"Uart": {"instances": [
+      dict(name="Link", index=0, txBufSz=17, rxBufSz=13),
+      dict(name="Aux", index=15, txBufSz=5, rxBufSz=5)]}}""", "host")
+    self.BuildHostTimer("""
+#include "Uart.h"
+#include "SilServer.h"
+#include <cassert>
+using U = Fd::Link;
+int main() {
+  assert(U::Init() && Fd::Aux::Init());
+  unsigned char bytes[17]{};
+  assert(U::Write(bytes,17)==0 && U::Write(bytes,16)==16);
+  assert(U::WriteAvailable()==0 && Fd::Aux::WriteAvailable()==4);
+  asio::io_context io;
+  tcp::socket peer(io), other(io);
+  const auto ip = asio::ip::make_address("127.0.0.1");
+  peer.connect({ip,5016});
+  other.connect({ip,5031});
+  peer.non_blocking(true);
+  other.non_blocking(true);
+  auto receive = [&](unsigned n) {
+    unsigned total=0;
+    for (unsigned i=0;i<100000 && total<n;++i) {
+      U::Update();
+      asio::error_code ec;
+      total+=peer.read_some(asio::buffer(bytes+total,n-total),ec);
+      assert(!ec || ec==asio::error::would_block);
+    }
+    assert(total==n);
+  };
+  receive(16);
+  assert(U::WriteAvailable()==16);
+  assert(Fd::Aux::Write(bytes,4)==4);
+  for (unsigned i=0;i<100000;++i) {
+    Fd::Aux::Update();
+    asio::error_code ec;
+    if (other.read_some(asio::buffer(bytes,4),ec)==4) break;
+    assert(i!=99999 && ec==asio::error::would_block);
+  }
+  void *first,*second;
+  uint16_t a,b;
+  assert(U::WriteReserve(4,&first,&a,&second,&b) && a==1 && b==3);
+  memset(first,42,a);
+  memset(second,43,b);
+  assert(!U::WriteCommit(5) && U::WriteCommit(2));
+  receive(2);
+  assert(bytes[0]==42 && bytes[1]==43);
+  for (unsigned pass=0;pass<128;++pass) {
+    for (unsigned i=0;i<16;++i) {
+      const unsigned char value=pass+i;
+      asio::write(peer,asio::buffer(&value,1));
+      U::Update();
+    }
+    for (unsigned i=0;i<100000 && U::ReadAvailable()<12;++i) U::Update();
+    assert(U::ReadAvailable()==12 && U::ReadReserve(&first,&a,&second,&b));
+    assert(!U::ReadCommit(13) && U::ReadCommit(1));
+    unsigned total=1;
+    for (unsigned i=0;i<100000 && total<16;++i) {
+      U::Update();
+      total+=U::Read(bytes+total,16-total);
+    }
+    assert(total==16);
+    for (unsigned i=1;i<16;++i) assert(bytes[i]==static_cast<unsigned char>(pass+i));
+    assert(U::Write(bytes,16)==16);
+    receive(16);
+    assert(Fd::Aux::ReadAvailable()==0);
+  }
+  peer.close();
+  for (unsigned i=0;i<1000;++i) U::Update();
+  assert(U::Write(bytes,3)==3 && U::WriteAvailable()==13);
+  peer.connect({ip,5016});
+  peer.non_blocking(true);
+  receive(3);
+  U::Deinit();
+  Fd::Aux::Deinit();
+  assert(U::Init());
+  U::Deinit();
+}
+""")
 
   def testHostTimerChannels(self):
     self.Generate("""drvCfg = {"Timer": {"instances": [{"name": "Pulse", "channels": [

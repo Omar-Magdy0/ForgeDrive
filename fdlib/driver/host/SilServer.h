@@ -37,6 +37,38 @@ private:
     io_thread_ = std::thread([this]() { io_context_.run(); });
   }
 public:
+  // Polled endpoints have one socket owner, including accept and close.
+  struct PolledPort {
+    tcp::acceptor listener;
+    tcp::socket socket;
+    PolledPort() : listener(Instance().io_context_), socket(Instance().io_context_) {}
+    bool Open(uint16_t port) {
+      asio::error_code ec;
+      listener.open(tcp::v4(),ec);
+      if (!ec) listener.set_option(tcp::acceptor::reuse_address(true),ec);
+      if (!ec) listener.bind({asio::ip::make_address(SILSERVER_IP_ADDRESS),port},ec);
+      if (!ec) listener.listen(1,ec);
+      if (!ec) listener.non_blocking(true,ec);
+      if (ec) Close();
+      return !ec;
+    }
+    void Close() {
+      asio::error_code ec;
+      socket.close(ec);
+      listener.close(ec);
+    }
+    bool Poll() {
+      if (socket.is_open()) return true;
+      asio::error_code ec;
+      listener.accept(socket,ec);
+      if (!ec) socket.non_blocking(true,ec);
+      if (ec) socket.close(ec);
+      return socket.is_open();
+    }
+    void Check(asio::error_code ec) {
+      if (ec && ec != asio::error::would_block && ec != asio::error::try_again) socket.close(ec);
+    }
+  };
   static SilServer& Instance() {
     static SilServer inst;
     return inst;

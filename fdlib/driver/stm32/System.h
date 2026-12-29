@@ -18,6 +18,7 @@ static inline uint32_t PeriphBusClk(const void* periph) {
   return 0U;
 }
 #define FD_CPU_CLK SystemCoreClock
+void SystemDelayUs(uint32_t delay_us);
 void Error_Handler(void);
 void SystemClock_Config();
 void SystemPeriphClock_Init();

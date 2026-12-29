@@ -68,9 +68,11 @@ void FdDrv_Init(FdDrv* h) {
   if (h) {
 //@% if HasImpl("AdcCommon")
     FdAdcCommon_Init(h);
+    if (!h->adcRefVlt) return;
 //@% if HasImpl("Adc")
     FdAdc_Init();
-    FdAdcCommon_Settle();
+    // STM32F4 ADC startup time (ADC_STAB_DELAY_US).
+    SystemDelayUs(3U);
 //@% endif
 //@% else
     FdDrv_SetAdcReference(h, 3.3f);

@@ -17,6 +17,9 @@ IoPort = {
 }
 
 drvCfg = {
+  "Uart": {"instances": [dict(name="Dut", txBufSz=127, rxBufSz=129, uart=2, irq={"uart": 5},
+    gpio={"tx": ("A", 2, "AF7_PP", None, "high"), "rx": ("A", 3, "AF7_PP", "PU", "high")},
+    dma={"tx": ("DMA1_STREAM6_CH4", "medium"), "rx": ("DMA1_STREAM5_CH4", "high")})]},
   "Adc": {"instances": [{"name": "Dut", "adc": 1, "channels": [0, 1, 2]}]},
   "Timer": {"instances": [{
     "name": "Dut",

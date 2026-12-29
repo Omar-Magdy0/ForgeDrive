@@ -18,6 +18,8 @@ The [SysTick backend](@${fdBase}$@/fdlib/driver/stm32/Systick.c) is generated on
 
 System clock setup leaves SysTick available. FdDrv_Init initializes the millisecond counter. The application supplies the elapsed milliseconds from its own time source, such as the [FreeRTOS tick hook](../../../ForgeDriveMC/index.md#timing-and-deployment).
 
+`SystemDelayUs` burns core cycles for peripheral startup after clock configuration. It uses `FD_CPU_CLK` (`SystemCoreClock`) and rounds up to a whole number of two-instruction Cortex-M4 loop iterations. Each decrement and conditional branch costs at least two cycles together. The delay works with interrupts masked and before the millisecond tick starts. At 84 MHz, 3 µs requires at least 126 iterations and 10 µs requires at least 420. Flash stalls and interrupts can extend the wait.
+
 The generated [System.c](@${fdBase}$@/fdlib/driver/stm32/System.c) overrides ST’s weak HAL_GetTick and HAL_Delay functions for every peripheral. HAL_GetTick reads FdDrv_TickMs. HAL_Delay forwards its argument unchanged to [FdDrv_Delay](../Drv.md#millisecond-clock), which handles the partial first tick and maximum delay on every target. The [USB middleware](@${fdBase}$@/fdlib/driver/stm32/usbd/usbd_conf.c) calls HAL_Delay directly.
 
 Start the driver tick producer before USB initialization or any HAL operation that uses a timeout. HAL_IncTick updates ST’s separate counter and cannot advance these waits. Keep the producer runnable during HAL calls.

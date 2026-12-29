@@ -13,6 +13,7 @@ See [platform ownership](adr/PlatformOwnership.md), [driver ownership and static
 | Delay or measure elapsed cycles | [Drv.h](@${fdBase}$@/fdlib/driver/Drv.h) — `FdDrv_Delay`, `FdDrv_CCntInit`, `FdDrv_CCnt`, `FdDrv_CCntFreq` | Delay takes milliseconds. Check availability and a nonzero frequency before converting a counter difference to time. |
 | [Time events, drive PWM and capture edges](Timer.md) | [Timer.h](@${fdBase}$@/fdlib/driver/Timer.h) — `Init`, `Frequency`, `PeriodNs`, `Enable`, `OnPeriod`, `OnChannel` | Configure the time base and channels, then bind callbacks before enabling the counter. Verify the achievable period and callback context. |
 | Sample an analog input | [Adc.h](@${fdBase}$@/fdlib/driver/Adc.h) — [ADC sampling](Adc.md) | Assign each converter to one driver. |
+| [UART](Uart.md) | [Uart.h](@${fdBase}$@/fdlib/driver/Uart.h) — `Init`, `Update`, `Read`, `Write` | Service short bursts with `Update()` and monitor `Errors()`. |
 | [Usbxch](Usbxch.md) | [Usbxch.h](@${fdBase}$@/fdlib/driver/Usbxch.h) — `Connected`, `Update`, `Write`, `Read`, `ReadReserve`, `ReadCommit` | Check progress. Retain unsent bytes. Consume both spans before committing for portable behavior. |
 | Coordinate phase outputs and measurements | [Mc3p.h](@${fdBase}$@/fdlib/driver/Mc3p.h) | See [MC3P configuration, commands and measurement storage](Mc3p.md). |
 
@@ -95,7 +96,10 @@ Fields apply when their module is selected. Public fields also apply to excluded
 
 | Field | Type | Range | Default | Purpose |
 | --- | --- | --- | --- | --- |
-| `AdcCommon.referenceMv` | int | 0–3600 | 0 | Fixed reference in mV or zero for automatic |
+| `AdcCommon.source` | str | — | auto | auto, vrefint, fixed, vrefPlus or channel |
+| `AdcCommon.referenceMv` | int | 0–3600 | 0 | Known voltage in mV or zero for automatic |
+| `AdcCommon.adc` | int | 0–3 | 0 | Reference converter for channel mode |
+| `AdcCommon.channel` | int | -1–15 | -1 | External reference channel |
 | `Adc.instances` | list | — | Required | ADC instances |
 | `Adc.instances.name` | str | — | Required | API identifier |
 | `Adc.instances.adc` | int | 1–3 | Required | Converter number |
@@ -112,6 +116,14 @@ Fields apply when their module is selected. Public fields also apply to excluded
 | `Timer.instances.channels.gpio` | dict | — | {} | STM32 PWM or capture pin map |
 | `Timer.instances.channels.event` | bool | — | False | Initially deliver channel events |
 | `Timer.instances.update` | bool | — | True | Initially deliver update events |
+| `Uart.instances` | list | — | Required | UART instances |
+| `Uart.instances.name` | str | — | Required | API identifier |
+| `Uart.instances.txBufSz` | int | 2–65535 | Required | Transmit buffer in bytes |
+| `Uart.instances.rxBufSz` | int | 2–65535 | Required | Receive buffer in bytes |
+| `Uart.instances.baud` | int | 1–6000000 | 115200 | Bits per second |
+| `Uart.instances.wordLength` | int | 8–9 | 8 | Word bits including parity |
+| `Uart.instances.parity` | str | — | none | none, even or odd |
+| `Uart.instances.stopBits` | int | 1–2 | 1 | Stop bits |
 | `Usbxch.instances` | list | — | Required | Exchange instances |
 | `Usbxch.instances.name` | str | — | Required | API identifier |
 | `Usbxch.instances.txBufSz` | int | 1–∞ | Required | Transmit buffer in bytes |
@@ -133,10 +145,22 @@ Fields apply when their module is selected. Public fields also apply to excluded
 | `Mc3p.instances.analog` | dict | — | Required | ADC settings |
 | `Mc3p.instances.analog.inj` | dict | — | Required | Injected signal map |
 
+### Host implementations
+
+| Field | Type | Range | Default | Purpose |
+| --- | --- | --- | --- | --- |
+| `Uart.instances.index` | int | 0–15 | Required | Virtual UART index |
+| `AdcCommon.simulatedMv` | int | 0–3600 | 3300 | Simulated full scale in mV |
+| `AdcCommon.inputMv` | int | -1–3600 | -1 | Simulated channel voltage in mV or minus one for known voltage |
+
 ### STM32 implementations
 
 | Field | Type | Range | Default | Purpose |
 | --- | --- | --- | --- | --- |
+| `Uart.instances.uart` | int | 1–6 | Required | Peripheral number |
+| `Uart.instances.irq` | dict | — | Required | Priority map with uart |
+| `Uart.instances.gpio` | dict | — | Required | TX and RX pin map |
+| `Uart.instances.dma` | dict | — | Required | TX and RX stream and priority map |
 | `Timer.instances.tim` | int | 1–∞ | Required | Timer number |
 | `Timer.instances.irq` | dict | — | Required | Priority map with tim |
 | `Usb.vid` | int | 0–65535 | Required | Vendor ID |
@@ -150,7 +174,6 @@ Fields apply when their module is selected. Public fields also apply to excluded
 | `Usb.irq` | dict | — | Required | Priority map with usb |
 | `Mc3p.currentSensing.calSplLog2` | int | 0–20 | 10 | Base-2 log of calibration sample count |
 | `Mc3p.instances.irq` | dict | — | Required | Priority map with bg, tim and sync |
-
 
 ### Validation and compatibility
 

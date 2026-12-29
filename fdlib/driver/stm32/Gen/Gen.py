@@ -76,6 +76,10 @@ def InitGpio(pinCfg):
 
 
 FIELDS = {
+  "Uart.instances.uart": Field(int, "Peripheral number", 1, 6),
+  "Uart.instances.irq": Field(dict, "Priority map with uart"),
+  "Uart.instances.gpio": Field(dict, "TX and RX pin map"),
+  "Uart.instances.dma": Field(dict, "TX and RX stream and priority map"),
   "Timer.instances.tim": Field(int, "Timer number", 1),
   "Timer.instances.irq": Field(dict, "Priority map with tim"),
   "Usb.vid": Field(int, "Vendor ID", 0, 65535),
@@ -285,6 +289,42 @@ TIMER_PINS = {
 }
 
 
+# AF, TX pins, RX pins, DMA controller, channel, TX streams, RX streams.
+UART_ROUTES = {
+  1: (7, "A9 B6", "A10 B7", 2, 4, (7,), (2, 5)),
+  2: (7, "A2 D5", "A3 D6", 1, 4, (6,), (5,)),
+  3: (7, "B10 C10 D8", "B11 C11 D9", 1, 4, (3,), (1,)),
+  4: (8, "A0 C10", "A1 C11", 1, 4, (4,), (2,)),
+  5: (8, "C12", "D2", 1, 4, (7,), (0,)),
+  6: (8, "C6 G14", "C7 G9", 2, 5, (6, 7), (1, 2)),
+}
+
+
+def ValidateUart(inst):
+  number = inst["uart"]
+  name = ("UART" if number in (4, 5) else "USART") + str(number)
+  priority = inst["irq"].get("uart")
+  if type(priority) is not int or not 0 <= priority <= 15:
+    raise ValueError("Uart irq.uart must be 0–15")
+  af, tx, rx, controller, channel, txStreams, rxStreams = UART_ROUTES[number]
+  for key in ("gpio", "dma"):
+    if set(inst[key]) != {"tx", "rx"}:
+      raise ValueError(f"Uart {key} requires tx and rx")
+  for signal, pins, streams in (("tx", tx, txStreams), ("rx", rx, rxStreams)):
+    pin = inst["gpio"][signal]
+    if not isinstance(pin, (list, tuple)) or len(pin) != 5 or type(pin[1]) is not int or (
+        f"{pin[0]}{pin[1]}" not in pins.split() or pin[2] != f"AF{af}_PP" or
+        pin[3] not in PULL_TYPE or pin[4] not in GPIO_SPEED):
+      raise ValueError(f"Invalid {name} {signal} GPIO")
+    dma = inst["dma"][signal]
+    if not isinstance(dma, (list, tuple)) or len(dma) != 2 or dma[0] not in {
+        f"DMA{controller}_STREAM{s}_CH{channel}" for s in streams} or dma[1] not in (
+        "low", "medium", "high", "veryHigh"):
+      raise ValueError(f"Invalid {name} {signal} DMA")
+  inst["peripheral"] = name
+  return name
+
+
 def ValidateTimer(inst, device):
   tim = inst["tim"]
   name = f"TIM{tim}"
@@ -323,13 +363,45 @@ def ValidateTimer(inst, device):
                            if ch["mode"] == "capture" else 0x60 if ch["mode"] == "pwm" else 0)
 
 
+def ValidateAdcCommon(cfg, ctx):
+  device = ctx["device"]
+  if device["family"] != "f4":
+    raise ValueError("AdcCommon requires STM32F4")
+  if "simulatedMv" in cfg or "inputMv" in cfg:
+    raise ValueError("AdcCommon simulation fields require Host")
+  if cfg["source"] == "vrefPlus":
+    # Only accept packages with a separately bonded reference pin.
+    packages = {"401": "V", "411": "V", "446": "VZ",
+                "405": "VZI", "407": "VZI", "415": "VZI", "417": "VZI"}
+    if device["pinCode"].upper() not in packages.get(device["product"], ""):
+      raise ValueError("AdcCommon vrefPlus requires a supported dedicated VREF+ pin")
+  if cfg["source"] == "channel":
+    if "System" in ctx["exclude"]:
+      raise ValueError("AdcCommon channel requires System GPIO initialization")
+    pin = {"adc": cfg["adc"], "channels": [cfg["channel"]]}
+    ValidateAdc(pin, ctx)
+    reference = pin["gpio"][str(cfg["channel"])]
+    if device["pinCode"].upper() == "X" and reference[0] == "C":
+      raise ValueError("AdcCommon PC reference requires a specific package code")
+    cfg["gpio"] = {"reference": reference}
+
+
 def ValidateAdc(inst, ctx):
   number = inst["adc"]
   if ctx["device"]["family"] != "f4":
     raise ValueError(f"Unsupported ADC{number}")
-  if number == 3 and any(ch in range(4, 10) for ch in inst["channels"]):
-    raise ValueError("ADC3 channels 4–9 require a different pin map")
+  device = ctx["device"]
+  package = device["pinCode"].upper()
   pins = [("A", ch) for ch in range(8)] + [("B", 0), ("B", 1)] + [("C", ch) for ch in range(6)]
+  if number == 3:
+    pins[4:10] = [("F", ch) for ch in (6, 7, 8, 9, 10, 3)]
+    pins[14:16] = [("F", 4), ("F", 5)]
+  for channel in inst["channels"]:
+    port, pin = pins[channel]
+    if port == "C" and package == "C" and device["product"] in ("401", "411"):
+      raise ValueError(f"ADC{number} channel {channel}: PC{pin} unavailable on {device['name']}")
+    if port == "F" and (package not in ("Z", "I") or device["product"] not in ("405", "407", "415", "417", "446")):
+      raise ValueError(f"ADC{number} channel {channel}: PF{pin} unavailable on {device['name']}")
   inst["gpio"] = {str(ch): (*pins[ch], "AN", None, "low") for ch in inst["channels"]}
 
 
@@ -389,12 +461,21 @@ def Setup(ctx):
     if not re.fullmatch(r"DMA\d+_Stream\d+", name)
     if (bus := ResolvePeriphClk(macro, ctx["devDef"]["macros"])) is not None
   ]
+  common = ctx["drvCfg"].get("AdcCommon", {})
+  if "AdcCommon" not in ctx["exclude"] and common.get("source") == "channel":
+    if f"ADC{common['adc']}_BASE" not in ctx["devDef"]["macros"]:
+      raise ValueError(f"Unsupported ADC{common['adc']} for AdcCommon")
   for number in device["adc"]:
     if f"ADC{number}_BASE" not in ctx["devDef"]["macros"]:
       raise ValueError(f"Unsupported ADC{number}")
   if "Timer" not in ctx["exclude"]:
     for inst in ctx["drvCfg"].get("Timer", {}).get("instances", []):
       ValidateTimer(inst, device)
+  if "Uart" not in ctx["exclude"]:
+    for inst in ctx["drvCfg"].get("Uart", {}).get("instances", []):
+      name = inst["peripheral"]
+      if device["family"] != "f4" or name not in device["irq"] or name not in {p["name"] for p in device["periph"]}:
+        raise ValueError(f"Unsupported Uart {name}")
   ctx["device"]["busClkGetter"] = BUS_CLK_GETTER
   ctx["device"]["busPscGetter"] = BUS_PSC_GETTER
   # path and search additions
