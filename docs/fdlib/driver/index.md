@@ -11,8 +11,8 @@ See [platform ownership](adr/PlatformOwnership.md), [driver ownership and static
 | [Initialize and identify the platform](Drv.md) | [Drv.h](@${fdBase}$@/fdlib/driver/Drv.h) — `FdDrv_Init`, `FdDrv_GetUid`, `DRV`, `FDDRV_PLATFORM_*` | Initialize the driver state before using services that depend on it. Inspect generated device macros. |
 | Protect a short update | [DrvAtomic.h](@${fdBase}$@/fdlib/driver/DrvAtomic.h) — `FdDrv_AtomicStart`, `FdDrv_AtomicEnd` | Pass each saved state back in reverse nesting order. [Fd::AtomicGuard](@${fdBase}$@/fdlib/fd/Atomic.h) scopes the pair in C++. |
 | Delay or measure elapsed cycles | [Drv.h](@${fdBase}$@/fdlib/driver/Drv.h) — `FdDrv_Delay`, `FdDrv_CCntInit`, `FdDrv_CCnt`, `FdDrv_CCntFreq` | Delay takes milliseconds. Check availability and a nonzero frequency before converting a counter difference to time. |
-| [Schedule periodic work](Timer.md) | [Timer.h](@${fdBase}$@/fdlib/driver/Timer.h) — `Init`, `Frequency`, `PeriodNs`, `Enable`, `OnPeriod`, `OnChannel` | Configure the instance and supply required callbacks before enabling it. Verify the achievable period and callback context. |
-| Sample an analog input | [Adc.h](@${fdBase}$@/fdlib/driver/Adc.h) — `FdAdc_Calibrate`, `FdAdc_SampleSingle` | Check backend availability and ownership of the converter before sharing it with a scan. |
+| [Time events, drive PWM and capture edges](Timer.md) | [Timer.h](@${fdBase}$@/fdlib/driver/Timer.h) — `Init`, `Frequency`, `PeriodNs`, `Enable`, `OnPeriod`, `OnChannel` | Configure the time base and channels, then bind callbacks before enabling the counter. Verify the achievable period and callback context. |
+| Sample an analog input | [Adc.h](@${fdBase}$@/fdlib/driver/Adc.h) — [ADC sampling](Adc.md) | Assign each converter to one driver. |
 | [Usbxch](Usbxch.md) | [Usbxch.h](@${fdBase}$@/fdlib/driver/Usbxch.h) — `Connected`, `Update`, `Write`, `Read`, `ReadReserve`, `ReadCommit` | Check progress. Retain unsent bytes. Consume both spans before committing for portable behavior. |
 | Coordinate phase outputs and measurements | [Mc3p.h](@${fdBase}$@/fdlib/driver/Mc3p.h) | See [MC3P configuration, commands and measurement storage](Mc3p.md). |
 
@@ -71,7 +71,7 @@ The public event macro works only for events the backend actually calls. The sep
 ## Driver specialization
 
 1. [Gen.py](@${fdBase}$@/fdlib/driver/Gen/Gen.py) resolves the device and executes a trusted Python configuration. The required `drvCfg` dictionary describes drivers and instances. Optional [build settings](#implementation-selection) select which implementations to generate.
-2. [Config.py](@${fdBase}$@/fdlib/driver/Gen/Config.py) loads the configuration and validates the public, peripheral and backend fields. [Drv.py](@${fdBase}$@/fdlib/driver/Gen/Drv.py) collects GPIO and DMA assignments for selected implementations. [Mc3p.py](@${fdBase}$@/fdlib/driver/Gen/Mc3p.py) prepares the shared sector table before considering hardware mappings and the ADC dependency.
+2. [Config.py](@${fdBase}$@/fdlib/driver/Gen/Config.py) loads the configuration and validates the public, peripheral and backend fields. [Drv.py](@${fdBase}$@/fdlib/driver/Gen/Drv.py) collects ADC, GPIO and DMA assignments for selected implementations. [Mc3p.py](@${fdBase}$@/fdlib/driver/Gen/Mc3p.py) prepares the shared sector table before considering hardware mappings and the ADC dependency.
 3. Platform setup registers additional files, template helpers and optional directive handlers. Jinja renders the selected templates in a temporary directory.
 4. [Render.py](@${fdBase}$@/fdlib/driver/Gen/Render.py) processes [FDGEN directives](#post-render-directives), emits device metadata, publishes the files and writes `.fd_manifest`.
 
@@ -87,7 +87,7 @@ Inspect both `error` and `warning` arrays. Collected errors can coexist with a s
 
 ## FdDrvCfg reference
 
-The default input is `FdDrvCfg.py`. A file path or importable module must export `drvCfg`, a dictionary of PascalCase module names to dictionaries. Only include the modules you need. `Drv` and `System` are automatic. `Systick`, `Adc` and `Remap` use empty dictionaries. An active MC3P adds `Adc`. See the [motor control configuration](@${fdBase}$@/ForgeDriveMC/FdDrvCfg.py) and [DVP host defaults](@${fdBase}$@/Dvp/platform/host/FdDrvCfg.py). DVP merges its procedure, I/O and common settings before FDGEN reads them.
+The default input is `FdDrvCfg.py`. A file path or importable module must export `drvCfg`, a dictionary of PascalCase module names to dictionaries. Only include the modules you need. `Drv` and `System` are automatic. `Systick` and `Remap` use empty dictionaries. Active Mc3p and Adc implementations select `AdcCommon` automatically. See the [motor control configuration](@${fdBase}$@/ForgeDriveMC/FdDrvCfg.py) and [DVP host defaults](@${fdBase}$@/Dvp/platform/host/FdDrvCfg.py). DVP merges its procedure, I/O and common settings before FDGEN reads them.
 
 Fields apply when their module is selected. Public fields also apply to excluded implementations. Each instance needs a unique C identifier across drivers. Instance order determines dispatch order. The following tables come from the field definitions. Regenerate the tables with `python3 fdlib/driver/Gen/Config.py`.
 
@@ -95,8 +95,23 @@ Fields apply when their module is selected. Public fields also apply to excluded
 
 | Field | Type | Range | Default | Purpose |
 | --- | --- | --- | --- | --- |
+| `AdcCommon.referenceMv` | int | 0–3600 | 0 | Fixed reference in mV or zero for automatic |
+| `Adc.instances` | list | — | Required | ADC instances |
+| `Adc.instances.name` | str | — | Required | API identifier |
+| `Adc.instances.adc` | int | 1–3 | Required | Converter number |
+| `Adc.instances.channels` | list | — | Required | Ordered external channel numbers |
 | `Timer.instances` | list | — | Required | Timer instances |
 | `Timer.instances.name` | str | — | Required | API identifier |
+| `Timer.instances.prescaler` | int | 0–65535 | 0 | Clock divisor minus one |
+| `Timer.instances.channels` | list | — | [] | Active channels only |
+| `Timer.instances.channels.channel` | int | 1–4 | Required | One-based channel |
+| `Timer.instances.channels.mode` | str | — | Required | pwm, compare or capture |
+| `Timer.instances.channels.inverted` | bool | — | False | Active low or falling edge |
+| `Timer.instances.channels.filter` | int | 0–15 | 0 | Capture filter code |
+| `Timer.instances.channels.divider` | int | 1–8 | 1 | Capture edge divisor (1, 2, 4, 8) |
+| `Timer.instances.channels.gpio` | dict | — | {} | STM32 PWM or capture pin map |
+| `Timer.instances.channels.event` | bool | — | False | Initially deliver channel events |
+| `Timer.instances.update` | bool | — | True | Initially deliver update events |
 | `Usbxch.instances` | list | — | Required | Exchange instances |
 | `Usbxch.instances.name` | str | — | Required | API identifier |
 | `Usbxch.instances.txBufSz` | int | 1–∞ | Required | Transmit buffer in bytes |
@@ -135,6 +150,7 @@ Fields apply when their module is selected. Public fields also apply to excluded
 | `Usb.irq` | dict | — | Required | Priority map with usb |
 | `Mc3p.currentSensing.calSplLog2` | int | 0–20 | 10 | Base-2 log of calibration sample count |
 | `Mc3p.instances.irq` | dict | — | Required | Priority map with bg, tim and sync |
+
 
 ### Validation and compatibility
 

@@ -1,6 +1,6 @@
 
 #include "Mc3p.h"
-#include "Adc.h"
+
 #include "Drv.h"
 #include "System.h"
 #include <math.h>
@@ -181,29 +181,13 @@ void /*@ instancePrefix -@*/ DmaIntInit(FdMc3pHandle* h) {
   __FDGEN__IRQ_BIND(ADC, /*@ instancePrefix -@*/ adc_irqhandler);
 }
 void /*@ instancePrefix -@*/ AdcInit(FdMc3pHandle* h) {
-  __FDGEN__CLK_EN(/*@ adcName @*/)
   ADC_TypeDef* adc = /*@ adcName @*/;
   LL_ADC_DeInit(adc);
-  if (!FdAdc_CommonInitialized) {
-    LL_ADC_CommonInitTypeDef adcCommonInitStruct = {
-        .CommonClock = LL_ADC_CLOCK_SYNC_PCLK_DIV4,
-#ifdef LL_ADC_MULTI_INDEPENDENT
-        .Multimode = LL_ADC_MULTI_INDEPENDENT,
-        .MultiDMATransfer             = LL_ADC_MULTI_REG_DMA_EACH_ADC,
-        .MultiTwoSamplingDelay        = LL_ADC_MULTI_TWOSAMPLINGDELAY_5CYCLES
-#endif
-    };
-    LL_ADC_CommonInit(__LL_ADC_COMMON_INSTANCE(adc), &adcCommonInitStruct);
-  }
   LL_ADC_InitTypeDef adcInitStruct = {
       .Resolution         = LL_ADC_RES,
       .DataAlignment      = LL_ADC_DATA_ALIGN_RIGHT,
       .SequencersScanMode = LL_ADC_SEQ_SCAN_ENABLE};
   LL_ADC_Init(adc, &adcInitStruct);
-  // Sample VREFINT before enabling regular DMA requests.
-  LL_ADC_Enable(adc);
-  FdAdc_Calibrate();
-  LL_ADC_Disable(adc);
   //bg sequencer and rank config
   /* Configure regular ADC sequence */
   LL_ADC_REG_InitTypeDef adcRegInitStruct = {

@@ -32,6 +32,11 @@ typedef struct {
   FdAtomicBool tickEnabled;
 } FdDrv;
 extern FdDrv     DRV;
+static inline void FdDrv_SetAdcReference(FdDrv* h, float volts) {
+  h->adcRefVlt = volts;
+  h->adc2Vlt   = volts / 4095.0f;
+}
+static inline float FdDrv_AdcVolts(uint16_t code) { return code * DRV.adc2Vlt; }
 typedef uint32_t CCnt;
 void             FdDrv_Init(FdDrv* h);
 // Read the instance identifier without initialization. Zero means unavailable.

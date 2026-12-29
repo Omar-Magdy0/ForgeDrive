@@ -25,8 +25,6 @@ def Prepare(ctx, backend):
   # The public inline methods need the sector table even with a consumer implementation.
   if "Mc3p" in ctx["exclude"]:
     return
-  if "Adc" not in ctx["drvs"]:
-    ctx["drvs"].append("Adc")
   topology = mc3pCfg["currentSensing"]["topology"]
   if topology not in ("twoInline", "twoShunt", "threeShunt", "singleShunt", "inline"):
     raise ValueError(f"Unknown Mc3p.currentSensing.topology {topology!r}. Use camelCase, for example 'twoInline'.")

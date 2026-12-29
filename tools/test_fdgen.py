@@ -28,8 +28,15 @@ class FdgenTests(unittest.TestCase):
     self.Generate("drvCfg = {}", "host")
     original = (self.out / ".fd_manifest").read_bytes()
     for cfg, device, error in (
+      ("drvCfg = {'Timer': {'instances': [{'name': 'A', 'tim': 2, 'irq': {'tim': 'bad'}}]}}", "stm32f401xc", "irq.tim"),
+      ("drvCfg = {'Timer': {'instances': [{'name': 'A', 'tim': 10, 'irq': {'tim': 2}, 'channels': [{'channel': 2, 'mode': 'compare'}]}]}}", "stm32f401xc", "Unsupported TIM10 channel"),
+      ("drvCfg = {'Timer': {'instances': [{'name': 'A', 'channels': [{'channel': 1, 'mode': 'capture', 'divider': 3}]}]}}", "host", "capture settings"),
       ("drvCfg = {}", "unknown", "Platform not supported"),
       ("drvCfg = {}", "stm32invalid", "Unsupported STM32 device"),
+      ("drvCfg = {'Adc': {'instances': [{'name': 'Aux', 'adc': 2, 'channels': [0]}]}}", "stm32f401xc", "Unsupported ADC2"),
+      ("drvCfg = {'Adc': {'instances': [{'name': 'Aux', 'adc': 1, 'channels': [0, 0]}]}}", "host", "distinct external ADC"),
+      ("drvCfg = {'Adc': {'instances': [{'name': 'A', 'adc': 1, 'channels': [0]}, {'name': 'B', 'adc': 1, 'channels': [1]}]}}", "host", "ADC1"),
+      ((Root / "ForgeDriveMC/FdDrvCfg.py").read_text() + '\ndrvCfg["Adc"] = {"instances": [{"name": "Aux", "adc": 1, "channels": [0]}]}', "stm32f401xc", "ADC1"),
       ("drvCfg = {'Timer': []}", "host", "dictionary"),
       ("drvCfg = {'Timer': {'instances': [{'name': 'bad-name'}]}}", "host", "C identifier"),
       ("drvCfg = {'Timer': {'instances': [{'name': 'A'}, {'name': 'A'}]}}", "host", "Duplicate"),
@@ -269,7 +276,10 @@ analog = inst["analog"]
       self.assertIn("LL_ADC_REG_RANK_2, LL_ADC_CHANNEL_7", source)
       self.assertIn("LL_ADC_INJ_TRIG_EXT_TIM1_TRGO", source)
       self.assertIn("LL_TIM_TRGO_OC4REF", source)
-      self.assertIn("LL_ADC_CLOCK_SYNC_PCLK_DIV4", source)
+      manager = (self.out / "AdcCommon.c").read_text()
+      self.assertIn("LL_ADC_CLOCK_SYNC_PCLK_DIV4", manager)
+      self.assertNotIn("LL_ADC_CommonInit(", source)
+      self.assertFalse((self.out / "Adc.c").exists())
       self.assertIn("LL_ADC_INJ_RANK_1, LL_ADC_CHANNEL_0", source)
       self.assertIn("LL_ADC_INJ_RANK_2, LL_ADC_CHANNEL_4", source)
       self.assertIn("LL_ADC_INJ_RANK_3, LL_ADC_CHANNEL_5", source)
@@ -349,11 +359,24 @@ analog = inst["analog"]
     self.assertNotIn("TIM1_UP_TIM10_IRQHandler", system)
     self.assertNotIn("stm32f4xx_ll_tim.c", (self.out / "CMakeLists.txt").read_text())
 
+  def testAdcOwnership(self):
+    cfg = (Root / "ForgeDriveMC/FdDrvCfg.py").read_text() + """
+drvCfg["Adc"] = {"instances": [{"name": "Aux", "adc": 3, "channels": [10, 11]}]}
+drvCfg["AdcCommon"] = {"referenceMv": 2500}
+"""
+    device = self.Generate(cfg, "stm32f407vx")["device"]
+    self.assertEqual(device["adc"], {"1": "Mc3p.MC3P1", "3": "Adc.Aux"})
+    self.assertIn("ADC3", device["clkEn"])
+    self.assertIn("C0", device["gpio"])
+    self.assertNotIn("VREFINT", (self.out / "AdcCommon.c").read_text())
+    self.assertIn("ADC3", (self.out / "Adc.c").read_text())
+    self.assertNotIn("ADC1", (self.out / "Adc.c").read_text())
+
   def testInterfaceOnly(self):
     cfg = """
 drvCfg = {
   "Mc3p": {"instances": [{"name": "Bridge"}], "vsScl": 60, "csScl": 50, "adcRes": 12},
-  "Adc": {},
+  "Adc": {"instances": [{"name": "Aux", "adc": 1, "channels": [0]}]},
 }
 buildCfg = {"exclude": ["Mc3p"]}
 """
@@ -362,13 +385,129 @@ buildCfg = {"exclude": ["Mc3p"]}
     self.assertTrue((self.out / "Adc.c").exists())
     self.assertFalse((self.out / "Mc3p.c").exists())
 
+  def testTimerInterruptDispatch(self):
+    self.Generate("""drvCfg = {"Timer": {"instances": [{"name": "Pulse", "tim": 2, "irq": {"tim": 2},
+      "channels": [{"channel": 1, "mode": "compare"}, {"channel": 3, "mode": "compare"}]}]}}""")
+    source = (self.out / "Timer.c").read_text()
+    handler = source[source.index("void Pulse_tim2_irqhandler(void)"):]
+    # Observe the actual SR write, then apply the peripheral's write-zero-to-clear rule.
+    fixture = """
+#include <assert.h>
+#include <stdint.h>
+typedef struct { uint32_t SR, DIER, CCER; } TIM_TypeDef;
+static TIM_TypeDef registers;
+#define TIM2 (&registers)
+#define TIM_SR_UIF 1U
+static unsigned calls;
+void FdTimer_Pulse_OnPeriod(void) { calls = calls * 10 + 9; }
+void FdTimer_Pulse_OnChannel(unsigned channel) { calls = calls * 10 + channel; }
+""" + handler + """
+int main(void) {
+  registers.CCER = 0x101;
+  registers.DIER = 0xD;
+  registers.SR = 0x20F;
+  Pulse_tim2_irqhandler();
+  assert(calls == 93 && registers.SR == ~9U);
+  registers.SR &= 0x20F;
+  Pulse_tim2_irqhandler();
+  assert(calls == 93 && registers.SR == 0x206);
+  registers.DIER |= 2;
+  registers.CCER &= ~1U;
+  Pulse_tim2_irqhandler();
+  assert(calls == 93 && registers.SR == ~2U);
+}
+"""
+    binary = self.root / "irq"
+    subprocess.run(["cc", "-std=c11", "-x", "c", "-", "-o", binary], input=fixture, text=True, check=True)
+    subprocess.run([binary], check=True)
+
   def testDirectiveLocation(self):
-    cfg = 'drvCfg = {"Timer": {"instances": [{"name": "Pulse", "tim": 2, "irq": {"tim": "bad"}}]}}'
+    cfg = (Root / "ForgeDriveMC/FdDrvCfg.py").read_text() + '\ndrvCfg["Usb"]["irq"]["usb"] = "bad"'
     manifest = self.Generate(cfg)
-    lines = (self.out / "Timer.c").read_text().splitlines()
+    lines = (self.out / "usbd/usbd_conf.c").read_text().splitlines()
     line = next(i for i, text in enumerate(lines, 1) if "__FDGEN__IRQ_EN" in text)
     self.assertEqual(len(manifest["error"]), 1)
-    self.assertIn(f"Timer.c:{line}: IRQ 'TIM2': invalid priority 'bad'", manifest["error"][0])
+    self.assertIn(f"usbd_conf.c:{line}: IRQ 'OTG_FS': invalid priority 'bad'", manifest["error"][0])
+
+  def testTimerVectors(self):
+    for tim in (1, 2, 3, 4, 5, 9, 10, 11):
+      cfg = {"Timer": {"instances": [{"name": "Pulse", "tim": tim, "irq": {"tim": 2},
+                                       "channels": [{"channel": 1, "mode": "compare"}]}]}}
+      self.assertEqual(self.Generate(f"drvCfg = {cfg}")["error"], [])
+      source = (self.out / "Timer.c").read_text()
+      self.assertIn("tim->SR & tim->DIER & 3U", source)
+      self.assertIn("tim->SR = ~pending", source)
+      self.assertNotIn("OnChannel(2)", source)
+      if tim == 1:
+        system = (self.out / "System.c").read_text()
+        self.assertIn("TIM1_UP_TIM10_IRQHandler", system)
+        self.assertIn("TIM1_CC_IRQHandler", system)
+        self.assertIn("TIM_BDTR_MOE", source)
+
+  def testHostTimerChannels(self):
+    self.Generate("""drvCfg = {"Timer": {"instances": [{"name": "Pulse", "channels": [
+      {"channel": 1, "mode": "pwm"}, {"channel": 2, "mode": "capture", "divider": 2},
+      {"channel": 3, "mode": "compare", "event": True}]}]}}""", "host")
+    self.BuildHostTimer("""
+#include "Timer.h"
+#include "SilTick.h"
+#include <cassert>
+#include <vector>
+using T = Fd::Pulse;
+static std::vector<unsigned> events;
+void FdTimer_Pulse_OnPeriod() { events.push_back(0); }
+void FdTimer_Pulse_OnChannel(unsigned n) { events.push_back(n); }
+int main() {
+  SilTick::Init(SilTick::Mode::EXTERNAL);
+  auto& clock = SilTick::Instance();
+  uint32_t value;
+  bool high;
+  assert(!T::Init(1000000) && !T::Reload(&value) && value == 999);
+  assert(T::Channel(4, true) == FdTimer_InvalidArgument);
+  assert(T::SetCompare(2, 5) == FdTimer_InvalidArgument);
+  assert(T::SetCounter(1000) == FdTimer_OutOfRange);
+  assert(!T::SetCompare(1, 250) && !T::SetCompare(3, 250));
+  T::Enable(true);
+  clock.AdvanceExt(249);
+  assert(!T::Output(1, &high) && high);
+  T::Input(2, true);
+  T::Input(2, false);
+  clock.AdvanceExt(1);
+  assert(!T::Output(1, &high) && !high);
+  T::Input(2, true);
+  assert(!T::Capture(2, &value) && value == 250);
+  assert((events == std::vector<unsigned>{3}));
+  T::ChannelEvent(2, true);
+  T::ChannelEvent(3, false);
+  T::SetCompare(1, 500);
+  assert(!T::Output(1, &high) && high);
+  clock.AdvanceExt(750);
+  assert(!T::Counter(&value) && value == 0);
+  assert((events == std::vector<unsigned>{3, 0}));
+  T::ChannelEvent(3, true);
+  T::UpdateEvent(false);
+  T::Input(2, false);
+  T::Input(2, true);
+  T::Input(2, false);
+  clock.AdvanceExt(100);
+  T::Input(2, true);
+  assert(!T::Capture(2, &value) && value == 100);
+  clock.AdvanceExt(900);
+  assert((events == std::vector<unsigned>{3, 0, 2, 3}));
+  T::UpdateEvent(true);
+  T::SetCompare(3, 0);
+  T::ChannelEvent(1, true);
+  T::SetCompare(1, 0);
+  clock.AdvanceExt(1000);
+  assert((events == std::vector<unsigned>{3, 0, 2, 3, 0, 1, 3}));
+  T::Channel(3, false);
+  T::ChannelEvent(1, false);
+  T::SetCounter(999);
+  clock.AdvanceExt(1);
+  assert(events.size() == 8 && events.back() == 0);
+  T::Enable(false);
+}
+""")
 
   def testHostTimerScheduling(self):
     cfg = 'drvCfg = {"Timer": {"instances": [{"name": "Pulse"}]}}'

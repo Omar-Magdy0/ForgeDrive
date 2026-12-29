@@ -4,7 +4,7 @@ The [host generator](../../../../fdlib/driver/host/Gen/Gen.py) adds simulation h
 
 ## Drv
 
-[Drv.cpp](@${fdBase}$@/fdlib/driver/host/Drv.cpp) initializes [SilTick](@${fdBase}$@/fdlib/driver/host/SilTick.h) in INTERNAL mode by default. Tests that need manual stepping can initialize SilTick in EXTERNAL mode before driver startup. Advance this clock independently of any blocking delay. It sets `adcRefVlt` to 3.3 V and `adc2Vlt` to 3.3/4096 V per count.
+[Drv.cpp](@${fdBase}$@/fdlib/driver/host/Drv.cpp) initializes [SilTick](@${fdBase}$@/fdlib/driver/host/SilTick.h) in INTERNAL mode by default. Tests that need manual stepping can initialize SilTick in EXTERNAL mode before driver startup. Advance this clock independently of any blocking delay. The default [ADC reference](../Adc.md) is 3.3 V with 3.3/4095 V per count.
 
 [Critical sections](../Drv.md#critical-sections) share a function-local recursive mutex available before initialization. Entry can block behind another thread. Release on the owning thread. The returned token is constant and conveys no prior interrupt state.
 
@@ -12,11 +12,9 @@ FdDrv_Delay polls the shared counter. The [driver clock](../Drv.md#millisecond-c
 
 ## Timer
 
-[Timer.cpp](@${fdBase}$@/fdlib/driver/host/Timer.cpp) schedules one event per enabled instance. The first deadline is `1000000000 / freq` whole nanoseconds after enabling. Repeating the same enable state has no effect. Frequency changes preserve the pending deadline. After OnPeriod returns, the timer uses the current rate for the next interval.
+[Timer.cpp](@${fdBase}$@/fdlib/driver/host/Timer.cpp) derives counts from SilTick nanoseconds divided by prescaler plus one. It schedules the next wrap or enabled match. Update-only instances retain their pending deadline on frequency changes and start a fresh interval on restart. Mixed instances reset phase on frequency changes and resume a stopped count. Reconfiguration invalidates obsolete queue entries.
 
-Timer operations and OnPeriod share the recursive driver mutex. Disable invalidates the current generation. A pending event can remain in the queue until its deadline, when it exits without calling OnPeriod or scheduling a successor. Re-enabling starts a fresh interval. A disable from another thread waits for an executing callback to finish. A callback can disable itself and finish normally. The driver skips rescheduling that generation even if the callback re-enables the timer.
-
-Keep callbacks bounded and avoid waiting for another thread that needs the driver mutex. SilTick dispatches outside its queue lock. Internal mode uses its worker and external mode uses the caller of AdvanceExt. OnChannel has no host dispatch path. See the [Timer contract](../Timer.md).
+Host-only `Input(n, high)` drives a capture input from an initially low level. A qualifying transition samples the counter synchronously and delivers an enabled event on the caller's thread. `Output(n, &high)` samples PWM level and reports low for a disabled output. External mode permits deterministic advancement. Internal mode depends on worker scheduling. Driver operations and callbacks share the recursive mutex. Keep callbacks bounded. See [Timer](../Timer.md).
 
 ## Usbxch
 

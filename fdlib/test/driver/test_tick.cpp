@@ -4,6 +4,15 @@
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
 #include <thread>
+TEST_CASE("Host ADC reference maps 12-bit codes to volts") {
+  FdDrv_Init(&DRV);
+  CHECK(DRV.adcRefVlt == 3.3f);
+  CHECK(DRV.adc2Vlt == 3.3f / 4095.0f);
+  CHECK(FdDrv_AdcVolts(0) == 0);
+  CHECK(FdDrv_AdcVolts(2048) == 2048 * (3.3f / 4095.0f));
+  CHECK(FdDrv_AdcVolts(4095) == 3.3f);
+}
+
 TEST_CASE("Driver tick advances only while initialized and restarts at zero") {
   FdDrv_TickInit();
   REQUIRE(FdDrv_TickMs() == 0);

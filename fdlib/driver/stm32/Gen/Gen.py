@@ -272,6 +272,67 @@ def PrepareAcquisition(analog, family, label):
           "backgroundRanks": len(background), "calibrationRanks": len(currents), "svmRanks": len(currents) + 1}
 
 
+# F4 direct inputs and PWM outputs. Board/package pin availability remains a board constraint.
+TIMER_PINS = {
+  1: (1, ("A8", "A9", "A10", "A11")),
+  2: (1, ("A0 A5 A15", "A1 B3", "A2 B10", "A3 B11")),
+  3: (2, ("A6 B4 C6", "A7 B5 C7", "B0 C8", "B1 C9")),
+  4: (2, ("B6 D12", "B7 D13", "B8 D14", "B9 D15")),
+  5: (2, ("A0", "A1", "A2", "A3")),
+  9: (3, ("A2 E5", "A3 E6")),
+  10: (3, ("B8",)),
+  11: (3, ("B9",)),
+}
+
+
+def ValidateTimer(inst, device):
+  tim = inst["tim"]
+  name = f"TIM{tim}"
+  if device["family"] != "f4" or tim not in TIMER_PINS or name not in {p["name"] for p in device["periph"]}:
+    raise ValueError(f"Unsupported Timer {name}")
+  priority = inst["irq"].get("tim")
+  if type(priority) is not int or not 0 <= priority <= 15:
+    raise ValueError("Timer irq.tim must be 0–15")
+  vector = {1: "TIM1_UP_TIM10", 9: "TIM1_BRK_TIM9", 10: "TIM1_UP_TIM10", 11: "TIM1_TRG_COM_TIM11"}
+  inst["vectors"] = [vector.get(tim, name)]
+  if tim == 1 and inst["channels"]:
+    inst["vectors"].append("TIM1_CC")
+  if not set(inst["vectors"]) <= set(device["irq"]):
+    raise ValueError(f"Unsupported {name} interrupt routing")
+  inst["advanced"] = tim == 1
+  af, pins = TIMER_PINS[tim]
+  for ch in inst["channels"]:
+    number = ch["channel"]
+    if number > len(pins):
+      raise ValueError(f"Unsupported {name} channel {number}")
+    gpio = ch.get("gpio", {})
+    if ch["mode"] == "compare":
+      if gpio:
+        raise ValueError("Internal compare requires no GPIO")
+    else:
+      pin = gpio.get("pin") if isinstance(gpio, dict) else None
+      if not isinstance(pin, (list, tuple)) or len(pin) != 5 or len(gpio) != 1 or type(pin[1]) is not int or (
+          f"{pin[0]}{pin[1]}" not in pins[number - 1].split() or pin[2] != f"AF{af}_PP" or
+          pin[3] not in PULL_TYPE or pin[4] not in GPIO_SPEED):
+        raise ValueError(f"Invalid {name} channel {number} GPIO")
+    ch["mask"] = 1 << number
+    ch["enable"] = 1 << (4 * (number - 1))
+    ch["shift"] = 8 * ((number - 1) % 2)
+    ch["ccmr"] = 1 if number <= 2 else 2
+    ch["configuration"] = (1 | (ch["divider"].bit_length() - 1) << 2 | ch["filter"] << 4
+                           if ch["mode"] == "capture" else 0x60 if ch["mode"] == "pwm" else 0)
+
+
+def ValidateAdc(inst, ctx):
+  number = inst["adc"]
+  if ctx["device"]["family"] != "f4":
+    raise ValueError(f"Unsupported ADC{number}")
+  if number == 3 and any(ch in range(4, 10) for ch in inst["channels"]):
+    raise ValueError("ADC3 channels 4–9 require a different pin map")
+  pins = [("A", ch) for ch in range(8)] + [("B", 0), ("B", 1)] + [("C", ch) for ch in range(6)]
+  inst["gpio"] = {str(ch): (*pins[ch], "AN", None, "low") for ch in inst["channels"]}
+
+
 def ValidateMc3p(inst, cfg, device):
   label = f"MC3P {inst['name']}"
   sensing = cfg["currentSensing"]
@@ -328,6 +389,12 @@ def Setup(ctx):
     if not re.fullmatch(r"DMA\d+_Stream\d+", name)
     if (bus := ResolvePeriphClk(macro, ctx["devDef"]["macros"])) is not None
   ]
+  for number in device["adc"]:
+    if f"ADC{number}_BASE" not in ctx["devDef"]["macros"]:
+      raise ValueError(f"Unsupported ADC{number}")
+  if "Timer" not in ctx["exclude"]:
+    for inst in ctx["drvCfg"].get("Timer", {}).get("instances", []):
+      ValidateTimer(inst, device)
   ctx["device"]["busClkGetter"] = BUS_CLK_GETTER
   ctx["device"]["busPscGetter"] = BUS_PSC_GETTER
   # path and search additions

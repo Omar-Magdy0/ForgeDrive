@@ -66,7 +66,7 @@ set(STM32_Drivers_Src
     ${STM32F4xx_HAL_DRIVER_DIR}/Src/stm32f4xx_ll_utils.c
     ${STM32F4xx_HAL_DRIVER_DIR}/Src/stm32f4xx_ll_rcc.c
     ${STM32F4xx_HAL_DRIVER_DIR}/Src/stm32f4xx_ll_gpio.c
-//@% if HasImpl("Mc3p") or HasImpl("Adc")
+//@% if HasImpl("AdcCommon")
     ${STM32F4xx_HAL_DRIVER_DIR}/Src/stm32f4xx_ll_dma.c
     ${STM32F4xx_HAL_DRIVER_DIR}/Src/stm32f4xx_ll_adc.c
 //@% endif

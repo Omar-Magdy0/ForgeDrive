@@ -4,7 +4,7 @@ import Mc3p
 PERIPHERALS = {"Mc3p": Mc3p}
 
 
-def CollectResources(ctx):
+def CollectResources(ctx, backend):
   claims = {"gpio": {}, "dma": {}}
 
   def Collect(node, path):
@@ -29,19 +29,44 @@ def CollectResources(ctx):
           else:
             resources[name] = {"cfg": cfg if key == "gpio" else cfg[1], "owner": owner}
 
+  converters = {}
+  for driver in ("Mc3p", "Adc"):
+    if driver in ctx["exclude"]:
+      continue
+    for inst in ctx["drvCfg"].get(driver, {}).get("instances", []):
+      number = inst["analog"].get("adc", 1) if driver == "Mc3p" else inst["adc"]
+      if type(number) is not int or number not in range(1, 4):
+        raise ValueError(f"Invalid {driver} ADC number {number!r}")
+      owner = f"{driver}.{inst['name']}"
+      if number in converters:
+        raise ValueError(f"ADC{number}: {owner} conflicts with {converters[number]}")
+      converters[number] = owner
+      if driver == "Adc":
+        channels = inst["channels"]
+        if not channels or any(type(ch) is not int or ch not in range(16) for ch in channels) or len(set(channels)) != len(channels):
+          raise ValueError(f"{owner}: expected distinct external ADC channels 0–15")
+        if hasattr(backend, "ValidateAdc"):
+          backend.ValidateAdc(inst, ctx)
   for name, cfg in ctx["drvCfg"].items():
     if name not in ctx["exclude"]:
       Collect(cfg, (name,))
   ctx["device"].update(claims)
+  ctx["device"]["adc"] = converters
 
 
 def ResolveDrvs(ctx, backend):
+  if any(name in ctx["drvCfg"] and name not in ctx["exclude"] for name in ("Adc", "Mc3p")):
+    if "AdcCommon" in ctx["exclude"]:
+      raise ValueError("Active ADC drivers require AdcCommon")
+    ctx["drvCfg"].setdefault("AdcCommon", {})
   for name in ctx["drvCfg"]:
     if name not in ctx["drvs"]:
       ctx["drvs"].append(name)
   ctx["gen"]["DrvAtomic.h"] = None
   Validate(ctx, backend, PERIPHERALS)
-  CollectResources(ctx)
+  CollectResources(ctx, backend)
+  if ctx["error"]:
+    raise ValueError("; ".join(ctx["error"]))
   for name, peripheral in PERIPHERALS.items():
     if name in ctx["drvCfg"]:
       peripheral.Prepare(ctx, backend)

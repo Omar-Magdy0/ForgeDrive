@@ -1,0 +1,35 @@
+bool /*@ prefix -@*/ Trigger(FdAdcHandle* h) {
+  if (h != &/*@ inst.name @*/ || h->pending || DRV.adc2Vlt <= 0) return false;
+  h->ready = false;
+  h->index = 0;
+  h->pending = true;
+  /*@ prefix -@*/ Start(h);
+  return true;
+}
+
+bool /*@ prefix -@*/ Complete(FdAdcHandle* h) {
+  if (h != &/*@ inst.name @*/) return false;
+  if (!h->pending) return h->ready;
+  uint16_t code;
+  if (!/*@ prefix -@*/ Poll(h, &code)) return false;
+  h->samples[h->index++] = FdDrv_AdcVolts(code);
+  if (h->index < /*@ prefix -@*/ Count) {
+    /*@ prefix -@*/ Start(h);
+    return false;
+  }
+  h->pending = false;
+  h->ready = true;
+  return true;
+}
+
+bool /*@ prefix -@*/ Wait(FdAdcHandle* h, uint32_t maxPolls) {
+  if (h != &/*@ inst.name @*/) return false;
+  while (maxPolls-- && !/*@ prefix -@*/ Complete(h)) {}
+  return h->ready;
+}
+
+bool /*@ prefix -@*/ Read(FdAdcHandle* h, unsigned rank, float* volts) {
+  if (h != &/*@ inst.name @*/ || !h->ready || !volts || rank >= /*@ prefix -@*/ Count) return false;
+  *volts = h->samples[rank];
+  return true;
+}

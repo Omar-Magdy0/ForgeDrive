@@ -12,7 +12,7 @@ GPIO speed and DMA priority use `low`, `medium`, `high` or `veryHigh`. The STM32
 
 ## Drv
 
-[Drv.c](../../../../fdlib/driver/stm32/Drv.c) configures system clocks, priority grouping, peripheral clocks, NVIC and GPIO. With a handle it sets `adc2Vlt` to 3.3/4095 V per count and leaves `adcRefVlt` untouched. This differs from [Host](../Host/Host.md#drv). The PWR clock is enabled before system clock configuration accesses voltage scaling. The shared FdDrv_Delay waits for elapsed [driver milliseconds](../Drv.md#millisecond-clock). Keep the producer runnable during waits.
+[Drv.c](../../../../fdlib/driver/stm32/Drv.c) configures system clocks, priority grouping, peripheral clocks, NVIC and GPIO. Startup initializes both [ADC reference fields](../Adc.md). The PWR clock is enabled before system clock configuration accesses voltage scaling. The shared FdDrv_Delay waits for elapsed [driver milliseconds](../Drv.md#millisecond-clock). Keep the producer runnable during waits.
 
 The [SysTick backend](@${fdBase}$@/fdlib/driver/stm32/Systick.c) is generated only when the application selects [SysTick](../Drv.md#systick). It uses SystemCoreClock and the 24-bit reload register. At 84 MHz, whole-millisecond periods from 1 through 199 fit. Deinitialization disables the timer and clears the pending exception.
 
@@ -30,11 +30,9 @@ On the board, initialize the counter after clock setup, sample it twice around a
 
 ## Timer
 
-[Timer.c](../../../../fdlib/driver/stm32/Timer.c) takes the peripheral number from `Timer.instances[].tim` and the requested vector priority from `irq.tim`. Initialization selects up-counting with prescaler zero and auto-reload preload. Frequency writes the reload value, generates an update and clears its flag. Enable controls the selected counter. Check the actual input clock, divider and reload width against the [requested period](../Timer.md).
+[Timer.c](../../../../fdlib/driver/stm32/Timer.c) uses the APB timer clock, a 16-bit prescaler and the device counter width. On STM32F401, TIM2 and TIM5 have 32-bit counters. TIM1–5 expose four channels, TIM9 two and TIM10/11 one. FDGEN checks peripheral presence, channel limits and supported pin mappings. TIM1 enables main outputs and binds update and capture/compare vectors separately. Shared vectors dispatch each registered handler.
 
-Initialization validates the reload before changing hardware and enables the update interrupt on the selected timer. Frequency applies the same limits before writing the reload register.
-
-The handler clears the update flag before OnPeriod. It checks CC1 through CC4 and calls OnChannel with indices 1–4 without clearing those flags in this handler. The template does not configure capture or PWM channels. Supply referenced callback symbols even if channel events are unused.
+The handler masks status by interrupt enables and configured sources. Writing the complement of the pending mask clears only those flags under STM32 write-zero-to-clear semantics. Disabled sources can retain flags until delivery is changed. Reading a capture CCR also acknowledges its capture flag. Avoid polling while relying on interrupt delivery. Only the latest capture is available. Overcapture flags are outside the dispatch mask and the driver does not report lost edges. See [Timer](../Timer.md).
 
 ## Usbxch
 

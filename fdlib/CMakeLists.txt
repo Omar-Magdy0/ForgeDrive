@@ -32,6 +32,7 @@ endfunction()
 find_package(Threads REQUIRED)
 add_fd_test(tick_tests test/driver/test_tick.cpp
     "${FDLIB_DIR}/driver/host/Drv.cpp"
+    "${FDLIB_DIR}/driver/host/AdcCommon.cpp"
     "${FDLIB_DIR}/driver/host/Systick.cpp"
 )
 target_include_directories(tick_tests PRIVATE "${FDLIB_DIR}/fd")
@@ -97,6 +98,7 @@ add_fd_test(rpc_tests
     "${RPC_GENERATED}/TestRpc.npb.c"
     test/middleware/test_rpc.cpp
     "${FDLIB_DIR}/driver/host/Drv.cpp"
+    "${FDLIB_DIR}/driver/host/AdcCommon.cpp"
     "${FDLIB_DIR}/middleware/FdDev/FdDev.cpp"
     "${FDLIB_DIR}/middleware/generated/FdDev.npb.c"
     "${FDLIB_DIR}/middleware/generated/Fdrpc.npb.c"
@@ -111,6 +113,7 @@ target_link_libraries(rpc_tests PRIVATE etl::etl Threads::Threads)
 
 add_fd_test(daq_tests
     "${FDLIB_DIR}/driver/host/Drv.cpp"
+    "${FDLIB_DIR}/driver/host/AdcCommon.cpp"
     "${FDLIB_DIR}/middleware/Daq/DaqDecoder.cpp"
     ${NANOPB_TEST_SOURCES}
     "${FDLIB_DIR}/../ForgeTool/DaqReceiver.cpp"

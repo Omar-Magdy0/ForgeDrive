@@ -41,7 +41,7 @@ For `threeShunt`, supply all three phase currents. SVM reads all three in inject
 
 ## Conversion order and timing
 
-The driver samples VREFINT before enabling regular DMA requests. It configures both sequencers with the ADC disabled, then runs optional offset calibration. The initial synchronized sequence uses the SVM layout. The driver starts TIM1 only after the ranks and scales are ready.
+The [ADC manager](../Adc.md) establishes the reference during platform startup before Mc3p computes scales or enables regular DMA requests. It configures both sequencers with the ADC disabled, then runs optional offset calibration. The initial synchronized sequence uses the SVM layout. The driver starts TIM1 only after the ranks and scales are ready.
 
 | Scan | Rank order |
 |---|---|

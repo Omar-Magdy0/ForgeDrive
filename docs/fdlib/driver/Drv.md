@@ -22,7 +22,7 @@ Use the same C functions from C or C++. Drv has no generated instance enum, toke
 | Wait | [FdDrv_Delay](@${fdBase}$@/fdlib/driver/Drv.h) | Busy-wait for elapsed driver milliseconds. Zero returns immediately. The tick producer must run independently. |
 | Measure | [FdDrv_CCntInit, FdDrv_CCnt, FdDrv_CCntFreq](@${fdBase}$@/fdlib/driver/Drv.h) | Initialize before measuring. Read a 32-bit count and frequency in Hz. Check [availability](#cycle-measurements) first. |
 
-The handle exposes `adc2Vlt` in volts per count and `adcRefVlt` in volts. Backends initialize these differently. Verify the selected backend before using either field as a reference. An additional handle does not create an independent platform.
+The handle exposes `adc2Vlt` in volts per count and `adcRefVlt` in volts. Both backends use the [ADC conversion contract](Adc.md). An additional handle does not create an independent platform.
 
 ## Device UID
 

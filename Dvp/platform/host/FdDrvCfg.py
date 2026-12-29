@@ -3,7 +3,15 @@ commonCfg = {}
 IoPort = {"Usbxch": {"instances": [{"name": "Io", "txBufSz": 64, "rxBufSz": 128}]}}
 
 drvCfg = {
-  "Timer": {"instances": [{"name": "Dut"}]},
+  "Adc": {"instances": [{"name": "Dut", "adc": 1, "channels": [0, 1, 2]}]},
+  "Timer": {"instances": [{
+    "name": "Dut",
+    "channels": [
+      {"channel": 1, "mode": "pwm"},
+      {"channel": 2, "mode": "capture", "event": True},
+      {"channel": 3, "mode": "compare", "event": True},
+    ],
+  }]},
   "Mc3p": {
     "vsScl": 60,
     "csScl": 50,

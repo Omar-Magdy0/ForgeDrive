@@ -93,7 +93,10 @@ public:
     assert(mode_ == Mode::EXTERNAL);
     Advance(t);
   }
-  uint64_t Now() { return now_ns; }
+  uint64_t Now() {
+    std::lock_guard lock(mutex_);
+    return now_ns;
+  }
   bool     Empty() const {
     return events.empty();
   }

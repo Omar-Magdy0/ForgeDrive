@@ -17,7 +17,16 @@ IoPort = {
 }
 
 drvCfg = {
-  "Timer": {"instances": [{"name": "Dut", "tim": 2, "irq": {"tim": 2}}]},
+  "Adc": {"instances": [{"name": "Dut", "adc": 1, "channels": [0, 1, 2]}]},
+  "Timer": {"instances": [{
+    "name": "Dut",
+    "tim": 2, "irq": {"tim": 2},
+    "channels": [
+      {"channel": 1, "mode": "pwm", "gpio": {"pin": ("A", 0, "AF1_PP", None, "low")}},
+      {"channel": 2, "mode": "capture", "event": True, "gpio": {"pin": ("A", 1, "AF1_PP", None, "low")}},
+      {"channel": 3, "mode": "compare", "event": True},
+    ],
+  }]},
   "Mc3p": {
     "vsScl": 60,
     "csScl": 50,

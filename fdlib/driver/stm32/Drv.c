@@ -1,9 +1,15 @@
 
 #include "Drv.h"
+//@% if HasImpl("AdcCommon")
+#include "AdcCommon.h"
+//@% endif
 #include "stm32/*@ device.family @*/xx.h"
 #include "stm32/*@ device.family @*/xx_hal.h"
 #include "stm32/*@ device.family @*/xx_ll_rcc.h"
 #include "System.h"
+//@% if HasImpl("Adc")
+void FdAdc_Init(void);
+//@% endif
 FdDrv DRV;
 uint64_t FdDrv_GetUid(void) {
 #ifdef UID_BASE
@@ -59,8 +65,16 @@ void FdDrv_Init(FdDrv* h) {
   SystemPeriphClock_Init();
   SystemNVIC_Init();
   SystemGPIO_Init();
-  if (h != NULL) {
-    h->adc2Vlt = (3.3 / 4095.0);
+  if (h) {
+//@% if HasImpl("AdcCommon")
+    FdAdcCommon_Init(h);
+//@% if HasImpl("Adc")
+    FdAdc_Init();
+    FdAdcCommon_Settle();
+//@% endif
+//@% else
+    FdDrv_SetAdcReference(h, 3.3f);
+//@% endif
   }
   FdDrv_TickInit();
 }

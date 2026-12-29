@@ -15,7 +15,7 @@ Start each line with uppercase `G` immediately followed by an unsigned decimal c
 | `G4` | Ping | `PONG` |
 | `G5` | Apply optional procedure-defined stimuli | `T<index>` on success, otherwise `ERR <message>` |
 
-Initialize each desktop session with `G3`. The firmware also initializes local procedure state at boot, when a client may be absent. It sends the count and procedure identifier in response to `G3` and has no unsolicited startup banner. The count is the positive decimal number of tests, excluding the terminal index. Timer returns `N6 Timer` and Mc3p returns `N25 Mc3p`. The identifier is one nonempty printable ASCII token with no spaces. Keep the entire reply within 64 bytes including LF. DvpBench rejects count-only replies such as `N1` before sending the first step. The firmware accepts `G1` from idle, but a client needs the count to establish completeness.
+Initialize each desktop session with `G3`. The firmware also initializes local procedure state at boot, when a client may be absent. It sends the count and procedure identifier in response to `G3` and has no unsolicited startup banner. The count is the positive decimal number of tests, excluding the terminal index. Adc returns `N2 Adc`, Timer returns `N7 Timer` and Mc3p returns `N25 Mc3p`. The identifier is one nonempty printable ASCII token with no spaces. Keep the entire reply within 64 bytes including LF. DvpBench rejects count-only replies such as `N1` before sending the first step. The firmware accepts `G1` from idle, but a client needs the count to establish completeness.
 
 The receiver retains partial lines across polls and dispatches at most one line per foreground pass. It counts up to 63 bytes before LF after discarding CR. Empty lines are ignored. A malformed nonempty line, embedded NUL, command number outside the unsigned range or overflow produces `ERR Invalid command`. After overflow, input resumes after the next LF. Common commands with valid arguments produce `ERR Unexpected arguments`. Other numbers go to `PcdCommand`. For unsupported numbers both procedures reply `ERR Unknown command`. Rejection leaves the index unchanged.
 
@@ -25,7 +25,7 @@ The receiver retains partial lines across polls and dispatches at most one line 
 
 The common parser passes the complete argument list to `PcdCommand(5)`. A supporting procedure validates every argument before applying any change. Reject empty updates, unknown or duplicate letters, malformed values and out-of-range inputs. Commit the validated values together and synchronize with concurrent readers where needed. Success returns the current index without advancing. On rejection, preserve all inputs and procedure state. Framing and token errors return `ERR Invalid command`.
 
-Procedures without stimulus support use their existing unknown-command path. Timer and STM32 Mc3p return `ERR Unknown command` for well-formed `G5` commands. A future DvpBench client will forward the command without interpreting its arguments.
+Procedures without stimulus support use their existing unknown-command path. Adc, Timer and STM32 Mc3p return `ERR Unknown command` for well-formed `G5` commands. A future DvpBench client will forward the command without interpreting its arguments.
 
 ### Host Mc3p inputs
 
@@ -42,7 +42,7 @@ Omitted inputs retain their values. Empty updates, duplicate keys, unknown keys 
 
 The [test progression decision](adr/Progression.md) explains why the transition itself confirms a step.
 
-After `G3` returns `N6 Timer` on [Timer](index.md#what-each-procedure-verifies), send `G1` followed by LF. A completed measurement returns five lines.
+After `G3` returns `N7 Timer` on [Timer](index.md#what-each-procedure-verifies), send `G1` followed by LF. A completed measurement returns five lines.
 
 ```text
 T1 TimerPeriod

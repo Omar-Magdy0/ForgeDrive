@@ -55,13 +55,28 @@ class Field:
   meaning: str
   minimum: int | None = None
   maximum: int | None = None
-  default: int | None = None
+  default: object = None
 
 
 # Paths descend through dictionaries and each instance in a list.
 FIELDS = {
+  "AdcCommon.referenceMv": Field(int, "Fixed reference in mV or zero for automatic", 0, 3600, 0),
+  "Adc.instances": Field(list, "ADC instances"),
+  "Adc.instances.name": Field(str, "API identifier"),
+  "Adc.instances.adc": Field(int, "Converter number", 1, 3),
+  "Adc.instances.channels": Field(list, "Ordered external channel numbers"),
   "Timer.instances": Field(list, "Timer instances"),
   "Timer.instances.name": Field(str, "API identifier"),
+  "Timer.instances.prescaler": Field(int, "Clock divisor minus one", 0, 65535, 0),
+  "Timer.instances.channels": Field(list, "Active channels only", default=[]),
+  "Timer.instances.channels.channel": Field(int, "One-based channel", 1, 4),
+  "Timer.instances.channels.mode": Field(str, "pwm, compare or capture"),
+  "Timer.instances.channels.inverted": Field(bool, "Active low or falling edge", default=False),
+  "Timer.instances.channels.filter": Field(int, "Capture filter code", 0, 15, 0),
+  "Timer.instances.channels.divider": Field(int, "Capture edge divisor (1, 2, 4, 8)", 1, 8, 1),
+  "Timer.instances.channels.gpio": Field(dict, "STM32 PWM or capture pin map", default={}),
+  "Timer.instances.channels.event": Field(bool, "Initially deliver channel events", default=False),
+  "Timer.instances.update": Field(bool, "Initially deliver update events", default=True),
   "Usbxch.instances": Field(list, "Exchange instances"),
   "Usbxch.instances.name": Field(str, "API identifier"),
   "Usbxch.instances.txBufSz": Field(int, "Transmit buffer in bytes", 1),
@@ -94,7 +109,7 @@ def ValidateFields(ctx, fields: dict[str, Field], *, implementation=False):
       if not isinstance(node, dict):
         raise TypeError(f"{label} must be a dictionary")
       if key not in node and field.default is not None:
-        node[key] = field.default
+        node[key] = deepcopy(field.default)
       value = node.get(key)
       if type(value) is not field.kind:
         raise TypeError(f"{label}.{key} requires {field.kind.__name__}")
@@ -109,6 +124,32 @@ def Validate(ctx, backend, peripherals):
   for peripheral in peripherals.values():
     ValidateFields(ctx, peripheral.FIELDS, implementation=True)
   ValidateFields(ctx, getattr(backend, "FIELDS", {}), implementation=True)
+  if "Timer" not in ctx["exclude"]:
+    timers = set()
+    for inst in ctx["drvCfg"].get("Timer", {}).get("instances", []):
+      seen = set()
+      for ch in inst["channels"]:
+        number = ch["channel"]
+        mode = ch["mode"]
+        if number in seen or mode not in ("pwm", "compare", "capture"):
+          raise ValueError(f"Invalid or duplicate Timer channel {number}: {mode}")
+        seen.add(number)
+        if ch["divider"] not in (1, 2, 4, 8) or (mode != "capture" and (ch["filter"] or ch["divider"] != 1)):
+          raise ValueError("Invalid Timer capture settings")
+        if mode == "compare" and ch["inverted"]:
+          raise ValueError("Internal compare has no polarity")
+        if set(ch) - {"channel", "mode", "inverted", "divider", "filter", "event", "gpio"}:
+          raise ValueError("Unknown Timer channel field")
+      if ctx["device"]["platform"] == "stm32":
+        if inst["tim"] in timers:
+          raise ValueError("Duplicate Timer peripheral")
+        timers.add(inst["tim"])
+      elif any(ch["filter"] or ch.get("gpio") for ch in inst["channels"]):
+        raise ValueError("Host Timer does not support filters or GPIO")
+    if "Mc3p" not in ctx["exclude"]:
+      for bridge in ctx["drvCfg"].get("Mc3p", {}).get("instances", []):
+        if bridge["pwm"].get("tim") in timers:
+          raise ValueError("Timer conflicts with Mc3p PWM")
   if "Usbxch" not in ctx["exclude"]:
     for inst in ctx["drvCfg"].get("Usbxch", {}).get("instances", []):
       backend.ValidateUsbxch(inst)
@@ -137,7 +178,7 @@ def Reference():
     print("| --- | --- | --- | --- | --- |")
     for path, field in fields.items():
       bounds = f"{field.minimum}–{field.maximum if field.maximum is not None else '∞'}" if field.minimum is not None else "—"
-      default = field.default if field.default is not None else "Required"
+      default = str(field.default) if field.default is not None else "Required"
       print(f"| `{path}` | {field.kind.__name__} | {bounds} | {default} | {field.meaning} |")
     print()
 
