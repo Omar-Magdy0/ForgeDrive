@@ -4,7 +4,7 @@ The Model Context Protocol (MCP) exposes the running desktop's connections, laun
 
 ## Enable local access
 
-Set `FORGETOOL_MCP_TOKEN` to a random secret of at least 32 characters before starting ForgeTool. Leave it unset to disable the endpoint. Start the desktop or run `ForgeTool --headless` for the same service without a display. The [Python client](@${fdBase}$@/ForgeTool/python/README.md) attaches to an existing server. A client with the token can open connections and issue device commands, including motor configuration changes.
+Set `FORGETOOL_MCP_TOKEN` to a random secret of at least 32 characters before starting ForgeTool. Leave it unset to disable the endpoint. Start the desktop or run `ForgeTool --headless` for the same service without a display. The [Python client](Client.md) attaches to an existing server. A client with the token can open connections and issue device commands, including motor configuration changes.
 
 | Setting | Client requirement |
 |---|---|

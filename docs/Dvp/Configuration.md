@@ -26,7 +26,7 @@ The default tree is `Dvp/build/<device>/<procedure>/<mode>/`. Debug is the defau
 
 For a POSIX stdin/stdout session, build with `python3 tools/fd.py Dvp build --device host --procedure Mc3p --transport Dvp/platform/host/Stdio.cpp`. Send the same ASCII commands as on TCP and read replies from stdout. Closing stdin ends the process. The default TCP transport remains available through the usual build command.
 
-Device selection requires matching platform defaults, FDGEN resources and toolchain files. For example, the STM32F4 linker directory supplies `STM32F401XC_FLASH.ld`. A successful generation alone cannot establish that a different part will link. Review board pin assignments and [native MC3P limitations](../fdlib/driver/STM32/Mc3p.md#implementation-gaps-to-verify) before hardware use.
+Device selection requires matching platform defaults, FDGEN resources and toolchain files. For example, the STM32F4 linker directory supplies `STM32F401XC_FLASH.ld`. A successful generation alone cannot establish that a different part will link. Review board pin assignments before hardware use.
 
 ## Configuration sections
 
