@@ -20,6 +20,18 @@ flowchart LR
   C[ctrl task] --> T[TaskLoop]
 ```
 
+## Control and integration
+
+The application separates phase timing, mechanical regulation and supervisory work. The scan callback owns the immediate output decision. The timer callback prepares references. Tasks handle identification, communication and recovery. See the [execution decision](adr/ControlTiming.md).
+
+| Topic | Reference |
+| --- | --- |
+| Feedback and alignment | [Position sources](PosDriver.md) |
+| Cascaded regulation and protection | [Field-oriented control](Foc.md) |
+| Identification and future profiling | [Self-commissioning](Scomm.md) |
+| Commands, configuration and telemetry | [Control API](Api.md) |
+| Virtual motor, scheduling and recording | [SIL](Sil.md) |
+
 ## Trace a control change
 
 1. Check mode dispatch in [PmsmControl.cpp](@${fdBase}$@/ForgeDriveMC/PmsmControl/PmsmControl.cpp). Follow the selected mode into [FOC](@${fdBase}$@/ForgeDriveMC/PmsmControl/PmsmControlFoc.cpp) or [Scomm tuning and parameter identification](@${fdBase}$@/ForgeDriveMC/PmsmControl/PmsmControlScomm.cpp).
@@ -30,30 +42,7 @@ flowchart LR
 
 The initial configuration uses 20 kHz PWM and 4 kHz XMC. Check the applied configuration for runtime rates. The requested task periods are 1 ms for communication and 5 ms for control. DrainDaq budgets up to 12 processing attempts per pass. A call may return None while waiting for samples. Two consecutive idle results, a pending write or an error end the pass early. PWM targets 64 rows per batch to cover the 40 kHz maximum with five channels and six alternating attempts per pass. XMC targets 32 rows. Both retain the 2 ms partial-batch timeout.
 
-Both targets call FdDrv_Init and FdDrv_CCntInit before application setup. The generated drivers resolve device behavior. The application calls platform_init before Sys::init and platform_run afterward. The [Host launcher](@${fdBase}$@/ForgeDriveMC/platform/host/platform.cpp) keeps the simulation UI on the main thread and runs FreeRTOS on a worker. The [STM32 launcher](@${fdBase}$@/ForgeDriveMC/platform/STM32/platform.c) starts FreeRTOS directly.
-
-### SIL visualization
-
-The [host MC3P provider](@${fdBase}$@/ForgeDriveMC/platform/host/Mc3p.cpp) captures one row after each motor step. [SilScope](@${fdBase}$@/ForgeDriveMC/platform/host/SilScope.cpp) rounds simulation seconds to microseconds and supplies all 27 signals to a shared [rtplot group](../middleware/utils/RtPlot.md). Simulation timestamps advance trigger deadlines. Pausing the simulation stops both timeouts. A separate publisher runs approximately every 16 ms of host time. The main thread draws the [dashboard](@${fdBase}$@/ForgeDriveMC/platform/host/SilGui.cpp) from published frames. Pause holds the waveform while simulation, acquisition and the 1,000-step dashboard summary continue.
-
-The initial view shows phase currents, line-to-neutral voltages and torque. Use Signals to select ground, line-to-line, filtered neutral, EMF, alpha/beta or d/q traces. Auto starts on rising Ia at 2 A with 1 A hysteresis and a 10 ms pre-trigger plus 40 ms post-trigger window. A clock rewind or step-size change clears history and pending captures. The next GUI pass clears the old display and restores the live anchor. Use [Layout](../middleware/utils/RtPlotImGui.md#layout-and-persistence) to organize and save plots.
-
-For the host Debug regression check, build the host application, then run `cmake --build ForgeDriveMC/build/host/debug --target SilScopeTests` and `ForgeDriveMC/build/host/debug/SilScopeTests`. The test steps the real motor model with controlled inputs and uses headless ImGui and ImPlot contexts.
-
-### SIL recording
-
-The SIL dashboard uses the [rtplot recording controls](../middleware/utils/RtPlotImGui.md#optional-hdf5-recording). Host builds discover HDF5 C++ by default. Set `FD_SIL_HDF=OFF` to disable recording. The motor model and scope tests build without HDF5.
-
-The dashboard now records the 27 selectable SIL scope signals. The former motor-state and parameter snapshot files are replaced by `/groups/shared` with one time axis. The values are the float64 rows supplied by SilScope, and `time_ns` is simulation time rounded to microseconds and expressed in nanoseconds. A clock rewind remains visible in the continuous file. Scope reset clears the displayed capture while recording continues.
-
-For headless verification with Python, NumPy and h5py, run these commands from the repository root.
-
-```sh
-cmake --build ForgeDriveMC/build/host/debug --target SilRecordingTests
-python3 ForgeDriveMC/platform/host/test_SilRecording.py ForgeDriveMC/build/host/debug/SilRecordingTests
-```
-
-The test compares raw model values with continuous recordings and a paused window. It also checks held-trigger export after history wraps, independent timebases, a clock reset, repeated sessions, invalid input and shutdown during acquisition.
+Both targets call FdDrv_Init and FdDrv_CCntInit before application setup. The generated drivers resolve device behavior. The application calls platform_init before Sys::init and platform_run afterward. The [Host launcher](@${fdBase}$@/ForgeDriveMC/platform/host/platform.cpp) keeps the simulation UI on the main thread and runs FreeRTOS on a worker. The [STM32 launcher](@${fdBase}$@/ForgeDriveMC/platform/stm32/platform.cpp) starts FreeRTOS directly.
 
 ### Scheduling and communication
 
@@ -73,7 +62,7 @@ Trace [Sys.cpp](@${fdBase}$@/ForgeDriveMC/PmsmControl/Sys.cpp), [Daq.tpp](@${fdB
 | XMC samples | XMC timer callback | Separate ring with the same single-consumer contract |
 | Active batch | lcom through Process | Retain the reservation through incremental calls until every channel is encoded |
 | Framed output | Transmit state in lcom | Resume at the unsent offset until the transport accepts all bytes |
-| PWM rate transition | Configuration path and lcom | Pause pushes, drain old samples, apply the new rate, then resume |
+| PWM rate transition | Configuration path and lcom | Reconfigure MC3P, suppress pushes, drain old samples, update codec rate, then resume |
 
 ### Review a shared-state change
 
@@ -105,6 +94,9 @@ Call `Fdmc.Fdmc.GetPositionSensor` with `{}` to inspect the source currently bou
 Load the matching `Fdmc.desc` in ForgeTool to inspect the rebuilt firmware. An already running process keeps its original schema.
 
 ## Related decisions
+
+- [Control timing](adr/ControlTiming.md)
+- [Commissioning through the FOC voltage path](adr/Commissioning.md)
 
 - [Driver platform ownership](../fdlib/driver/adr/PlatformOwnership.md)
 - [Consumer-owned host MC3P](../fdlib/driver/adr/HostMc3p.md)

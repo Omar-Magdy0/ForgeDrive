@@ -72,6 +72,14 @@ nav = [
             { "Overview" = "ForgeDriveMC/index.md" },
             { "Code generation" = "ForgeDriveMC/CodeGeneration.md" },
             { "Position feedback" = "ForgeDriveMC/PosDriver.md" },
+            { "Field-oriented control" = "ForgeDriveMC/Foc.md" },
+            { "Self-commissioning" = "ForgeDriveMC/Scomm.md" },
+            { "Control API" = "ForgeDriveMC/Api.md" },
+            { "Software in the loop" = "ForgeDriveMC/Sil.md" },
+            { "ADRs" = [
+                { "Control timing" = "ForgeDriveMC/adr/ControlTiming.md" },
+                { "Commissioning" = "ForgeDriveMC/adr/Commissioning.md" },
+            ] },
             { "Control numerics" = "ControlNumerics.md" },
         ] },
         { "ForgeTool" = [
