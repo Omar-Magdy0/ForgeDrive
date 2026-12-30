@@ -117,7 +117,9 @@ typedef struct {
   int16_t               dtcComp_Q15;
   int16_t               dtcThresh_Q15;
   uint16_t              dtcState;
+  bool                  deferOutputs; /**< Hold outputs off until the first active phase command. */
 } FdMc3pHandle;
+void FdMc3pStatic_EmergencyShutdown(void);
 /** @brief Data structure for SVM-specific measurements. */
 typedef struct {
   int16_t vBus_Q15;
@@ -283,4 +285,5 @@ static inline void FdMc3pHandle_ScaleSet(FdMc3pHandle* h, FdMc3pSync syncIdx, co
 /*@ EmitMethod(mode, inst, "FdMc3p", "ScaleSet", "FdMc3pSync syncIdx, const int16_t scale[2]", kind="shared") @*/
 /*@ EmitMethod(mode, inst, "FdMc3p", "ScaleGet", "FdMc3pSync syncIdx, float* gain, float* offset", kind="shared") @*/
 /*@ EmitMethod(mode, inst, "FdMc3p", "ScaleCompute", "FdMc3pSync syncIdx, float gain, float offset, int16_t scale[2]", kind="static") @*/
+/*@ EmitMethod(mode, inst, "FdMc3p", "EmergencyShutdown", kind="static") @*/
 //@% endcall

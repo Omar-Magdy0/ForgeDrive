@@ -13,6 +13,7 @@ Use the same C functions from C or C++. Drv has no generated instance enum, toke
 
 | Operation | Declaration | Contract |
 |---|---|---|
+| Inspect a crash | `FdDrv_GetCrashField` | A successful read supplies a tagged U32, U64 or Bool value, including zero. A failed read supplies no value. CommonStatus returns NoRecord, Valid or Unavailable. Unavailable identifies unsupported retention. |
 | Initialize | [FdDrv_Init](@${fdBase}$@/fdlib/driver/Drv.h) | Pass `&DRV` during startup before dependent drivers and callbacks. The backend performs platform-wide work. Repeated initialization has no portable reset contract. |
 | Identify the target | [Generated macros](@${fdBase}$@/fdlib/driver/Drv.h) | `FDDRV_DEVICE_*`, `FDDRV_PLATFORM_*`, `FDDRV_FAMILY_*` and `FDDRV_DEVICE_CPUCORE_*` identify the build. Check the emitted spelling. |
 | Enter and leave | [FdDrv_AtomicStart, FdDrv_AtomicEnd](@${fdBase}$@/fdlib/driver/DrvAtomic.h) | Save the opaque `FdDrvAtomicState` for each entry. Pass it back exactly once in reverse nesting order on the same execution path. |
@@ -21,6 +22,7 @@ Use the same C functions from C or C++. Drv has no generated instance enum, toke
 | Advance and read | [FdDrv_IncTick, FdDrv_TickMs](@${fdBase}$@/fdlib/driver/Drv.h) | IncTick adds the supplied elapsed milliseconds while enabled. Zero leaves the count unchanged. TickMs reads the unsigned 32-bit count. |
 | Wait | [FdDrv_Delay](@${fdBase}$@/fdlib/driver/Drv.h) | Busy-wait for elapsed driver milliseconds. Zero returns immediately. The tick producer must run independently. |
 | Measure | [FdDrv_CCntInit, FdDrv_CCnt, FdDrv_CCntFreq](@${fdBase}$@/fdlib/driver/Drv.h) | Initialize before measuring. Read a 32-bit count and frequency in Hz. Check [availability](#cycle-measurements) first. |
+| Apply fatal safety policy | [FdDrv_OnFatalFault](@${fdBase}$@/fdlib/driver/Drv.h) | Weak application hook invoked from processor fatal fault entry. Implementations must not use scheduling, blocking, allocation, communication or mutable application state unless it is already established as emergency-safe. |
 
 The handle exposes `adc2Vlt` in volts per count and `adcRefVlt` in volts. Both backends use the [ADC conversion contract](Adc.md). An additional handle does not create an independent platform.
 

@@ -36,17 +36,14 @@ static uint8_t *__sbrk_heap_end = NULL;
  *
  * @verbatim
  * ############################################################################
- * #  .data  #  .bss  #       newlib heap       #          MSP stack          #
- * #         #        #                         # Reserved by _Min_Stack_Size #
+ * #  .data  #  .bss  #       newlib heap       # retained crash #  stack  #
  * ############################################################################
  * ^-- RAM start      ^-- _end                             _estack, RAM end --^
  * @endverbatim
  *
- * This implementation starts allocating at the '_end' linker symbol
- * The '_Min_Stack_Size' linker symbol reserves a memory for the MSP stack
- * The implementation considers '_estack' linker symbol to be RAM end
- * NOTE: If the MSP stack, at any point during execution, grows larger than the
- * reserved size, please increase the '_Min_Stack_Size'.
+ * This implementation starts allocating at the '_end' linker symbol.
+ * Heap growth stops at '_fd_noinit_start', so dynamic allocations cannot
+ * overwrite retained crash diagnostics or the emergency stack.
  *
  * @param incr Memory size
  * @return Pointer to allocated memory
@@ -54,10 +51,8 @@ static uint8_t *__sbrk_heap_end = NULL;
 void *_sbrk(ptrdiff_t incr)
 {
   extern uint8_t _end; /* Symbol defined in the linker script */
-  extern uint8_t _estack; /* Symbol defined in the linker script */
-  extern uint32_t _Min_Stack_Size; /* Symbol defined in the linker script */
-  const uint32_t stack_limit = (uint32_t)&_estack - (uint32_t)&_Min_Stack_Size;
-  const uint8_t *max_heap = (uint8_t *)stack_limit;
+  extern uint8_t _fd_noinit_start; /* Symbol defined by fdlib's supplemental linker fragment */
+  const uint8_t *max_heap = (uint8_t *)&_fd_noinit_start;
   uint8_t *prev_heap_end;
 
   /* Initialize heap end at first call */
@@ -66,7 +61,7 @@ void *_sbrk(ptrdiff_t incr)
     __sbrk_heap_end = &_end;
   }
 
-  /* Protect heap from growing into the reserved MSP stack */
+  /* Protect heap from growing into retained crash diagnostics */
   if (__sbrk_heap_end + incr > max_heap)
   {
     errno = ENOMEM;

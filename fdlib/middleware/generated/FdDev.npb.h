@@ -10,6 +10,72 @@
 #error Regenerate this file with the current version of nanopb generator.
 #endif
 
+/* Enum definitions */
+typedef enum _CrashStatus {
+    CrashStatus_NoRecord = 0,
+    CrashStatus_Valid = 1,
+    CrashStatus_Unavailable = 2
+} CrashStatus;
+
+typedef enum _CrashKind {
+    CrashKind_Unknown = 0,
+    CrashKind_ProcessorFault = 1,
+    CrashKind_MemoryFault = 2,
+    CrashKind_InstructionFault = 3,
+    CrashKind_BusFault = 4,
+    CrashKind_Nmi = 5,
+    CrashKind_Watchdog = 6,
+    CrashKind_ResetRequest = 7
+} CrashKind;
+
+typedef enum _ResetCause {
+    ResetCause_Unknown = 0,
+    ResetCause_PowerOn = 1,
+    ResetCause_Pin = 2,
+    ResetCause_Brownout = 3,
+    ResetCause_SystemRequest = 4,
+    ResetCause_IndependentWatchdog = 5,
+    ResetCause_WindowWatchdog = 6,
+    ResetCause_ClockLoss = 7,
+    ResetCause_LowPower = 8
+} ResetCause;
+
+typedef enum _CrashField {
+    CrashField_None = 0,
+    CrashField_CommonStatus = 1000,
+    CrashField_CommonKind = 1002,
+    CrashField_CommonVersion = 1003,
+    CrashField_CommonNativeException = 1004,
+    CrashField_CommonAddressWidth = 1005,
+    CrashField_CommonNativeResetStatus = 1006,
+    CrashField_CommonResetCause = 1007,
+    CrashField_CommonPc = 1008,
+    CrashField_CommonSp = 1009,
+    CrashField_CommonFrameAvailable = 1010,
+    CrashField_CommonFrameExtended = 1011,
+    CrashField_ArmCfsr = 2000,
+    CrashField_ArmHfsr = 2001,
+    CrashField_ArmExcReturn = 2002,
+    CrashField_ArmMmfar = 2003,
+    CrashField_ArmBfar = 2004,
+    CrashField_ArmMmfarValid = 2005,
+    CrashField_ArmBfarValid = 2006,
+    CrashField_ArmR0 = 2007,
+    CrashField_ArmR1 = 2008,
+    CrashField_ArmR2 = 2009,
+    CrashField_ArmR3 = 2010,
+    CrashField_ArmR12 = 2011,
+    CrashField_ArmLr = 2012,
+    CrashField_ArmPc = 2013,
+    CrashField_ArmSp = 2014,
+    CrashField_ArmXpsr = 2015,
+    CrashField_ArmNmiSource = 2016,
+    CrashField_RiscvMcause = 3000,
+    CrashField_RiscvMstatus = 3001,
+    CrashField_RiscvMepc = 3002,
+    CrashField_RiscvMtval = 3003
+} CrashField;
+
 /* Struct definitions */
 typedef struct _DeviceInfo {
     uint64_t uid;
@@ -20,14 +86,106 @@ typedef struct _DeviceInfo {
     char target[16];
 } DeviceInfo;
 
+typedef struct _CrashFieldRequest {
+    CrashField field;
+} CrashFieldRequest;
+
+typedef struct _CrashFieldValue {
+    pb_size_t which_value;
+    union {
+        uint32_t u32;
+        uint64_t u64;
+        bool boolValue;
+    } value;
+} CrashFieldValue;
+
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
+/* Helper constants for enums */
+#define _CrashStatus_MIN CrashStatus_NoRecord
+#define _CrashStatus_MAX CrashStatus_Unavailable
+#define _CrashStatus_ARRAYSIZE ((CrashStatus)(CrashStatus_Unavailable+1))
+#define CrashStatus_CrashStatus_NoRecord CrashStatus_NoRecord
+#define CrashStatus_CrashStatus_Valid CrashStatus_Valid
+#define CrashStatus_CrashStatus_Unavailable CrashStatus_Unavailable
+
+#define _CrashKind_MIN CrashKind_Unknown
+#define _CrashKind_MAX CrashKind_ResetRequest
+#define _CrashKind_ARRAYSIZE ((CrashKind)(CrashKind_ResetRequest+1))
+#define CrashKind_CrashKind_Unknown CrashKind_Unknown
+#define CrashKind_CrashKind_ProcessorFault CrashKind_ProcessorFault
+#define CrashKind_CrashKind_MemoryFault CrashKind_MemoryFault
+#define CrashKind_CrashKind_InstructionFault CrashKind_InstructionFault
+#define CrashKind_CrashKind_BusFault CrashKind_BusFault
+#define CrashKind_CrashKind_Nmi CrashKind_Nmi
+#define CrashKind_CrashKind_Watchdog CrashKind_Watchdog
+#define CrashKind_CrashKind_ResetRequest CrashKind_ResetRequest
+
+#define _ResetCause_MIN ResetCause_Unknown
+#define _ResetCause_MAX ResetCause_LowPower
+#define _ResetCause_ARRAYSIZE ((ResetCause)(ResetCause_LowPower+1))
+#define ResetCause_ResetCause_Unknown ResetCause_Unknown
+#define ResetCause_ResetCause_PowerOn ResetCause_PowerOn
+#define ResetCause_ResetCause_Pin ResetCause_Pin
+#define ResetCause_ResetCause_Brownout ResetCause_Brownout
+#define ResetCause_ResetCause_SystemRequest ResetCause_SystemRequest
+#define ResetCause_ResetCause_IndependentWatchdog ResetCause_IndependentWatchdog
+#define ResetCause_ResetCause_WindowWatchdog ResetCause_WindowWatchdog
+#define ResetCause_ResetCause_ClockLoss ResetCause_ClockLoss
+#define ResetCause_ResetCause_LowPower ResetCause_LowPower
+
+#define _CrashField_MIN CrashField_None
+#define _CrashField_MAX CrashField_RiscvMtval
+#define _CrashField_ARRAYSIZE ((CrashField)(CrashField_RiscvMtval+1))
+#define CrashField_CrashField_None CrashField_None
+#define CrashField_CrashField_CommonStatus CrashField_CommonStatus
+#define CrashField_CrashField_CommonKind CrashField_CommonKind
+#define CrashField_CrashField_CommonVersion CrashField_CommonVersion
+#define CrashField_CrashField_CommonNativeException CrashField_CommonNativeException
+#define CrashField_CrashField_CommonAddressWidth CrashField_CommonAddressWidth
+#define CrashField_CrashField_CommonNativeResetStatus CrashField_CommonNativeResetStatus
+#define CrashField_CrashField_CommonResetCause CrashField_CommonResetCause
+#define CrashField_CrashField_CommonPc CrashField_CommonPc
+#define CrashField_CrashField_CommonSp CrashField_CommonSp
+#define CrashField_CrashField_CommonFrameAvailable CrashField_CommonFrameAvailable
+#define CrashField_CrashField_CommonFrameExtended CrashField_CommonFrameExtended
+#define CrashField_CrashField_ArmCfsr CrashField_ArmCfsr
+#define CrashField_CrashField_ArmHfsr CrashField_ArmHfsr
+#define CrashField_CrashField_ArmExcReturn CrashField_ArmExcReturn
+#define CrashField_CrashField_ArmMmfar CrashField_ArmMmfar
+#define CrashField_CrashField_ArmBfar CrashField_ArmBfar
+#define CrashField_CrashField_ArmMmfarValid CrashField_ArmMmfarValid
+#define CrashField_CrashField_ArmBfarValid CrashField_ArmBfarValid
+#define CrashField_CrashField_ArmR0 CrashField_ArmR0
+#define CrashField_CrashField_ArmR1 CrashField_ArmR1
+#define CrashField_CrashField_ArmR2 CrashField_ArmR2
+#define CrashField_CrashField_ArmR3 CrashField_ArmR3
+#define CrashField_CrashField_ArmR12 CrashField_ArmR12
+#define CrashField_CrashField_ArmLr CrashField_ArmLr
+#define CrashField_CrashField_ArmPc CrashField_ArmPc
+#define CrashField_CrashField_ArmSp CrashField_ArmSp
+#define CrashField_CrashField_ArmXpsr CrashField_ArmXpsr
+#define CrashField_CrashField_ArmNmiSource CrashField_ArmNmiSource
+#define CrashField_CrashField_RiscvMcause CrashField_RiscvMcause
+#define CrashField_CrashField_RiscvMstatus CrashField_RiscvMstatus
+#define CrashField_CrashField_RiscvMepc CrashField_RiscvMepc
+#define CrashField_CrashField_RiscvMtval CrashField_RiscvMtval
+
+
+#define CrashFieldRequest_field_ENUMTYPE CrashField
+
+
+
 /* Initializer values for message structs */
 #define DeviceInfo_init_default                  {0, 0, 0, "", "", ""}
+#define CrashFieldRequest_init_default           {_CrashField_MIN}
+#define CrashFieldValue_init_default             {0, {0}}
 #define DeviceInfo_init_zero                     {0, 0, 0, "", "", ""}
+#define CrashFieldRequest_init_zero              {_CrashField_MIN}
+#define CrashFieldValue_init_zero                {0, {0}}
 
 /* Field tags (for use in manual encoding/decoding) */
 #define DeviceInfo_uid_tag                       1
@@ -36,6 +194,10 @@ extern "C" {
 #define DeviceInfo_product_tag                   4
 #define DeviceInfo_firmwareVersion_tag           5
 #define DeviceInfo_target_tag                    6
+#define CrashFieldRequest_field_tag              1
+#define CrashFieldValue_u32_tag                  1
+#define CrashFieldValue_u64_tag                  2
+#define CrashFieldValue_boolValue_tag            5
 
 /* Struct field encoding specification for nanopb */
 #define DeviceInfo_FIELDLIST(X, a) \
@@ -48,19 +210,59 @@ X(a, STATIC,   SINGULAR, STRING,   target,            6)
 #define DeviceInfo_CALLBACK NULL
 #define DeviceInfo_DEFAULT NULL
 
+#define CrashFieldRequest_FIELDLIST(X, a) \
+X(a, STATIC,   SINGULAR, UENUM,    field,             1)
+#define CrashFieldRequest_CALLBACK NULL
+#define CrashFieldRequest_DEFAULT NULL
+
+#define CrashFieldValue_FIELDLIST(X, a) \
+X(a, STATIC,   ONEOF,    FIXED32,  (value,u32,value.u32),   1) \
+X(a, STATIC,   ONEOF,    FIXED64,  (value,u64,value.u64),   2) \
+X(a, STATIC,   ONEOF,    BOOL,     (value,boolValue,value.boolValue),   5)
+#define CrashFieldValue_CALLBACK NULL
+#define CrashFieldValue_DEFAULT NULL
+
 extern const pb_msgdesc_t DeviceInfo_msg;
+extern const pb_msgdesc_t CrashFieldRequest_msg;
+extern const pb_msgdesc_t CrashFieldValue_msg;
 
 /* Defines for backwards compatibility with code written before nanopb-0.4.0 */
 #define DeviceInfo_fields &DeviceInfo_msg
+#define CrashFieldRequest_fields &CrashFieldRequest_msg
+#define CrashFieldValue_fields &CrashFieldValue_msg
 
 /* Maximum encoded size of messages (where known) */
+#define CrashFieldRequest_size                   3
+#define CrashFieldValue_size                     9
 #define DeviceInfo_size                          72
 #define FDDEV_V1_FDDEV_NPB_H_MAX_SIZE            DeviceInfo_size
 
 /* Mapping from canonical names (mangle_names or overridden package name) */
+#define fddev_v1_CrashStatus CrashStatus
+#define fddev_v1_CrashKind CrashKind
+#define fddev_v1_ResetCause ResetCause
+#define fddev_v1_CrashField CrashField
 #define fddev_v1_DeviceInfo DeviceInfo
+#define fddev_v1_CrashFieldRequest CrashFieldRequest
+#define fddev_v1_CrashFieldValue CrashFieldValue
+#define _fddev_v1_CrashStatus_MIN _CrashStatus_MIN
+#define _fddev_v1_CrashStatus_MAX _CrashStatus_MAX
+#define _fddev_v1_CrashStatus_ARRAYSIZE _CrashStatus_ARRAYSIZE
+#define _fddev_v1_CrashKind_MIN _CrashKind_MIN
+#define _fddev_v1_CrashKind_MAX _CrashKind_MAX
+#define _fddev_v1_CrashKind_ARRAYSIZE _CrashKind_ARRAYSIZE
+#define _fddev_v1_ResetCause_MIN _ResetCause_MIN
+#define _fddev_v1_ResetCause_MAX _ResetCause_MAX
+#define _fddev_v1_ResetCause_ARRAYSIZE _ResetCause_ARRAYSIZE
+#define _fddev_v1_CrashField_MIN _CrashField_MIN
+#define _fddev_v1_CrashField_MAX _CrashField_MAX
+#define _fddev_v1_CrashField_ARRAYSIZE _CrashField_ARRAYSIZE
 #define fddev_v1_DeviceInfo_init_default DeviceInfo_init_default
+#define fddev_v1_CrashFieldRequest_init_default CrashFieldRequest_init_default
+#define fddev_v1_CrashFieldValue_init_default CrashFieldValue_init_default
 #define fddev_v1_DeviceInfo_init_zero DeviceInfo_init_zero
+#define fddev_v1_CrashFieldRequest_init_zero CrashFieldRequest_init_zero
+#define fddev_v1_CrashFieldValue_init_zero CrashFieldValue_init_zero
 
 #ifdef __cplusplus
 } /* extern "C" */

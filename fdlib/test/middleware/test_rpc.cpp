@@ -241,3 +241,38 @@ TEST_CASE("FdDev bootstrap returns bounded metadata at maximum wire size") {
   REQUIRE(std::string_view(decoded.firmwareVersion) == info.firmwareVersion);
   REQUIRE(std::string_view(decoded.target) == info.target);
 }
+TEST_CASE("FdDev exposes crash diagnostics and clearing") {
+  static_assert(CrashFieldRequest_size == 3);
+  static_assert(CrashFieldValue_size == 9);
+  static_assert(sizeof(CrashFieldRequest) == 4);
+  static_assert(sizeof(CrashFieldValue) == 16);
+  static constexpr DeviceInfo info{};
+  FdDev::Init(info);
+  RpcServer<> server(FdDev::registry);
+  REQUIRE(server.validate() == DispatchSts_Ok);
+  Byte clearRequest[]{0x62, 0x1f, 1, 0};
+  Byte reply[4 + CrashFieldValue_size]{};
+  CrashFieldRequest arg{CrashField_CommonStatus};
+  CrashFieldValue ret{};
+  DispatchStack stack{0, 0, {reinterpret_cast<Byte*>(&arg), sizeof arg}, {reinterpret_cast<Byte*>(&ret), sizeof ret}};
+  size_t written = 0;
+  Byte statusRequest[]{0x61, 0x1f, 1, 0, 0x08, 0xe8, 0x07};
+  REQUIRE(server.Dispatch(statusRequest, reply, stack, written) == DispatchSts_Ok);
+  CrashFieldValue decoded{};
+  auto stream = pb_istream_from_buffer(reply + 4, written - 4);
+  REQUIRE(pb_decode(&stream, &CrashFieldValue_msg, &decoded));
+  REQUIRE(decoded.which_value == CrashFieldValue_u32_tag);
+  REQUIRE(decoded.value.u32 == CrashStatus_Unavailable);
+  Byte armRequest[]{0x61, 0x1f, 1, 0, 0x08, 0xd0, 0x0f};
+  REQUIRE(server.Dispatch(armRequest, reply, stack, written) == DispatchSts_Ok);
+  REQUIRE(written == 4);
+  CrashFieldValue zero{};
+  zero.which_value = CrashFieldValue_u32_tag;
+  zero.value.u32 = 0;
+  Byte encoded[4 + CrashFieldValue_size]{};
+  pb_ostream_t encodedStream = pb_ostream_from_buffer(encoded + 4, sizeof encoded - 4);
+  REQUIRE(pb_encode(&encodedStream, &CrashFieldValue_msg, &zero));
+  REQUIRE(encodedStream.bytes_written == 5);
+  REQUIRE(server.Dispatch(clearRequest, reply, stack, written) == DispatchSts_Ok);
+  REQUIRE(written == 4);
+}

@@ -7,6 +7,16 @@
 #include <mutex>
 #include "SilTick.h"
 FdDrv DRV;
+__attribute__((weak)) void FdDrv_OnFatalFault(void) {}
+bool FdDrv_GetCrashField(FdCrashField field, FdCrashValue* value) {
+  if (!value) return false;
+  value->type = FdCrashValueType_None;
+  if (field != FdCrashField_CommonStatus) return false;
+  value->type = FdCrashValueType_U32;
+  value->u32 = FdCrashStatus_Unavailable;
+  return true;
+}
+void FdDrv_ClearCrashInfo(void) {}
 // Shared across threads, including callers that run before FdDrv_Init.
 static std::recursive_mutex& AtomicMutex() {
   static std::recursive_mutex mutex;

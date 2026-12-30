@@ -8,22 +8,36 @@
 namespace FdDev {
 enum Id : uint16_t {
     Id_GetDeviceInfo = 8032,
+    Id_GetCrashInfo = 8033,
+    Id_ClearCrashInfo = 8034,
 };
 template<Id id> struct MethodTraits;
 Rpc::DispatchSts GetDeviceInfo(Rpc::DispatchStack);
+Rpc::DispatchSts GetCrashInfo(Rpc::DispatchStack);
+Rpc::DispatchSts ClearCrashInfo(Rpc::DispatchStack);
 template<> struct MethodTraits<Id_GetDeviceInfo> {
     using Arg = Empty;
     using Ret = DeviceInfo;
 };
+template<> struct MethodTraits<Id_GetCrashInfo> {
+    using Arg = CrashFieldRequest;
+    using Ret = CrashFieldValue;
+};
+template<> struct MethodTraits<Id_ClearCrashInfo> {
+    using Arg = Empty;
+    using Ret = Empty;
+};
 }
-namespace FdDev { inline constexpr uint32_t SchemaFingerprint = 0xcdc3ce10u; }
+namespace FdDev { inline constexpr uint32_t SchemaFingerprint = 0x0cce06a5u; }
 
 namespace FdDev {
-constexpr uint16_t MaxArgEncodeSz = Rpc::Max(Empty_size);
-constexpr uint16_t MaxRetEncodeSz = Rpc::Max(DeviceInfo_size);
-constexpr uint16_t MaxArgStructSz = Rpc::Max(sizeof(Empty));
-constexpr uint16_t MaxRetStructSz = Rpc::Max(sizeof(DeviceInfo));
+constexpr uint16_t MaxArgEncodeSz = Rpc::Max(Empty_size, CrashFieldRequest_size, Empty_size);
+constexpr uint16_t MaxRetEncodeSz = Rpc::Max(DeviceInfo_size, CrashFieldValue_size, Empty_size);
+constexpr uint16_t MaxArgStructSz = Rpc::Max(sizeof(Empty), sizeof(CrashFieldRequest), sizeof(Empty));
+constexpr uint16_t MaxRetStructSz = Rpc::Max(sizeof(DeviceInfo), sizeof(CrashFieldValue), sizeof(Empty));
 inline constexpr Rpc::Method registry[] = {
     { FdDev::Id_GetDeviceInfo, &Empty_msg, &DeviceInfo_msg, FdDev::GetDeviceInfo },
+    { FdDev::Id_GetCrashInfo, &CrashFieldRequest_msg, &CrashFieldValue_msg, FdDev::GetCrashInfo },
+    { FdDev::Id_ClearCrashInfo, &Empty_msg, &Empty_msg, FdDev::ClearCrashInfo },
 };
 }

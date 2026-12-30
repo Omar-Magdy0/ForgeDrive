@@ -8,9 +8,15 @@
 #include "Timer.h"
 #include <stdalign.h>
 #include <stddef.h>
+extern "C" void FdDrv_OnFatalFault(void) {
+  Fd::MC3P1::EmergencyShutdown();
+}
 static_assert(Daq::MaxPayload == ABF_MAX_PAYLOAD);
 static AbfTx    tx;
 static uint32_t pendingPwmRate = 0;
+static FdAtomicBool controlReady{};
+static bool controlInitialized = false;
+static bool recovering = false;
 // Called by lcom. Pause publication until all queued old-rate samples
 // have been sent. The hardware tick continues during the pause.
 PmsmErr Sys::SetConfigPwm(ConfigPwm cfg) {
@@ -69,7 +75,7 @@ inline void RpcHandle(etl::span<unsigned char> data) {
 StaticTask_t     Sys::lcomBuf{};
 StaticTask_t     Sys::ctrlBuf{};
 StackType_t      Sys::lcomStack[]{};
-StackType_t      Sys::ctrlStack[128]{};
+StackType_t      Sys::ctrlStack[384]{};
 #if defined(FDMC_POSITION_Encoder)
 MotorPosition Sys::position({.indexReference = true});
 #else
@@ -155,7 +161,11 @@ void ctrl(void* _ctx) {
   constexpr unsigned int CTRL_PERIOD = 5; // 5ms
   constexpr TickType_t   period      = pdMS_TO_TICKS(CTRL_PERIOD);
   for (;;) {
-    Sys::pmsm1.TaskLoop();
+    if (!controlInitialized) {
+      Sys::InitializeControl();
+    } else {
+      Sys::pmsm1.TaskLoop();
+    }
     vTaskDelayUntil(&last_wake, period);
   }
 }
@@ -170,13 +180,17 @@ ConfigGen Sys::configGen = {.maxPwm_hz      = 40000,
                             .tripCBus       = 60,
                             .xtick_hz       = 4000,
                             .posRate        = 10};
-void      Sys::init() {
-  FdDrv_CCntInit();
-  xmcCodec.SetSampleRate(configGen.xtick_hz);
-  lcomHandle     = xTaskCreateStatic(lcom, "lcom", std::size(lcomStack), NULL, LCOM_PRIO, lcomStack, &lcomBuf);
-  ctrlHandle     = xTaskCreateStatic(ctrl, "ctrl", std::size(ctrlStack), NULL, CTRL_PRIO, ctrlStack, &ctrlBuf);
+bool Sys::ControlReady() { return FdAtomicBool_Load(&controlReady); }
+bool Sys::InitializeControl() {
+  if (controlInitialized) return true;
+  FdCrashValue status{};
+  if (!FdDrv_GetCrashField(FdCrashField_CommonStatus, &status) ||
+      status.type != FdCrashValueType_U32 ||
+      (status.u32 != FdCrashStatus_NoRecord && status.u32 != FdCrashStatus_Unavailable)) {
+    recovering = true;
+    return false;
+  }
   bool config_ok = true;
-  // enable motor control
   {
     PmsmErr       err[8];
     unsigned char i        = 0;
@@ -209,7 +223,8 @@ void      Sys::init() {
     for (int i = 0; i < 8; i++)
       if (err[i] != PmsmErr_Ok) config_ok = false;
   }
-  while (!config_ok);
+  if (!config_ok) return false;
+  Fd::MC3P1::Handle().deferOutputs = recovering;
   pmsm1.Init();
   TimMc::Init(configGen.xtick_hz);
   TimMc::Enable(true);
@@ -217,6 +232,17 @@ void      Sys::init() {
   // Explicit motion command at the composition boundary. Start idle.
   position.SetVelocity(0);
 #else
-  if (pmsm1.SetControlMode({McMode_Foc, MechMode_Torque}) == PmsmErr_Ok) pmsm1.SetSetpoint({5});
+  if (!recovering && pmsm1.SetControlMode({McMode_Foc, MechMode_Torque}) == PmsmErr_Ok) pmsm1.SetSetpoint({5});
 #endif
+  controlInitialized = true;
+  FdAtomicBool_Store(&controlReady, true);
+  return true;
+}
+void Sys::init() {
+  Fd::MC3P1::EmergencyShutdown();
+  FdDrv_CCntInit();
+  xmcCodec.SetSampleRate(configGen.xtick_hz);
+  lcomHandle = xTaskCreateStatic(lcom, "lcom", std::size(lcomStack), NULL, LCOM_PRIO, lcomStack, &lcomBuf);
+  InitializeControl();
+  ctrlHandle = xTaskCreateStatic(ctrl, "ctrl", std::size(ctrlStack), NULL, CTRL_PRIO, ctrlStack, &ctrlBuf);
 }

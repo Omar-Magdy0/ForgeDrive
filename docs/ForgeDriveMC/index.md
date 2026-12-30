@@ -88,6 +88,8 @@ Stall transmission mid-frame, wrap the ring while a reservation is live, then re
 
 ## Service integration
 
+A retained crash or failed status read blocks control initialization. A successful NoRecord read permits recovery. Host reports Unavailable because it lacks retention. After recovery, control starts idle with a zero setpoint and the main outputs held off. Clearing the record only permits initialization. An explicit non-idle SetControlMode command must pass the normal feedback checks before an active phase command can enable the outputs.
+
 Startup supplies [FdDev](../fdlib/middleware/FdDev.md) with product `Fdmc`, firmware version `0.1.0`, hardware revision 0 (unspecified), the generated `Fdmc::SchemaFingerprint` and lowercase FDGEN device name. The application keeps this metadata in a static read-only object with a zero UID. The [driver](../fdlib/driver/Drv.md#device-uid) supplies the UID per request. SIL uses `FDMC_SIL_UID` as an unsigned integer, defaulting to 1. Assign different values for distinct virtual instances. STM32 now hashes all three factory words with FNV-1a. Devices previously identified by the XOR fold may report a different UID after upgrading. Update any saved device associations accordingly.
 
 See [control numerics](../ControlNumerics.md) for conversions and axis signs. Device configuration lives in [FdDrvCfg.py](@${fdBase}$@/ForgeDriveMC/FdDrvCfg.py). For a peripheral change, [regenerate the drivers](CodeGeneration.md) and follow the selected template to the generated instance and its callback.

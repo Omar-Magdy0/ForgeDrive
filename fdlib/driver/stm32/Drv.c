@@ -11,6 +11,7 @@
 void FdAdc_Init(void);
 //@% endif
 FdDrv DRV;
+__attribute__((weak)) void FdDrv_OnFatalFault(void) {}
 uint64_t FdDrv_GetUid(void) {
 #ifdef UID_BASE
   const volatile uint32_t* words = (const volatile uint32_t*)UID_BASE;
@@ -57,6 +58,7 @@ void FdDrv_AtomicEnd(FdDrvAtomicState primask) {
   __set_PRIMASK(primask);
 }
 void FdDrv_Init(FdDrv* h) {
+  FdSystemInitRetainedCrash();
   // The default system clock setup accesses voltage scaling registers.
   __HAL_RCC_PWR_CLK_ENABLE();
   SystemClock_Config();

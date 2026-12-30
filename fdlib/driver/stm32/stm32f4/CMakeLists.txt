@@ -99,3 +99,4 @@ target_sources(fd_drv PRIVATE
 
 target_include_directories(fd_drv PUBLIC ${STM32_COMMON_INCLUDES} ${fd_drv_includes})
 target_compile_definitions(fd_drv PUBLIC ${DEVICE_DEFINITIONS})
+include("${CMAKE_CURRENT_LIST_DIR}/Fd_Linker.cmake")

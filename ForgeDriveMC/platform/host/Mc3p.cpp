@@ -157,6 +157,7 @@ void FdMc3p_MC3P1_WritePhaseState(FdMc3pHandle* h, FdMc3pPhaseState state_u, FdM
   sil_input.drive[0]   = (outU != FdMc3pPhaseState_Float) ? 1 : 0;
   sil_input.drive[1]   = (outV != FdMc3pPhaseState_Float) ? 1 : 0;
   sil_input.drive[2]   = (outW != FdMc3pPhaseState_Float) ? 1 : 0;
+  if (sil_input.drive[0] || sil_input.drive[1] || sil_input.drive[2]) h->deferOutputs = false;
   MC3P1_phase_state[0] = outU;
   MC3P1_phase_state[1] = outV;
   MC3P1_phase_state[2] = outW;
@@ -183,6 +184,7 @@ void FdMc3p_MC3P1_WritePhaseDuty(FdMc3pHandle* h, int16_t dutyU_Q15, int16_t dut
 }
 void FdMc3p_MC3P1_SwFault(FdMc3pHandle* h) {
   mc3pFaulted = true;
+  h->deferOutputs = false;
   h->dutyU = 0;
   h->dutyV = 0;
   h->dutyW = 0;
@@ -197,4 +199,7 @@ void FdMc3p_MC3P1_SwFault(FdMc3pHandle* h) {
   MC3P1_phase_state[0] = FdMc3pPhaseState_Float;
   MC3P1_phase_state[1] = FdMc3pPhaseState_Float;
   MC3P1_phase_state[2] = FdMc3pPhaseState_Float;
+}
+void FdMc3pStatic_EmergencyShutdown(void) {
+  FdMc3p_MC3P1_SwFault(&MC3P1);
 }

@@ -31,7 +31,85 @@ typedef struct {
   FdAtomicU32  tick_ms;
   FdAtomicBool tickEnabled;
 } FdDrv;
+typedef enum FdCrashStatus : uint32_t {
+  FdCrashStatus_NoRecord = 0,
+  FdCrashStatus_Valid,
+  FdCrashStatus_Unavailable
+} FdCrashStatus;
+typedef enum FdCrashKind : uint32_t {
+  FdCrashKind_Unknown = 0,
+  FdCrashKind_ProcessorFault,
+  FdCrashKind_MemoryFault,
+  FdCrashKind_InstructionFault,
+  FdCrashKind_BusFault,
+  FdCrashKind_Nmi,
+  FdCrashKind_Watchdog,
+  FdCrashKind_ResetRequest
+} FdCrashKind;
+typedef enum FdResetCause : uint32_t {
+  FdResetCause_Unknown = 0,
+  FdResetCause_PowerOn,
+  FdResetCause_Pin,
+  FdResetCause_Brownout,
+  FdResetCause_SystemRequest,
+  FdResetCause_IndependentWatchdog,
+  FdResetCause_WindowWatchdog,
+  FdResetCause_ClockLoss,
+  FdResetCause_LowPower
+} FdResetCause;
+typedef enum FdCrashField : uint32_t {
+  FdCrashField_None = 0,
+  FdCrashField_CommonStatus = 1000,
+  FdCrashField_CommonKind = 1002,
+  FdCrashField_CommonVersion = 1003,
+  FdCrashField_CommonNativeException = 1004,
+  FdCrashField_CommonAddressWidth = 1005,
+  FdCrashField_CommonNativeResetStatus = 1006,
+  FdCrashField_CommonResetCause = 1007,
+  FdCrashField_CommonPc = 1008,
+  FdCrashField_CommonSp = 1009,
+  FdCrashField_CommonFrameAvailable = 1010,
+  FdCrashField_CommonFrameExtended = 1011,
+  FdCrashField_ArmCfsr = 2000,
+  FdCrashField_ArmHfsr = 2001,
+  FdCrashField_ArmExcReturn = 2002,
+  FdCrashField_ArmMmfar = 2003,
+  FdCrashField_ArmBfar = 2004,
+  FdCrashField_ArmMmfarValid = 2005,
+  FdCrashField_ArmBfarValid = 2006,
+  FdCrashField_ArmR0 = 2007,
+  FdCrashField_ArmR1 = 2008,
+  FdCrashField_ArmR2 = 2009,
+  FdCrashField_ArmR3 = 2010,
+  FdCrashField_ArmR12 = 2011,
+  FdCrashField_ArmLr = 2012,
+  FdCrashField_ArmPc = 2013,
+  FdCrashField_ArmSp = 2014,
+  FdCrashField_ArmXpsr = 2015,
+  FdCrashField_ArmNmiSource = 2016,
+  FdCrashField_RiscvMcause = 3000,
+  FdCrashField_RiscvMstatus = 3001,
+  FdCrashField_RiscvMepc = 3002,
+  FdCrashField_RiscvMtval = 3003
+} FdCrashField;
+typedef enum FdCrashValueType {
+  FdCrashValueType_None,
+  FdCrashValueType_U32,
+  FdCrashValueType_U64,
+  FdCrashValueType_Bool
+} FdCrashValueType;
+typedef struct {
+  FdCrashValueType type;
+  union {
+    uint32_t u32;
+    uint64_t u64;
+    bool boolean;
+  };
+} FdCrashValue;
 extern FdDrv     DRV;
+bool FdDrv_GetCrashField(FdCrashField field, FdCrashValue* value);
+void FdDrv_ClearCrashInfo(void);
+void FdDrv_OnFatalFault(void);
 static inline void FdDrv_SetAdcReference(FdDrv* h, float volts) {
   h->adcRefVlt = volts;
   h->adc2Vlt   = volts / 4095.0f;

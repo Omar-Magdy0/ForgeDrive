@@ -6,7 +6,7 @@
 #include "Sys.h"
 #include <algorithm>
 #include <type_traits>
-#define FDMC_RPCDEF(m, op) FDRPC_DEF(Fdmc, m, op)
+#define FDMC_RPCDEF(m, op) FDRPC_DEF(Fdmc, m, if (!Sys::ControlReady()) return Rpc::DispatchSts_InternalErr; op)
 FDMC_RPCDEF(SetSetpoint, ret.err = Sys::pmsm1.SetSetpoint(arg); return Rpc::DispatchSts::DispatchSts_Ok;)
 FDMC_RPCDEF(GetSetpoint, (void)arg; ret = Sys::pmsm1.GetSetpoint(); return Rpc::DispatchSts::DispatchSts_Ok;)
 FDMC_RPCDEF(SetModel, ret.err = Sys::pmsm1.SetModel(arg); return Rpc::DispatchSts::DispatchSts_Ok;)

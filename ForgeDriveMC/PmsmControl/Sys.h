@@ -57,7 +57,7 @@ class Sys {
   static constexpr unsigned int CTRL_PRIO = 2;
   // Allow nested nanopb submessage decoding alongside the lcom task state.
   static StackType_t lcomStack[384];
-  static StackType_t ctrlStack[128];
+  static StackType_t ctrlStack[384];
 public:
   static MotorPosition    position;
   static PmsmControl      pmsm1;
@@ -67,4 +67,6 @@ public:
   static TaskHandle_t     lcomHandle;
   static TaskHandle_t     ctrlHandle;
   static Rpc::RpcServer<> rpcServer;
+  static bool ControlReady();
+  static bool InitializeControl();
 };

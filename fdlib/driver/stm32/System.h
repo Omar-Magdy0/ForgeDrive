@@ -24,6 +24,7 @@ void SystemClock_Config();
 void SystemPeriphClock_Init();
 void SystemNVIC_Init();
 void SystemGPIO_Init();
+void FdSystemInitRetainedCrash(void);
 #ifdef __cplusplus
 }
 #endif

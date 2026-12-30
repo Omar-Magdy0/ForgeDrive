@@ -124,3 +124,13 @@ TEST_CASE("SysTick delivers the configured interval and ignores stale events aft
   REQUIRE(sil.Empty());
   FdDrv_TickDeinit();
 }
+
+TEST_CASE("Host distinguishes unsupported retention from unavailable fields") {
+  FdCrashValue value{};
+  REQUIRE(FdDrv_GetCrashField(FdCrashField_CommonStatus, &value));
+  REQUIRE(value.type == FdCrashValueType_U32);
+  CHECK(value.u32 == FdCrashStatus_Unavailable);
+  CHECK_FALSE(FdDrv_GetCrashField(FdCrashField_CommonPc, &value));
+  CHECK(value.type == FdCrashValueType_None);
+  CHECK_FALSE(FdDrv_GetCrashField(FdCrashField_CommonStatus, nullptr));
+}

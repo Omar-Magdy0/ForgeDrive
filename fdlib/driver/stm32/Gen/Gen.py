@@ -47,6 +47,8 @@ def Setup(ctx):
   ctx["device"]["busClkGetter"] = Dev.BUS_CLK_GETTER
   ctx["device"]["busPscGetter"] = Dev.BUS_PSC_GETTER
   ctx["genSearchDir"].append(f"{PLATFORM_DIR}/stm32{(ctx['device']['family']).lower()}")
+  ctx["gen"]["Fd_Linker.ld"] = None
+  ctx["gen"]["Fd_Linker.cmake"] = None
   ctx["gen"]["stm32f4xx_hal_conf.h"] = None
   Usb.Setup(ctx)
 

@@ -49,6 +49,14 @@ The handler masks status by interrupt enables and configured sources. Writing th
 - **Backpressure** leaves the endpoint unarmed when fewer than 64 bytes are free. Read, ReadCommit, Clear and Update retry under the driver critical section. The class tracks an outstanding receive to prevent duplicate arms. On STM32F401XC the full-speed OTG HAL disables DMA and uses the receive FIFO. Its OUT transfer setup rounds a short or zero request up to a full packet, so every arm supplies a complete packet buffer.
 - **Reset** cancels endpoint ownership while retaining unconfirmed TX bytes. Connected tests the configured device state. After reconfiguration, Update or Flush can retry pending bytes. Clear discards queued RX and unsent TX while preserving an active TX span and leaving the armed receive operation intact.
 
+## Processor faults and retained diagnostics
+
+The STM32 System backend handles NMI, HardFault, MemManage, BusFault and UsageFault. Fault entry switches to a dedicated emergency stack, invokes the weak application hook `FdDrv_OnFatalFault`, captures a versioned `.noinit` crash record, and requests NVIC reset. The generated driver links its supplemental fragment after the device script. The fragment derives the RAM bounds from the selected MEMORY region. Capture checks EXC_RETURN, stacking errors, alignment and the complete basic or supported floating-point frame, including any alignment word. ARM-specific HFSR/CFSR details are available through indexed fields and MMFAR/BFAR are retained only when their validity bits are set.
+
+`FdDrv_OnFatalFault` has no fdlib dependency on optional peripherals or applications. It executes with interrupts and normal scheduling policies unavailable or unsafe. Applications may override it for direct hardware shutdown or a similarly bounded safety action. ForgeDriveMC overrides the hook in `Sys.cpp` and calls the Mc3p-owned static emergency shutdown primitive. NMI preemption reuses the existing emergency-stack/active-fault path and does not reswitch or overwrite an active emergency stack.
+
+The crash record is invalidated before capture and marked valid only after the record checksum is complete. The checksum excludes the validity marker. A recognizable record with a failed validity, version or checksum check makes the status read fail until the record is cleared. Supported reset flags are copied back from RCC at startup and the reset flags are cleared.
+
 ## MC3P
 
 See [MC3P on STM32](Mc3p.md) for synchronized acquisition and known implementation gaps. Cross-compilation checks the selected declarations and linkage. Verify clock rates, pin routing, interrupt timing and peripheral behavior separately.

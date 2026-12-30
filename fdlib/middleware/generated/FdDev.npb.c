@@ -9,4 +9,18 @@
 PB_BIND(DeviceInfo, DeviceInfo, AUTO)
 
 
+PB_BIND(CrashFieldRequest, CrashFieldRequest, AUTO)
+
+
+PB_BIND(CrashFieldValue, CrashFieldValue, AUTO)
+
+
+
+
+
+
+
+
+
+
 
