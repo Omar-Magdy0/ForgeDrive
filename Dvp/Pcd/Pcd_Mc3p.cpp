@@ -28,6 +28,7 @@ enum : uint32_t {
   ZeroVector,
   Float,
   InitialPwm,
+  SwFault,
   Reconfigure,
   ReconfiguredPwm,
   Compensation,
@@ -270,6 +271,25 @@ void PcdLoop(uint32_t idx) {
     break;
   case InitialPwm:
     if (TEST("InitialPwm")) CheckPwm(idx);
+    break;
+  case SwFault:
+    if (TEST("SwFault")) {
+      constexpr auto off = FdMc3pPhaseState_Float;
+      constexpr FdMc3pPhaseState states[] = {off, off, off};
+      EXPECTED("mode", int32_t(FdMc3pMode_None));
+      EXPECTED("sector", int32_t(FdMc3pSector_Float));
+      EXPECTED("outputs", int32_t(1));
+      EEND();
+      Fd::Dut::WritePhaseState(FdMc3pPhaseState_HPwm, FdMc3pPhaseState_HPwm, FdMc3pPhaseState_HPwm);
+      Fd::Dut::WritePhaseDuty(8192, 16384, 24576);
+      Fd::Dut::SwFault();
+      Fd::Dut::WriteSvm(8192, 8192);
+      Fd::Dut::WritePhaseDuty(24576, 24576, 24576);
+      REPORT(1, int32_t(handle.mode));
+      REPORT(2, int32_t(handle.sectorLast));
+      ReportOutputs(3, states, 0, 0, 0);
+      REND();
+    }
     break;
   case Reconfigure:
     if (TEST("Reconfigure")) {

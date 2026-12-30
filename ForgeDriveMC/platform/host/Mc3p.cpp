@@ -11,6 +11,7 @@ static SilPosition sensor;
 #define SIL_DEFAULT_VCC 36.0f
 FdMc3pPhaseState MC3P1_phase_state[3];
 FdMc3pHandle     MC3P1;
+static bool      mc3pFaulted;
 void             postScanMethod() {
 #if defined(FDMC_POSITION_Model)
   Sys::position.Update(sil);
@@ -36,6 +37,7 @@ static void dPsim_dTheta_Trapezoidal(double theta_e, double dPsi_dTheta[3]) {
   dPsi_dTheta[2]   = -amplitude * Sil::trapezoidal_wave(theta_e + 2 * M_PI / 3);
 }
 void PrvMc3p_MC3P1_HwInit(FdMc3pHandle* h) {
+  mc3pFaulted = false;
   sil_input.dt                = 1.0f / h->config.pwm_hz;
   sil_input.load_torque       = 0.00;
   sil_input.vcc               = SIL_DEFAULT_VCC;
@@ -149,14 +151,23 @@ void FdMc3p_MC3P1_ReadSync(FdMc3pHandle* h, void* data) {
   }
 }
 void FdMc3p_MC3P1_WritePhaseState(FdMc3pHandle* h, FdMc3pPhaseState state_u, FdMc3pPhaseState state_v, FdMc3pPhaseState state_w) {
-  sil_input.drive[0]   = (state_u != FdMc3pPhaseState_Float) ? 1 : 0;
-  sil_input.drive[1]   = (state_v != FdMc3pPhaseState_Float) ? 1 : 0;
-  sil_input.drive[2]   = (state_w != FdMc3pPhaseState_Float) ? 1 : 0;
-  MC3P1_phase_state[0] = state_u;
-  MC3P1_phase_state[1] = state_v;
-  MC3P1_phase_state[2] = state_w;
+  const auto outU = mc3pFaulted ? FdMc3pPhaseState_Float : state_u;
+  const auto outV = mc3pFaulted ? FdMc3pPhaseState_Float : state_v;
+  const auto outW = mc3pFaulted ? FdMc3pPhaseState_Float : state_w;
+  sil_input.drive[0]   = (outU != FdMc3pPhaseState_Float) ? 1 : 0;
+  sil_input.drive[1]   = (outV != FdMc3pPhaseState_Float) ? 1 : 0;
+  sil_input.drive[2]   = (outW != FdMc3pPhaseState_Float) ? 1 : 0;
+  MC3P1_phase_state[0] = outU;
+  MC3P1_phase_state[1] = outV;
+  MC3P1_phase_state[2] = outW;
 }
 void FdMc3p_MC3P1_WritePhaseDuty(FdMc3pHandle* h, int16_t dutyU_Q15, int16_t dutyV_Q15, int16_t dutyW_Q15) {
+  if (mc3pFaulted) {
+    sil_input.duty[0] = 0;
+    sil_input.duty[1] = 0;
+    sil_input.duty[2] = 0;
+    return;
+  }
   dutyU_Q15     = MC3P_SATURATE(dutyU_Q15, h->minDuty, h->maxDuty);
   dutyV_Q15     = MC3P_SATURATE(dutyV_Q15, h->minDuty, h->maxDuty);
   dutyW_Q15     = MC3P_SATURATE(dutyW_Q15, h->minDuty, h->maxDuty);
@@ -169,4 +180,21 @@ void FdMc3p_MC3P1_WritePhaseDuty(FdMc3pHandle* h, int16_t dutyU_Q15, int16_t dut
     }
     sil_input.duty[i] = duty[i];
   }
+}
+void FdMc3p_MC3P1_SwFault(FdMc3pHandle* h) {
+  mc3pFaulted = true;
+  h->dutyU = 0;
+  h->dutyV = 0;
+  h->dutyW = 0;
+  h->sectorLast = FdMc3pSector_Float;
+  h->mode = FdMc3pMode_None;
+  sil_input.drive[0] = 0;
+  sil_input.drive[1] = 0;
+  sil_input.drive[2] = 0;
+  sil_input.duty[0] = 0;
+  sil_input.duty[1] = 0;
+  sil_input.duty[2] = 0;
+  MC3P1_phase_state[0] = FdMc3pPhaseState_Float;
+  MC3P1_phase_state[1] = FdMc3pPhaseState_Float;
+  MC3P1_phase_state[2] = FdMc3pPhaseState_Float;
 }

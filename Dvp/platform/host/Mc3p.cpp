@@ -12,6 +12,7 @@ int16_t          duties[3];
 uint64_t         generation;
 uint32_t         period_ns;
 bool             running;
+bool             faulted;
 void             Schedule(uint64_t session) {
   const auto hz = Dut.config.pwm_hz;
   if (!hz || hz > 1000000000U) return;
@@ -32,6 +33,7 @@ int16_t Convert(const FdMc3pHandle* h, FdMc3pSync channel, int32_t raw) {
 void ResetMock() {
   Fd::AtomicGuard guard;
   running = false;
+  faulted = false;
   ++generation;
   samples = {};
 }
@@ -56,6 +58,7 @@ void PcdCommand(uint32_t num) {
 void PrvMc3p_Dut_HwInit(FdMc3pHandle* h) {
   Fd::AtomicGuard guard;
   h->dtcState = 0;
+  faulted = false;
   FdMc3p_Dut_WriteFloat(h);
   running = true;
   Schedule(++generation);
@@ -77,13 +80,34 @@ void FdMc3p_Dut_BgStartConv(FdMc3pHandle* h) {
   FdMc3p_Dut_OnBgScan();
 }
 void FdMc3p_Dut_WritePhaseState(FdMc3pHandle*, FdMc3pPhaseState u, FdMc3pPhaseState v, FdMc3pPhaseState w) {
-  states[0] = u;
-  states[1] = v;
-  states[2] = w;
+  states[0] = faulted ? FdMc3pPhaseState_Float : u;
+  states[1] = faulted ? FdMc3pPhaseState_Float : v;
+  states[2] = faulted ? FdMc3pPhaseState_Float : w;
 }
 void FdMc3p_Dut_WritePhaseDuty(FdMc3pHandle* h, int16_t u, int16_t v, int16_t w) {
+  if (faulted) {
+    duties[0] = 0;
+    duties[1] = 0;
+    duties[2] = 0;
+    return;
+  }
   const int16_t requested[] = {u, v, w};
   for (unsigned i = 0; i < 3; ++i) duties[i] = MC3P_SATURATE(requested[i], h->minDuty, h->maxDuty);
+}
+void FdMc3p_Dut_SwFault(FdMc3pHandle* h) {
+  Fd::AtomicGuard guard;
+  faulted = true;
+  h->dutyU = 0;
+  h->dutyV = 0;
+  h->dutyW = 0;
+  h->sectorLast = FdMc3pSector_Float;
+  h->mode = FdMc3pMode_None;
+  states[0] = FdMc3pPhaseState_Float;
+  states[1] = FdMc3pPhaseState_Float;
+  states[2] = FdMc3pPhaseState_Float;
+  duties[0] = 0;
+  duties[1] = 0;
+  duties[2] = 0;
 }
 void ReportPwm() {
   uint32_t period;

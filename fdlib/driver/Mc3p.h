@@ -174,6 +174,7 @@ void /*@ apiPrefix -@*/               BgStartConv(FdMc3pHandle* h);
 void /*@ apiPrefix -@*/               ReadSync(FdMc3pHandle* h, void* scanData);
 void /*@ apiPrefix -@*/               WritePhaseState(FdMc3pHandle* h, FdMc3pPhaseState stateU, FdMc3pPhaseState stateV, FdMc3pPhaseState stateW);
 void /*@ apiPrefix -@*/               WritePhaseDuty(FdMc3pHandle* h, int16_t dutyU, int16_t dutyV, int16_t dutyW);
+void /*@ apiPrefix -@*/               SwFault(FdMc3pHandle* h);
 static inline void /*@ apiPrefix -@*/ WriteFloat(FdMc3pHandle* h) {
   /*@ apiPrefix -@*/ WritePhaseState(h, FdMc3pPhaseState_Float, FdMc3pPhaseState_Float, FdMc3pPhaseState_Float);
   /*@ apiPrefix -@*/ WritePhaseDuty(h, 0, 0, 0);
@@ -276,6 +277,7 @@ static inline void FdMc3pHandle_ScaleSet(FdMc3pHandle* h, FdMc3pSync syncIdx, co
 /*@ EmitMethod(mode, inst, "FdMc3p", "WritePhaseState", "FdMc3pPhaseState state_u, FdMc3pPhaseState state_v, FdMc3pPhaseState state_w") @*/
 /*@ EmitMethod(mode, inst, "FdMc3p", "WritePhaseDuty", "int16_t duty_u, int16_t duty_v, int16_t duty_w") @*/
 /*@ EmitMethod(mode, inst, "FdMc3p", "WriteFloat") @*/
+/*@ EmitMethod(mode, inst, "FdMc3p", "SwFault") @*/
 /*@ EmitMethod(mode, inst, "FdMc3p", "WriteTrap", "FdMc3pSector sector, int16_t duty") @*/
 /*@ EmitMethod(mode, inst, "FdMc3p", "WriteSvm", "int16_t a, int16_t b") @*/
 /*@ EmitMethod(mode, inst, "FdMc3p", "ScaleSet", "FdMc3pSync syncIdx, const int16_t scale[2]", kind="shared") @*/

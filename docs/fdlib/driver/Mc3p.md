@@ -25,6 +25,7 @@ Use any [binding](index.md#calling-a-method). Init, ReconfigurePwm, BgStartConv,
 | Initialize | `Fd::Bridge::Init()`, `ReconfigurePwm()` | Populate [configuration](#configuration-and-lifetime) first. These operations return void. |
 | Scale a channel | `ScaleCompute`, `ScaleSet`, `ScaleGet` | Use a valid `FdMc3pSync` index and [coefficient storage](#units-and-scaling). |
 | Control phases | `WritePhaseState`, `WritePhaseDuty`, `WriteFloat` | Direct U, V, W commands or a coordinated request to float all phases. |
+| Trigger emergency fault | `SwFault` | Generate the platform fault mechanism, float all phases and latch the power-stage shutdown until explicit recovery. |
 | Modulate | `WriteTrap`, `WriteSvm`, `FdMc3p_Sector2Mode` | [Sector and duty behavior](#modulation). A direct phase write does not perform a full mode transition. |
 | Read a synchronized scan | `Fd::Bridge::ReadSync` | Supply a [mode-specific destination](#measurements). |
 | Request a background scan | `Fd::Bridge::BgStartConv()` | Completion depends on the backend. Observe the handle's `bgData` lifetime. |
@@ -55,6 +56,7 @@ Use the [event binding macro](index.md#binding-events) or the corresponding C sy
 ## Modulation
 
 - **Direct control.** `FdMc3pPhaseState` selects Float, HPwm, LPwm, Comp, HOn or LOn per phase. WritePhaseDuty takes three signed Q15 commands. WriteFloat requests Float on all phases, writes zero duties and returns the logical mode to None.
+- **Software fault.** `SwFault` generates the platform emergency shutdown and keeps normal phase and duty operations separate from output gating. On STM32 it generates TIM1/TIM8 break event BG and relies on MOE inhibition; PWM and phase registers may continue updating while MOE remains cleared. The handle enters Float, mode None and zero duties. Physical outputs require explicit initialization/recovery to set MOE again. `WriteFloat` only requests the normal float control state and does not generate or clear an emergency fault.
 - **Trapezoidal.** WriteTrap accepts `FdMc3pSector_Trap1` through `Trap6`. Other sectors return without updating the command. The generated table assigns complementary drive, low-side on and floating phases. The compensated duty is shared across phases. Use nonnegative Q15 duty. Generated wrappers take `int16_t` while the underlying instance function takes `uint16_t`.
 - **Space vector.** WriteSvm accepts normalized Q15 α and β. It computes U = α, V = −α/2 + √3 β/2 and W = −α/2 − √3 β/2 using quantized coefficients. Phase signs select the sector before compensation. The common offset centers the extrema about the configured duty midpoint. The shared code saturates to signed 16-bit range. Backend duty limits still matter.
 - **Zero vector.** With α = β = 0, the sign code selects the Float sector but the duty calculation still runs. Use WriteFloat for an explicit phase-state change.

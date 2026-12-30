@@ -1,6 +1,5 @@
 
 #include "Mc3p.h"
-
 #include "Drv.h"
 #include "System.h"
 #include <math.h>
@@ -12,7 +11,6 @@
 #include "stm32/*@ device.family @*/xx.h"
 //============================================================
 /// Instance templated code with jinja2 codegen
-//TODO: add break feature, BKIN as a core feature
 #define LL_ADC_RES_M(n)  LL_ADC_RES_M_(n)
 #define LL_ADC_RES_M_(n) LL_ADC_RESOLUTION_##n##B
 #define LL_ADC_RES       LL_ADC_RES_M(FDMC3P_ADCRES)
@@ -92,7 +90,7 @@ static void /*@ instancePrefix -@*/ TimInit(FdMc3pHandle* h) {
   //=====================================================
   LL_TIM_BDTR_InitTypeDef timBDTRInit = {
       .OSSRState       = LL_TIM_OSSR_ENABLE,
-      .OSSIState       = LL_TIM_OSSI_DISABLE,
+      .OSSIState       = LL_TIM_OSSI_ENABLE,
       .LockLevel       = LL_TIM_LOCKLEVEL_OFF,
       .DeadTime        = (uint8_t)(__LL_TIM_CALC_DEADTIME(PeriphBusClk(tim), LL_TIM_GetClockDivision(tim), h->config.deadtime_ns)),
       .BreakState      = LL_TIM_BREAK_DISABLE,
@@ -192,25 +190,25 @@ void /*@ instancePrefix -@*/ AdcInit(FdMc3pHandle* h) {
   /* Configure regular ADC sequence */
   LL_ADC_REG_InitTypeDef adcRegInitStruct = {
       .TriggerSource    = LL_ADC_REG_TRIG_SOFTWARE,
-      .SequencerLength  = LL_ADC_REG_SEQ_SCAN_/*@ scan.backgroundSequence @*/,
+      .SequencerLength  = LL_ADC_REG_SEQ_SCAN_ /*@ scan.backgroundSequence @*/,
       .SequencerDiscont = LL_ADC_REG_SEQ_DISCONT_DISABLE,
       .ContinuousMode   = LL_ADC_REG_CONV_CONTINUOUS,
       .DMATransfer      = LL_ADC_REG_DMA_TRANSFER_UNLIMITED};
   LL_ADC_REG_Init(adc, &adcRegInitStruct);
   /* Configure channel ranks and sampling times */
   //@% for input in scan.background
-  LL_ADC_REG_SetSequencerRanks(adc, LL_ADC_REG_RANK_/*@ input.rank @*/, LL_ADC_CHANNEL_/*@ input.channel @*/);
-  LL_ADC_SetChannelSamplingTime(adc, LL_ADC_CHANNEL_/*@ input.channel @*/, LL_ADC_SAMPLINGTIME_/*@ input.cycles @*/CYCLES);
+  LL_ADC_REG_SetSequencerRanks(adc, LL_ADC_REG_RANK_ /*@ input.rank @*/, LL_ADC_CHANNEL_ /*@ input.channel @*/);
+  LL_ADC_SetChannelSamplingTime(adc, LL_ADC_CHANNEL_ /*@ input.channel @*/, LL_ADC_SAMPLINGTIME_ /*@ input.cycles @*/ CYCLES);
   //@% endfor
   // Initialize the injected group before enabling external triggers.
   LL_ADC_INJ_InitTypeDef adcInjInitStruct = {
       .TriggerSource    = LL_ADC_INJ_TRIG_EXT_TIM1_TRGO,
-      .SequencerLength  = LL_ADC_INJ_SEQ_SCAN_ENABLE_/*@ scan.svmRanks @*/RANKS,
+      .SequencerLength  = LL_ADC_INJ_SEQ_SCAN_ENABLE_ /*@ scan.svmRanks @*/ RANKS,
       .SequencerDiscont = LL_ADC_INJ_SEQ_DISCONT_DISABLE,
       .TrigAuto         = LL_ADC_INJ_TRIG_INDEPENDENT};
   // Set sampling times for all PWM Scan channels (injected group)
   //@% for input in scan.injected.values()
-  LL_ADC_SetChannelSamplingTime(adc, LL_ADC_CHANNEL_/*@ input.channel @*/, LL_ADC_SAMPLINGTIME_/*@ input.cycles @*/CYCLES);
+  LL_ADC_SetChannelSamplingTime(adc, LL_ADC_CHANNEL_ /*@ input.channel @*/, LL_ADC_SAMPLINGTIME_ /*@ input.cycles @*/ CYCLES);
   //@% endfor
   LL_ADC_INJ_Init(adc, &adcInjInitStruct);
   LL_ADC_Enable(adc);
@@ -218,20 +216,21 @@ void /*@ instancePrefix -@*/ AdcInit(FdMc3pHandle* h) {
 //Mode and sector changes
 static void /*@ instancePrefix -@*/ ConfigureSvmScan(FdMc3pHandle* h) {
   ADC_TypeDef* adc = /*@ adcName @*/;
-  LL_ADC_INJ_SetSequencerLength(adc, LL_ADC_INJ_SEQ_SCAN_ENABLE_/*@ scan.svmRanks @*/RANKS);
-  LL_ADC_INJ_SetSequencerRanks(adc, LL_ADC_INJ_RANK_1, LL_ADC_CHANNEL_/*@ scan.injected.vsbus.channel @*/);
+  LL_ADC_INJ_SetSequencerLength(adc, LL_ADC_INJ_SEQ_SCAN_ENABLE_ /*@ scan.svmRanks @*/ RANKS);
+  LL_ADC_INJ_SetSequencerRanks(adc, LL_ADC_INJ_RANK_1, LL_ADC_CHANNEL_ /*@ scan.injected.vsbus.channel @*/);
   COPY_SCALE(0, FdMc3pSync_VsBus);
   //enable all current sensors
   //@% for current in scan.currents
-  LL_ADC_INJ_SetSequencerRanks(adc, LL_ADC_INJ_RANK_/*@ current.svmRank @*/, LL_ADC_CHANNEL_/*@ current.channel @*/);
-  COPY_SCALE(/*@ current.svmIndex @*/, FdMc3pSync_/*@ current.scale @*/);
+  LL_ADC_INJ_SetSequencerRanks(adc, LL_ADC_INJ_RANK_ /*@ current.svmRank @*/, LL_ADC_CHANNEL_ /*@ current.channel @*/);
+  COPY_SCALE(/*@ current.svmIndex @*/, FdMc3pSync_ /*@ current.scale @*/);
   //@% endfor
 }
 void /*@ privatePrefix -@*/ HwInit(FdMc3pHandle* h) {
   /*@ instancePrefix -@*/ TimInit(h);
   /*@ instancePrefix -@*/ AdcInit(h);
   /*@ instancePrefix -@*/ DmaIntInit(h);
-  if (h->config.offsetCalib) /*@ privatePrefix -@*/ OffsetCalib(h);
+  if (h->config.offsetCalib) /*@ privatePrefix -@*/
+    OffsetCalib(h);
   /*@ instancePrefix -@*/ ConfigureSvmScan(h);
   LL_ADC_ClearFlag_JEOS(/*@ adcName @*/);
   LL_ADC_EnableIT_JEOS(/*@ adcName @*/);
@@ -246,7 +245,7 @@ void /*@ instancePrefix -@*/ SvmMode(FdMc3pHandle* h) {
 void /*@ instancePrefix -@*/ TrapMode(FdMc3pHandle* h) {
   ADC_TypeDef* adc = /*@ adcName @*/;
   LL_ADC_INJ_SetSequencerLength(adc, LL_ADC_INJ_SEQ_SCAN_ENABLE_3RANKS);
-  LL_ADC_INJ_SetSequencerRanks(adc, LL_ADC_INJ_RANK_1, LL_ADC_CHANNEL_/*@ scan.injected.vsbus.channel @*/);
+  LL_ADC_INJ_SetSequencerRanks(adc, LL_ADC_INJ_RANK_1, LL_ADC_CHANNEL_ /*@ scan.injected.vsbus.channel @*/);
   COPY_SCALE(0, FdMc3pSync_VsBus);
 }
 void /*@ instancePrefix -@*/ TrapSector(FdMc3pHandle* h, FdMc3pSector sector) {
@@ -278,7 +277,8 @@ void /*@ privatePrefix -@*/ SectorUpdate(FdMc3pHandle* h, FdMc3pSector sector) {
     h->mode = cm;
   }
   //update sector
-  if (h->mode == FdMc3pMode_Trap) /*@ instancePrefix -@*/ TrapSector(h, sector);
+  if (h->mode == FdMc3pMode_Trap) /*@ instancePrefix -@*/
+    TrapSector(h, sector);
   h->sectorLast = sector;
 }
 void /*@ privatePrefix -@*/ OffsetCalib(FdMc3pHandle* h) {
@@ -298,9 +298,9 @@ void /*@ privatePrefix -@*/ OffsetCalib(FdMc3pHandle* h) {
   LL_ADC_DisableIT_JEOS(adc);
   LL_ADC_INJ_StopConversionExtTrig(adc);
   LL_ADC_INJ_SetTriggerSource(adc, LL_ADC_INJ_TRIG_SOFTWARE);
-  LL_ADC_INJ_SetSequencerLength(adc, LL_ADC_INJ_SEQ_SCAN_ENABLE_/*@ scan.calibrationRanks @*/RANKS);
+  LL_ADC_INJ_SetSequencerLength(adc, LL_ADC_INJ_SEQ_SCAN_ENABLE_ /*@ scan.calibrationRanks @*/ RANKS);
   //@% for current in scan.currents
-  LL_ADC_INJ_SetSequencerRanks(adc, LL_ADC_INJ_RANK_/*@ current.calibrationRank @*/, LL_ADC_CHANNEL_/*@ current.channel @*/);
+  LL_ADC_INJ_SetSequencerRanks(adc, LL_ADC_INJ_RANK_ /*@ current.calibrationRank @*/, LL_ADC_CHANNEL_ /*@ current.channel @*/);
   //@% endfor
   for (uint32_t i = 0; i < sample_count; i++) {
     LL_ADC_ClearFlag_JEOS(adc);
@@ -308,17 +308,17 @@ void /*@ privatePrefix -@*/ OffsetCalib(FdMc3pHandle* h) {
     //Read here and accumulate
     while (!LL_ADC_IsActiveFlag_JEOS(adc)) {}
     //@% for current in scan.currents
-    calibration_sum[/*@ current.calibrationIndex @*/] += LL_ADC_INJ_ReadConversionData12(adc, LL_ADC_INJ_RANK_/*@ current.calibrationRank @*/);
+    calibration_sum[/*@ current.calibrationIndex @*/] += LL_ADC_INJ_ReadConversionData12(adc, LL_ADC_INJ_RANK_ /*@ current.calibrationRank @*/);
     //@% endfor
   }
   //@% for current in scan.currents
-  h->syncScale[FdMc3pSync_/*@ current.scale @*/][1] = (calibration_sum[/*@ current.calibrationIndex @*/] >> calibration_samples_log2);
+  h->syncScale[FdMc3pSync_ /*@ current.scale @*/][1] = (calibration_sum[/*@ current.calibrationIndex @*/] >> calibration_samples_log2);
   //@% endfor
   // Restore the injected configuration before starting the timer.
   adc->CR1  = saved_cr1;
   adc->JSQR = saved_jsqr;
   adc->CR2  = saved_cr2;
-  h->mode = FdMc3pMode_None;
+  h->mode   = FdMc3pMode_None;
   /*@ apiPrefix -@*/ WriteFloat(h);
 }
 void /*@ apiPrefix -@*/ ReconfigurePwm(FdMc3pHandle* h) {
@@ -343,30 +343,30 @@ void /*@ apiPrefix -@*/ WritePhaseState(FdMc3pHandle* h, FdMc3pPhaseState state_
   //@% for output in inst.pwmChannels
   switch (/*@ "state_" ~ output.phase @*/) { //Channel /*@ output.channel @*/ operations
   case (FdMc3pPhaseState_Float): {
-    ccmr/*@ output.ccmr @*/_shadow |= OC/*@ output.channel @*/M_INACTIVE;
-    ccer_shadow  &= ~(CC/*@ output.channel @*/E_MASK);
+    ccmr /*@ output.ccmr @*/ _shadow |= OC /*@ output.channel @*/ M_INACTIVE;
+    ccer_shadow                      &= ~(CC /*@ output.channel @*/ E_MASK);
     break;
   }
   case (FdMc3pPhaseState_LOn): {
-    ccmr/*@ output.ccmr @*/_shadow |= OC/*@ output.channel @*/M_INACTIVE;
+    ccmr /*@ output.ccmr @*/ _shadow |= OC /*@ output.channel @*/ M_INACTIVE;
     break;
   }
   case (FdMc3pPhaseState_HOn): {
-    ccmr/*@ output.ccmr @*/_shadow |= OC/*@ output.channel @*/M_ACTIVE;
+    ccmr /*@ output.ccmr @*/ _shadow |= OC /*@ output.channel @*/ M_ACTIVE;
     break;
   }
   case (FdMc3pPhaseState_Comp): {
-    ccmr/*@ output.ccmr @*/_shadow |= OC/*@ output.channel @*/M_PWM;
+    ccmr /*@ output.ccmr @*/ _shadow |= OC /*@ output.channel @*/ M_PWM;
     break;
   }
   case (FdMc3pPhaseState_LPwm): {
-    ccmr/*@ output.ccmr @*/_shadow |= OC/*@ output.channel @*/M_PWM;
-    ccer_shadow  &= ~(CC/*@ output.channel @*/E_MASK);
+    ccmr /*@ output.ccmr @*/ _shadow |= OC /*@ output.channel @*/ M_PWM;
+    ccer_shadow                      &= ~(CC /*@ output.channel @*/ E_MASK);
     break;
   }
   case (FdMc3pPhaseState_HPwm): {
-    ccmr/*@ output.ccmr @*/_shadow |= OC/*@ output.channel @*/M_PWM;
-    ccer_shadow  &= ~(CC/*@ output.channel @*/NE_MASK);
+    ccmr /*@ output.ccmr @*/ _shadow |= OC /*@ output.channel @*/ M_PWM;
+    ccer_shadow                      &= ~(CC /*@ output.channel @*/ NE_MASK);
     break;
   }
   }
@@ -377,13 +377,22 @@ void /*@ apiPrefix -@*/ WritePhaseState(FdMc3pHandle* h, FdMc3pPhaseState state_
   tim->EGR   |= TIM_EGR_COMG;
 }
 void /*@ apiPrefix -@*/ WritePhaseDuty(FdMc3pHandle* h, int16_t dutyU, int16_t dutyV, int16_t dutyW) {
-  TIM_TypeDef* tim                       = /*@ timName @*/;
-  uint32_t     compareU                  = ((uint32_t)MC3P_SATURATE(dutyU, h->minDuty, h->maxDuty) * h->maxTimer) >> 15;
-  uint32_t     compareV                  = ((uint32_t)MC3P_SATURATE(dutyV, h->minDuty, h->maxDuty) * h->maxTimer) >> 15;
-  uint32_t     compareW                  = ((uint32_t)MC3P_SATURATE(dutyW, h->minDuty, h->maxDuty) * h->maxTimer) >> 15;
+  TIM_TypeDef* tim      = /*@ timName @*/;
+  uint32_t     compareU = ((uint32_t)MC3P_SATURATE(dutyU, h->minDuty, h->maxDuty) * h->maxTimer) >> 15;
+  uint32_t     compareV = ((uint32_t)MC3P_SATURATE(dutyV, h->minDuty, h->maxDuty) * h->maxTimer) >> 15;
+  uint32_t     compareW = ((uint32_t)MC3P_SATURATE(dutyW, h->minDuty, h->maxDuty) * h->maxTimer) >> 15;
   //@% for output in inst.pwmByPhase
-  tim->CCR/*@ output.channel @*/ = compare/*@ output.phase | upper @*/;
+  tim->CCR /*@ output.channel @*/ = compare /*@ output.phase | upper @*/;
   //@% endfor
+}
+void /*@ apiPrefix -@*/ SwFault(FdMc3pHandle* h) {
+  /*@ timName @*/->EGR = TIM_EGR_BG;
+  TIM_TypeDef* tim     = /*@ timName @*/;
+  h->dutyU             = 0;
+  h->dutyV             = 0;
+  h->dutyW             = 0;
+  h->sectorLast        = FdMc3pSector_Float;
+  h->mode              = FdMc3pMode_None;
 }
 void /*@ apiPrefix -@*/ ReadSync(FdMc3pHandle* h, void* data) {
   ADC_TypeDef*    adc     = /*@ adcName @*/;
@@ -395,16 +404,16 @@ void /*@ apiPrefix -@*/ ReadSync(FdMc3pHandle* h, void* data) {
     FdMc3pSvmData* svm = (FdMc3pSvmData*)data;
     //Read Current Sensors in the same order we put the rank
     //@% for current in scan.currents
-    svm->c/*@ current.phase @*/_Q15 =
+    svm->c /*@ current.phase @*/ _Q15 =
         ((int32_t)h->rankScale[/*@ current.svmIndex @*/][0] *
-         ((int32_t)LL_ADC_INJ_ReadConversionData12(adc, LL_ADC_INJ_RANK_/*@ current.svmRank @*/) -
+         ((int32_t)LL_ADC_INJ_ReadConversionData12(adc, LL_ADC_INJ_RANK_ /*@ current.svmRank @*/) -
           h->rankScale[/*@ current.svmIndex @*/][1])) >>
         FDMC3P_ADCRES;
     //@% endfor
     //Infer the third phase current from the 2x measured current for double measurements
     //@% if scan.missing
-    svm->c/*@ scan.missing @*/_Q15 =
-        -svm->c/*@ scan.measured[0] @*/_Q15 - svm->c/*@ scan.measured[1] @*/_Q15;
+    svm->c /*@ scan.missing @*/          _Q15 =
+        -svm->c /*@ scan.measured[0] @*/ _Q15 - svm->c /*@ scan.measured[1] @*/ _Q15;
     //@% endif
     // Dead-time compensation
     PrvMc3p_DtcUpdatePolarity(h, svm->cU_Q15, 0);
