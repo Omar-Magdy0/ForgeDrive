@@ -10,7 +10,7 @@ Identification requires known axis excitation and a current response under the s
 
 ## Alternatives considered
 
-A dedicated injection path could control phase independently but would need its own modulation and fault handling. Historical alternatives are unknown.
+A dedicated injection path could control phase independently but would need its own modulation and fault handling. Historical alternatives are unknown. The rationale below is inferred from the implementation.
 
 ## Decision and rationale
 
@@ -22,4 +22,4 @@ Live angle and clipping affect estimates. Revisit the shared path if profiling r
 
 ## Evidence and related records
 
-See the [implementation and limitations](../Scomm.md) and [execution contexts](../index.md).
+See the [implementation and limitations](../Scomm.md) and [execution contexts](../Execution.md).

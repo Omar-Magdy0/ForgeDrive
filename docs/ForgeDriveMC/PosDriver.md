@@ -1,6 +1,6 @@
 # Position feedback
 
-[PosDriver](@${fdBase}$@/ForgeDriveMC/PosDriver/PosDriver.h) defines common feedback, referencing and execution context notifications. [PmsmControl](@${fdBase}$@/ForgeDriveMC/PmsmControl/PmsmControl.cpp) receives a reference to one position instance. The [Hall](../fdlib/driver/Hall.md) and [encoder](../fdlib/driver/Encoder.md) drivers provide physical samples and events. The control algorithms consume the same feedback regardless of source.
+[PosDriver](@${fdBase}$@/ForgeDriveMC/PosDriver/PosDriver.h) defines common feedback, referencing and execution context notifications. [PmsmControl](@${fdBase}$@/ForgeDriveMC/PmsmControl/PmsmControl.cpp) receives a reference to one position instance. The [Hall](../fdlib/driver/Hall.md) and [encoder](../fdlib/driver/Encoder.md) drivers provide physical samples and events. The control algorithms consume the same feedback regardless of source. See the [position binding decision](adr/PositionFeedback.md).
 
 ## Configuration and binding
 

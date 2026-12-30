@@ -10,7 +10,7 @@ Current control needs synchronized measurements. Position and speed use slower u
 
 ## Alternatives considered
 
-A single scan loop could run all regulators at PWM rate at increased per-scan cost. Historical alternatives are unknown.
+A single scan loop could run all regulators at PWM rate at increased per-scan cost. Historical alternatives are unknown. The rationale below is inferred from the implementation.
 
 ## Decision and rationale
 
@@ -22,4 +22,4 @@ References persist between timer events. Revisit the divider and gains when chan
 
 ## Evidence and related records
 
-See the [implementation and limitations](../Foc.md) and [execution contexts](../index.md).
+See the [implementation and limitations](../Foc.md) and [execution contexts](../Execution.md).
