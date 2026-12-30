@@ -31,7 +31,8 @@ def Generate(source: str, name: str, output: Path):
   if ctx["error"]:
     raise ValueError("; ".join(ctx["error"]))
   module = LoadModule(backend / "Gen.py", f"{platform}_gen")
-  config = LoadCfg(source)
+  ctx["configExports"] = {}
+  config = LoadCfg(source, ctx)
   ctx.update(drvCfg=config.drivers, exclude=config.exclude, hooks=config.hooks)
   ResolveDrvs(ctx, module)
   ctx["genSearchDir"].append(backend.parent)

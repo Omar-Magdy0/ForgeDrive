@@ -6,6 +6,17 @@ from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 
+import Adc
+import AdcCommon
+import Encoder
+import Gpio
+import Hall
+import Mc3p
+import Timer
+import Uart
+import Usbxch
+from Field import Field
+
 
 # Both the generator and standalone schema reference import platform modules.
 sys.path.append(str(Path(__file__).resolve().parents[1]))
@@ -27,10 +38,12 @@ def LoadModule(path: Path, name: str):
   return module
 
 
-def LoadCfg(source: str) -> Config:
+def LoadCfg(source: str, ctx: dict) -> Config:
   path = Path(source)
   mod = LoadModule(path, "FdDrvCfg") if path.is_file() else importlib.import_module(source)
   drvCfg = getattr(mod, "drvCfg", None)
+  if callable(drvCfg):
+    drvCfg = drvCfg(ctx)
   if not isinstance(drvCfg, dict):
     raise TypeError("Configuration must define a 'drvCfg' dictionary.")
   for name, cfg in drvCfg.items():
@@ -54,65 +67,10 @@ def LoadCfg(source: str) -> Config:
   return Config(deepcopy(drvCfg), set(exclude), hooks)
 
 
-@dataclass(frozen=True)
-class Field:
-  kind: type
-  meaning: str
-  minimum: int | None = None
-  maximum: int | None = None
-  default: object = None
+# Public declarations apply even when a driver implementation is excluded.
+PUBLIC_DRIVERS = (AdcCommon, Adc, Gpio, Hall, Encoder, Timer, Uart, Usbxch, Mc3p)
+FIELDS = {path: field for driver in PUBLIC_DRIVERS for path, field in driver.FIELDS.items()}
 
-
-# Paths descend through dictionaries and each instance in a list.
-FIELDS = {
-  "AdcCommon.source": Field(str, "auto, vrefint, fixed, vrefPlus or channel", default="auto"),
-  "AdcCommon.referenceMv": Field(int, "Known voltage in mV or zero for automatic", 0, 3600, 0),
-  "AdcCommon.adc": Field(int, "Reference converter for channel mode", 0, 3, 0),
-  "AdcCommon.channel": Field(int, "External reference channel", -1, 15, -1),
-  "Adc.instances": Field(list, "ADC instances"),
-  "Adc.instances.name": Field(str, "API identifier"),
-  "Adc.instances.adc": Field(int, "Converter number", 1, 3),
-  "Adc.instances.channels": Field(list, "Ordered external channel numbers"),
-  "Gpio.instances": Field(list, "Digital pins"),
-  "Gpio.instances.name": Field(str, "API identifier"),
-  "Gpio.instances.initial": Field(bool, "Initial output or Host input level", default=False),
-  "Gpio.instances.trigger": Field(str, "none, rising, falling or both", default="none"),
-  "Hall.instances": Field(list, "Digital Hall sensors"),
-  "Hall.instances.filterNs": Field(int, "Nominal qualification time in ns, zero disables", 0, 1000000, 0),
-  "Hall.instances.name": Field(str, "API identifier"),
-  "Encoder.instances": Field(list, "Quadrature encoders"),
-  "Encoder.instances.name": Field(str, "API identifier"),
-  "Encoder.instances.index": Field(bool, "Enable index input", default=False),
-  "Timer.instances": Field(list, "Timer instances"),
-  "Timer.instances.name": Field(str, "API identifier"),
-  "Timer.instances.prescaler": Field(int, "Clock divisor minus one", 0, 65535, 0),
-  "Timer.instances.channels": Field(list, "Active channels only", default=[]),
-  "Timer.instances.channels.channel": Field(int, "One-based channel", 1, 4),
-  "Timer.instances.channels.mode": Field(str, "pwm, compare or capture"),
-  "Timer.instances.channels.inverted": Field(bool, "Active low or falling edge", default=False),
-  "Timer.instances.channels.filter": Field(int, "Capture filter code", 0, 15, 0),
-  "Timer.instances.channels.divider": Field(int, "Capture edge divisor (1, 2, 4, 8)", 1, 8, 1),
-  "Timer.instances.channels.gpio": Field(dict, "STM32 PWM or capture pin map", default={}),
-  "Timer.instances.channels.event": Field(bool, "Initially deliver channel events", default=False),
-  "Timer.instances.update": Field(bool, "Initially deliver update events", default=True),
-  "Uart.instances": Field(list, "UART instances"),
-  "Uart.instances.name": Field(str, "API identifier"),
-  "Uart.instances.txBufSz": Field(int, "Transmit buffer in bytes", 2, 65535),
-  "Uart.instances.rxBufSz": Field(int, "Receive buffer in bytes", 2, 65535),
-  "Uart.instances.baud": Field(int, "Bits per second", 1, 6000000, 115200),
-  "Uart.instances.wordLength": Field(int, "Word bits including parity", 8, 9, 8),
-  "Uart.instances.parity": Field(str, "none, even or odd", default="none"),
-  "Uart.instances.stopBits": Field(int, "Stop bits", 1, 2, 1),
-  "Usbxch.instances": Field(list, "Exchange instances"),
-  "Usbxch.instances.name": Field(str, "API identifier"),
-  "Usbxch.instances.txBufSz": Field(int, "Transmit buffer in bytes", 1),
-  "Usbxch.instances.rxBufSz": Field(int, "Receive buffer in bytes", 1),
-  "Mc3p.instances": Field(list, "Bridge instances"),
-  "Mc3p.instances.name": Field(str, "API identifier"),
-  "Mc3p.vsScl": Field(int, "Voltage scale in V", 1),
-  "Mc3p.csScl": Field(int, "Current scale in A", 1),
-  "Mc3p.adcRes": Field(int, "ADC resolution in bits", 1, 31),
-}
 
 def ValidateFields(ctx, fields: dict[str, Field], *, implementation=False):
   for path, field in fields.items():
@@ -148,7 +106,7 @@ def ValidateFields(ctx, fields: dict[str, Field], *, implementation=False):
 def Validate(ctx, backend, peripherals):
   ValidateFields(ctx, FIELDS)
   for peripheral in peripherals.values():
-    ValidateFields(ctx, peripheral.FIELDS, implementation=True)
+    ValidateFields(ctx, peripheral.IMPLEMENTATION_FIELDS, implementation=True)
   ValidateFields(ctx, getattr(backend, "FIELDS", {}), implementation=True)
   if "AdcCommon" in ctx["drvCfg"] and "AdcCommon" not in ctx["exclude"]:
     cfg = ctx["drvCfg"]["AdcCommon"]
@@ -246,7 +204,7 @@ def Reference():
   stm32 = LoadModule(Path(__file__).resolve().parents[1] / "stm32/Gen/Gen.py", "stm32_gen")
   sections = {"Public interfaces": FIELDS}
   for name, peripheral in PERIPHERALS.items():
-    sections[f"{name} implementation"] = peripheral.FIELDS
+    sections[f"{name} implementation"] = peripheral.IMPLEMENTATION_FIELDS
   sections["Host implementations"] = LoadModule(Path(__file__).resolve().parents[1] / "host/Gen/Gen.py", "host_gen").FIELDS
   sections["STM32 implementations"] = stm32.FIELDS
   for title, fields in sections.items():

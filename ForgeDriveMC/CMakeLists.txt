@@ -33,7 +33,7 @@ add_subdirectory("${FDDRV_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/FdDrv")
 string(TOLOWER "${DEVICE_PLATFORM}" DEVICE_PLATFORM)
 unset(FDMC_POSITION CACHE)
 unset(FDMC_POSITION)
-include("${FDMC_GENERATED_DIR}/position.cmake")
+include("${FDMC_GENERATED_DIR}/Fdmc.cmake")
 if(NOT FDMC_POSITION MATCHES "^(Hall|Encoder|OpenLoop|Model)$")
     message(FATAL_ERROR "FDMC_POSITION must be Hall, Encoder, OpenLoop or Model")
 endif()
@@ -95,7 +95,7 @@ set(MIDDLEWARE_SRC
     ${DAQ_DIR}/Daq.cpp
     ${FDLIB_DIR}/middleware/generated/Daq.npb.c
     ${FDLIB_DIR}/middleware/generated/Fdrpc.npb.c
-    ${FDMC_GENERATED_DIR}/Fdmc.npb.c
+    ${FDMC_NPB_SOURCE}
     ${NANOPB_DIR}/pb_common.c
     ${NANOPB_DIR}/pb_decode.c
     ${NANOPB_DIR}/pb_encode.c

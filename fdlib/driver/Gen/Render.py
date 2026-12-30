@@ -99,6 +99,8 @@ def Render(ctx, module, RunHook):
 def GenerateManifest(ctx):
   generatedFiles = sorted(str(ctx["outDir"] / Path(path).relative_to(ctx["tempDir"])) for path in ctx["generated"])
   manifest = {"device": ctx["device"], "generatedFiles": generatedFiles, "error": ctx["error"], "warning": ctx["warning"]}
+  if ctx["configExports"]:
+    manifest["configExports"] = ctx["configExports"]
   for i, err in enumerate(ctx["error"]):
     print(f"ERROR_{i} : {err}")
   path = ctx["outDir"] / MANIFEST_NAME

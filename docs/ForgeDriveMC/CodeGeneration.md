@@ -13,9 +13,9 @@ The default build directory is `ForgeDriveMC/build/<device>/<mode>/`. The comman
 | Directory within the build tree | Inputs and contents |
 |---|---|
 | `FdDrv/` | [FdDrvCfg.py](@${fdBase}$@/ForgeDriveMC/FdDrvCfg.py) and the selected device determine the driver sources, device configuration and toolchain. |
-| `Fdmc/` | [Fdmc.proto](@${fdBase}$@/ForgeDriveMC/Fdmc/Fdmc.proto) and its imports produce `Fdmc.npb.c`, `Fdmc.npb.h` and `Fdmc.rpc.h`. The firmware generator also writes `position.cmake` with the selected position source. |
+| `Fdmc/` | [Fdmc.proto](@${fdBase}$@/ForgeDriveMC/Fdmc/Fdmc.proto) and its imports produce `Fdmc.npb.c`, `Fdmc.npb.h` and `Fdmc.rpc.h`. The firmware generator also writes `Fdmc.cmake` with the selected position source and paths to the generated nanopb source, headers and descriptor. |
 
-The firmware generator reads the target's position source from `firmwareConfig`. It combines the selected Host or STM32 binding from `positionInputs` with the common driver configuration. The [position source](PosDriver.md) selects one physical binding or omits both for OpenLoop and Host-only Model. Direct FDGEN invocation with the common file alone produces the base drivers.
+FDGEN loads the board file directly and calls `drvCfg(ctx)` once. The function reads the target’s position source from `firmwareConfig` and combines the selected Host or STM32 binding from `positionInputs` with the common driver configuration. The [position source](PosDriver.md) selects one physical binding or omits both for OpenLoop and Host-only Model. Direct FDGEN invocation selects the same bindings. The function records the position in `configExports.position` in `.fd_manifest`, which the firmware generator uses to write `Fdmc.cmake`.
 
 The CLI stages both generators in a temporary directory. It rejects driver manifest errors even when the generator exits successfully and preserves timestamps on identical outputs. Check the device and diagnostics in the run log. Use separate trees for different devices, compilers and build modes. Run one operation at a time per tree.
 

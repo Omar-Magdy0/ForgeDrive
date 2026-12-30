@@ -8,28 +8,12 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from runpy import run_path
 
 from Middleware import GenerateRpc
 from Project import FormatCmd, Project, PythonExe, Root
 
 McDir = Root / "ForgeDriveMC"
 LibDir = Root / "fdlib"
-PositionSources = ("Hall", "Encoder", "OpenLoop", "Model")
-
-
-def ResolvePosition(dev):
-  target = "host" if dev.startswith("host") else "nonHost"
-  config = run_path(str(McDir / "FdDrvCfg.py"))
-  try:
-    position = config["firmwareConfig"][target]["position"]
-  except (KeyError, TypeError) as exc:
-    raise ValueError(f"Missing firmwareConfig[{target!r}]['position'] in FdDrvCfg.py") from exc
-  if position not in PositionSources:
-    raise ValueError(f"Invalid {target} position source {position!r}. Choose from {', '.join(PositionSources)}.")
-  if position == "Model" and target != "host":
-    raise ValueError("Model position feedback requires Host SIL")
-  return position
 
 
 def RunCmd(cmd):
@@ -59,30 +43,28 @@ def Publish(source, destination):
 
 
 def GenerateFirmware(dev, build):
-  position = ResolvePosition(dev)
-  print(f"Motor 1 position source: {position}", flush=True)
   build.mkdir(parents=True, exist_ok=True)
   with tempfile.TemporaryDirectory(dir=build) as tmp:
     stage = Path(tmp)
     drvs = stage / "FdDrv"
-    # Keep the shared board configuration usable independently of the firmware build.
-    cfg = stage / "FdDrvCfg.py"
-    platform = "host" if dev.startswith("host") else "stm32"
-    binding = "{}" if position in ("OpenLoop", "Model") else f"{{{position!r}: board['positionInputs'][{platform!r}][{position!r}]}}"
-    cfg.write_text("from runpy import run_path\n"
-                   f"board = run_path({str(McDir / 'FdDrvCfg.py')!r})\n"
-                   f"drvCfg = {{**board['drvCfg'], **{binding}}}\n"
-                   "hooks = board.get('hooks', {})\n"
-                   "buildCfg = board.get('buildCfg', {})\n", encoding="utf-8")
+    fdmc = stage / "Fdmc"
+    cfg = McDir / "FdDrvCfg.py"
     RunCmd([sys.executable, LibDir / "driver/Gen/Gen.py", cfg, "-d", dev, "-o", drvs])
     manifest = drvs / ".fd_manifest"
     data = json.loads(manifest.read_text(encoding="utf-8"))
     if data["error"]:
       raise RuntimeError(f"FDGEN reported errors: {data['error']}")
+    position = data["configExports"]["position"]
+    print(f"Motor 1 position source: {position}", flush=True)
     data["generatedFiles"] = [str(build / "FdDrv" / Path(name).relative_to(drvs)) for name in data["generatedFiles"]]
     manifest.write_text(json.dumps(data, indent=4) + "\n", encoding="utf-8")
-    GenerateRpc(McDir / "Fdmc/Fdmc.proto", stage, stage / "Fdmc", [LibDir / "middleware/Daq", LibDir / "middleware/FdDev"])
-    (stage / "Fdmc/position.cmake").write_text(f"set(FDMC_POSITION {position})\n", encoding="utf-8")
+    GenerateRpc(McDir / "Fdmc/Fdmc.proto", stage, fdmc, [LibDir / "middleware/Daq", LibDir / "middleware/FdDev"])
+    (fdmc / "Fdmc.cmake").write_text(f"set(FDMC_POSITION {position})\n"
+                                     """set(FDMC_NPB_SOURCE "${CMAKE_CURRENT_LIST_DIR}/Fdmc.npb.c")
+set(FDMC_NPB_HEADER "${CMAKE_CURRENT_LIST_DIR}/Fdmc.npb.h")
+set(FDMC_RPC_HEADER "${CMAKE_CURRENT_LIST_DIR}/Fdmc.rpc.h")
+set(FDMC_DESCRIPTOR "${CMAKE_CURRENT_LIST_DIR}/Fdmc.desc")
+""", encoding="utf-8")
     for name in ("FdDrv", "Fdmc"):
       Publish(stage / name, build / name)
 

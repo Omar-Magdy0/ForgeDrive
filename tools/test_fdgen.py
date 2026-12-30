@@ -17,6 +17,13 @@ class FdgenTests(unittest.TestCase):
     self.root = Path(temp.name)
     self.out = self.root / "drivers"
 
+  def FirmwareDrivers(self):
+    # Isolate the common drivers for tests that modify individual settings.
+    return (Root / "ForgeDriveMC/FdDrvCfg.py").read_text() + """
+firmwareConfig["nonHost"]["position"] = "OpenLoop"
+drvCfg = drvCfg({"device": {"platform": "stm32"}, "configExports": {}})
+"""
+
   def Generate(self, cfg, dev="stm32f401xc"):
     with tempfile.NamedTemporaryFile(mode="w", suffix=".py", dir=self.root, delete=False, encoding="utf-8") as source:
       source.write(cfg)
@@ -36,7 +43,7 @@ class FdgenTests(unittest.TestCase):
       ("drvCfg = {'Adc': {'instances': [{'name': 'Aux', 'adc': 2, 'channels': [0]}]}}", "stm32f401xc", "Unsupported ADC2"),
       ("drvCfg = {'Adc': {'instances': [{'name': 'Aux', 'adc': 1, 'channels': [0, 0]}]}}", "host", "distinct external ADC"),
       ("drvCfg = {'Adc': {'instances': [{'name': 'A', 'adc': 1, 'channels': [0]}, {'name': 'B', 'adc': 1, 'channels': [1]}]}}", "host", "ADC1"),
-      ((Root / "ForgeDriveMC/FdDrvCfg.py").read_text() + '\ndrvCfg["Adc"] = {"instances": [{"name": "Aux", "adc": 1, "channels": [0]}]}', "stm32f401xc", "ADC1"),
+      (self.FirmwareDrivers() + '\ndrvCfg["Adc"] = {"instances": [{"name": "Aux", "adc": 1, "channels": [0]}]}', "stm32f401xc", "ADC1"),
       ("drvCfg = {'Timer': []}", "host", "dictionary"),
       ("drvCfg = {'Timer': {'instances': [{'name': 'bad-name'}]}}", "host", "C identifier"),
       ("drvCfg = {'Timer': {'instances': [{'name': 'A'}, {'name': 'A'}]}}", "host", "Duplicate"),
@@ -188,7 +195,7 @@ Generate("ConfigInput", "host", Path("second"))
     self.assertIn(tables, guide)
 
   def testCalibrationDefault(self):
-    cfg = (Root / "ForgeDriveMC/FdDrvCfg.py").read_text()
+    cfg = self.FirmwareDrivers()
     self.Generate(cfg)
     source = (self.out / "Mc3p.c").read_bytes()
     self.Generate(cfg + '\ndel drvCfg["Mc3p"]["currentSensing"]["calSplLog2"]')
@@ -256,7 +263,7 @@ typedef int PCD_HandleTypeDef;
     self.assertFalse((self.out / "temp").exists())
 
   def testStm32PwmMappings(self):
-    cfg = (Root / "ForgeDriveMC/FdDrvCfg.py").read_text() + '\npwm = drvCfg["Mc3p"]["instances"][0]["pwm"]\n'
+    cfg = self.FirmwareDrivers() + '\npwm = drvCfg["Mc3p"]["instances"][0]["pwm"]\n'
     for change, diagnostic in (
       ('pwm.update(uh=(1, 1), ul=(1, -1))', "permutation"),
       ('del pwm["wh"]', "pwm.wh"),
@@ -285,12 +292,14 @@ typedef int PCD_HandleTypeDef;
       test = """
 #include <assert.h>
 #include "Mc3p.h"
-#include "stm32f401xc.h"
+#define STM32F401xC
+#include "stm32f4xx_ll_tim.h"
 #undef TIM1
 static TIM_TypeDef timer;
 #define TIM1 (&timer)
 """ + masks + state + """
 int main(void) {
+  FdMc3pHandle handle = {0};
   const unsigned channels[] = {CHANNELS};
   const unsigned modes[] = {4, 6, 6, 6, 5, 4};
   const unsigned enables[] = {4, 1, 4, 5, 5, 5};
@@ -301,7 +310,7 @@ int main(void) {
         timer.CCER = 0xAAAA;
         timer.CCMR1 = timer.CCMR2 = 0xFFFF;
         timer.EGR = 1;
-        FdMc3p_MC3P1_WritePhaseState(NULL, u, v, w);
+        FdMc3p_MC3P1_WritePhaseState(&handle, u, v, w);
         unsigned ccer = 0xAAAA, ccmr1 = 0x8F8F, ccmr2 = 0xFF8F;
         for (unsigned i = 0; i < 3; ++i) {
           unsigned channel = channels[i], state = states[i];
@@ -316,12 +325,13 @@ int main(void) {
 """.replace("CHANNELS", ", ".join(map(str, channels)))
       exe = self.root / "pwm"
       subprocess.run(["cc", "-std=gnu11", "-I", self.out, "-I", Root / "fdlib/fd", "-I", cmsis / "Core/Include",
-                      "-I", cmsis / "Device/ST/STM32F4xx/Include", "-x", "c", "-", "-o", exe],
+                      "-I", cmsis / "Device/ST/STM32F4xx/Include",
+                      "-I", Root / "thirdparty/stm32/f4/STM32F4xx_HAL_Driver/Inc", "-x", "c", "-", "-o", exe],
                      input=test, text=True, check=True)
       subprocess.run([exe], check=True)
 
   def testStm32AcquisitionOrder(self):
-    cfg = (Root / "ForgeDriveMC/FdDrvCfg.py").read_text() + """
+    cfg = self.FirmwareDrivers() + """
 analog = drvCfg["Mc3p"]["instances"][0]["analog"]
 analog["inj"] = dict(reversed(list(analog["inj"].items())))
 analog["bg"] = {"first": (18, 480), "second": (0, 3)}
@@ -361,7 +371,7 @@ analog["bg"] = {"first": (18, 480), "second": (0, 3)}
       self.Reject(cfg, field, device)
 
   def testStm32Mc3pAcquisition(self):
-    cfg = (Root / "ForgeDriveMC/FdDrvCfg.py").read_text() + """
+    cfg = self.FirmwareDrivers() + """
 mc = drvCfg["Mc3p"]
 inst = mc["instances"][0]
 analog = inst["analog"]
@@ -415,7 +425,7 @@ analog = inst["analog"]
       self.assertIn("LL_ADC_REG_SEQ_SCAN_DISABLE" if count == 1 else "LL_ADC_REG_SEQ_SCAN_ENABLE_8RANKS", source)
 
   def testStm32Mc3pDiagnostics(self):
-    cfg = (Root / "ForgeDriveMC/FdDrvCfg.py").read_text() + '\nmc = drvCfg["Mc3p"]\ninst = mc["instances"][0]\n'
+    cfg = self.FirmwareDrivers() + '\nmc = drvCfg["Mc3p"]\ninst = mc["instances"][0]\n'
     for change, diagnostic in (
       ('inst["analog"]["bg"] = {}', "1 to 8 background channels"),
       ('inst["analog"]["bg"] = dict.fromkeys(range(9), (6, 56))', "1 to 8 background channels"),
@@ -430,7 +440,7 @@ analog = inst["analog"]
       self.assertFalse((self.out / "Mc3p.c").exists())
 
   def testResourceSelection(self):
-    cfg = (Root / "ForgeDriveMC/FdDrvCfg.py").read_text() + "\n"
+    cfg = self.FirmwareDrivers() + "\n"
     base = self.Generate(cfg)
     self.assertEqual(base["error"], [])
     self.assertEqual(base, self.Generate(cfg + "buildCfg = {}"))
@@ -613,7 +623,7 @@ int main() {
 """)
 
   def testAdcOwnership(self):
-    cfg = (Root / "ForgeDriveMC/FdDrvCfg.py").read_text() + """
+    cfg = self.FirmwareDrivers() + """
 drvCfg["Adc"] = {"instances": [{"name": "Aux", "adc": 3, "channels": [10, 11]}]}
 drvCfg["AdcCommon"] = {"referenceMv": 2500}
 """
@@ -877,7 +887,7 @@ int main(void) {
     subprocess.run([binary], check=True)
 
   def testDirectiveLocation(self):
-    cfg = (Root / "ForgeDriveMC/FdDrvCfg.py").read_text() + '\ndrvCfg["Usb"]["irq"]["usb"] = "bad"'
+    cfg = self.FirmwareDrivers() + '\ndrvCfg["Usb"]["irq"]["usb"] = "bad"'
     manifest = self.Generate(cfg)
     lines = (self.out / "usbd/usbd_conf.c").read_text().splitlines()
     line = next(i for i, text in enumerate(lines, 1) if "__FDGEN__IRQ_EN" in text)

@@ -8,10 +8,11 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from runpy import run_path
 from unittest.mock import patch
 
 import Project
-from ForgeDriveMC import Publish, ResolvePosition
+from ForgeDriveMC import Publish
 
 
 class ToolTests(unittest.TestCase):
@@ -95,16 +96,34 @@ class ToolTests(unittest.TestCase):
     self.assertFalse((self.root / ".fd").exists())
 
   def testFirmwarePositionSelection(self):
-    config = self.root / "ForgeDriveMC/FdDrvCfg.py"
-    config.write_text('firmwareConfig = {"host": {"position": "Model"}, "nonHost": {"position": "Hall"}}\n')
-    with patch("ForgeDriveMC.McDir", config.parent):
-      self.assertEqual(ResolvePosition("host"), "Model")
-      self.assertEqual(ResolvePosition("stm32f401xc"), "Hall")
-      self.assertEqual(ResolvePosition("otherdevice"), "Hall")
-      config.write_text('firmwareConfig = {"host": {"position": "OpenLoop"}, "nonHost": {"position": "Model"}}\n')
-      self.assertEqual(ResolvePosition("host"), "OpenLoop")
-      with self.assertRaisesRegex(ValueError, "requires Host SIL"):
-        ResolvePosition("stm32f401xc")
+    board = run_path(str(self.root / "ForgeDriveMC/FdDrvCfg.py"))
+    resolve = board["drvCfg"]
+    base = resolve({"device": {"platform": "host"}, "configExports": {}})
+    choices = board["firmwareConfig"]
+    for dev, target, platform in (("host", "host", "host"), ("stm32f401xc", "nonHost", "stm32")):
+      for source in ("Hall", "Encoder", "OpenLoop", "Model"):
+        with self.subTest(dev=dev, source=source):
+          choices[target]["position"] = source
+          ctx = {"device": {"platform": platform}, "configExports": {}}
+          if source == "Model" and target == "nonHost":
+            with self.assertRaisesRegex(ValueError, "requires Host SIL"):
+              resolve(ctx)
+            continue
+          drivers = resolve(ctx)
+          self.assertEqual(ctx["configExports"]["position"], source)
+          expected = dict(base)
+          if source in ("Hall", "Encoder"):
+            expected[source] = board["positionInputs"][platform][source]
+          self.assertEqual(drivers, expected)
+          self.assertFalse({"Hall", "Encoder"} & base.keys())
+    cfg = self.root / "ForgeDriveMC/FdDrvCfg.py"
+    out = self.root / "FdDrv"
+    cmd = [Project.PythonExe, Project.Root / "fdlib/driver/Gen/Gen.py", cfg, "-d", "stm32f401xc", "-o", out]
+    subprocess.run(cmd, check=True)
+    manifest = json.loads((out / ".fd_manifest").read_text())
+    self.assertEqual(manifest["configExports"], {"position": "Hall"})
+    self.assertTrue((out / "Hall.h").is_file())
+    self.assertFalse((out / "Encoder.h").exists())
 
   def testDiscovery(self):
     projects = json.loads(self.RunCli("fd.py", "list", "--json"))

@@ -62,14 +62,18 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 # Exercise FDGEN output with deterministic socket input and no listening port.
 set(USB_TEST_DIR "${CMAKE_CURRENT_BINARY_DIR}/usbxch")
 set(USB_GENERATED "${USB_TEST_DIR}/generated")
+set(FDGEN_SHARED_DEPENDS
+    driver/Gen/Gen.py driver/Gen/Api.j2 driver/Gen/Config.py driver/Gen/Drv.py driver/Gen/Field.py driver/Gen/Render.py
+    driver/Gen/AdcCommon.py driver/Gen/Adc.py driver/Gen/Gpio.py driver/Gen/Hall.py driver/Gen/Encoder.py
+    driver/Gen/Timer.py driver/Gen/Uart.py driver/Gen/Usbxch.py driver/Gen/Mc3p.py
+)
 add_custom_command(
     OUTPUT "${USB_TEST_DIR}/Usbxch.cpp" "${USB_GENERATED}/Usbxch.h"
     COMMAND "${Python3_EXECUTABLE}" "${FDLIB_DIR}/driver/Gen/Gen.py"
             "${FDLIB_DIR}/test/driver/UsbxchCfg.py" -d host -o "${USB_GENERATED}"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
             "${USB_GENERATED}/Usbxch.cpp" "${USB_TEST_DIR}/Usbxch.cpp"
-    DEPENDS test/driver/UsbxchCfg.py driver/Gen/Gen.py driver/Gen/Api.j2
-            driver/Gen/Config.py driver/Gen/Drv.py driver/Gen/Mc3p.py driver/Gen/Render.py
+    DEPENDS test/driver/UsbxchCfg.py ${FDGEN_SHARED_DEPENDS}
             driver/host/Gen/Dev.py driver/host/Gen/Gen.py driver/host/Gen/Adc.py
             driver/host/Gen/Gpio.py driver/host/Gen/Uart.py driver/host/Gen/Usbxch.py
             driver/Usbxch.h driver/host/Usbxch.cpp driver/Drv.h
@@ -85,8 +89,7 @@ add_custom_command(
     OUTPUT "${GPIO_GENERATED}/Gpio.cpp" "${GPIO_GENERATED}/Drv.cpp"
     COMMAND "${Python3_EXECUTABLE}" "${FDLIB_DIR}/driver/Gen/Gen.py"
             "${FDLIB_DIR}/test/driver/GpioCfg.py" -d host -o "${GPIO_GENERATED}"
-    DEPENDS test/driver/GpioCfg.py driver/Gen/Gen.py driver/Gen/Api.j2
-            driver/Gen/Config.py driver/Gen/Drv.py driver/Gen/Mc3p.py driver/Gen/Render.py
+    DEPENDS test/driver/GpioCfg.py ${FDGEN_SHARED_DEPENDS}
             driver/host/Gen/Dev.py driver/host/Gen/Gen.py driver/host/Gen/Adc.py
             driver/host/Gen/Gpio.py driver/host/Gen/Uart.py driver/host/Gen/Usbxch.py driver/host/Gen/Input.j2 driver/host/SilTick.h
             driver/Gpio.h driver/Drv.h driver/DrvAtomic.h driver/host/Gpio.cpp driver/host/Drv.cpp
@@ -101,8 +104,7 @@ add_custom_command(
     OUTPUT "${POSITION_GENERATED}/Hall.cpp" "${POSITION_GENERATED}/Encoder.cpp" "${POSITION_GENERATED}/Drv.cpp"
     COMMAND "${Python3_EXECUTABLE}" "${FDLIB_DIR}/driver/Gen/Gen.py"
             "${FDLIB_DIR}/test/driver/PositionCfg.py" -d host -o "${POSITION_GENERATED}"
-    DEPENDS test/driver/PositionCfg.py driver/Gen/Gen.py driver/Gen/Api.j2
-            driver/Gen/Config.py driver/Gen/Drv.py driver/Gen/Mc3p.py driver/Gen/Render.py
+    DEPENDS test/driver/PositionCfg.py ${FDGEN_SHARED_DEPENDS}
             driver/host/Gen/Dev.py driver/host/Gen/Gen.py driver/host/Gen/Adc.py
             driver/host/Gen/Gpio.py driver/host/Gen/Uart.py driver/host/Gen/Usbxch.py driver/host/Gen/Input.j2 driver/host/SilTick.h
             driver/Hall.h driver/Encoder.h driver/Drv.h driver/DrvAtomic.h

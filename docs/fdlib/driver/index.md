@@ -74,7 +74,7 @@ The public event macro works only for events the backend actually calls. The sep
 
 ## Driver specialization
 
-1. [Gen.py](@${fdBase}$@/fdlib/driver/Gen/Gen.py) resolves the device and executes a trusted Python configuration. The required `drvCfg` dictionary describes drivers and instances. Optional [build settings](#implementation-selection) select which implementations to generate.
+1. [Gen.py](@${fdBase}$@/fdlib/driver/Gen/Gen.py) resolves the device and executes a trusted Python configuration. The required `drvCfg` dictionary or function describes drivers and instances. Optional [build settings](#implementation-selection) select which implementations to generate.
 2. [Config.py](@${fdBase}$@/fdlib/driver/Gen/Config.py) loads the configuration and validates the public, peripheral and backend fields. [Drv.py](@${fdBase}$@/fdlib/driver/Gen/Drv.py) collects ADC, GPIO and DMA assignments for selected implementations. [Mc3p.py](@${fdBase}$@/fdlib/driver/Gen/Mc3p.py) prepares the shared sector table before considering hardware mappings and the ADC dependency.
 3. Platform setup registers additional files, template helpers and optional directive handlers. Jinja renders the selected templates in a temporary directory.
 4. [Render.py](@${fdBase}$@/fdlib/driver/Gen/Render.py) processes [FDGEN directives](#post-render-directives), emits device metadata, publishes the files and writes `.fd_manifest`.
@@ -91,9 +91,9 @@ Inspect both `error` and `warning` arrays. Collected errors can coexist with a s
 
 ## FdDrvCfg reference
 
-The default input is `FdDrvCfg.py`. A file path or importable module must export `drvCfg`, a dictionary of PascalCase module names to dictionaries. Only include the modules you need. `Drv` and `System` are automatic. `Systick` and `Remap` use empty dictionaries. Active Mc3p and Adc implementations select `AdcCommon` automatically. See the [motor control configuration](@${fdBase}$@/ForgeDriveMC/FdDrvCfg.py) and [DVP host defaults](@${fdBase}$@/Dvp/platform/host/FdDrvCfg.py). DVP merges its procedure, I/O and common settings before FDGEN reads them.
+The default input is `FdDrvCfg.py`. A file path or importable module must export `drvCfg`, a dictionary of PascalCase module names to dictionaries, or a function returning that dictionary. Only include the modules you need. `Drv` and `System` are automatic. `Systick` and `Remap` use empty dictionaries. Active Mc3p and Adc implementations select `AdcCommon` automatically. See the [motor control configuration](@${fdBase}$@/ForgeDriveMC/FdDrvCfg.py) and [DVP host defaults](@${fdBase}$@/Dvp/platform/host/FdDrvCfg.py). DVP merges its procedure, I/O and common settings before FDGEN reads them.
 
-Fields apply when their module is selected. Public fields also apply to excluded implementations. Each instance needs a unique C identifier across drivers. Instance order determines dispatch order. The following tables come from the field definitions. Regenerate the tables with `python3 fdlib/driver/Gen/Config.py`.
+Each shared driver module in `fdlib/driver/Gen/` declares its public fields. `Config.py` collects them in a fixed order for validation and the reference tables. Fields apply when their module is selected. Public fields also apply to excluded implementations. Each instance needs a unique C identifier across drivers. Instance order determines dispatch order. The following tables come from the field definitions. Regenerate the tables with `python3 fdlib/driver/Gen/Config.py`.
 
 ### Public interfaces
 
@@ -212,6 +212,7 @@ FDGEN rejects malformed module dictionaries, invalid instance identifiers, dupli
 - STM32 requires `adcRes = 12`, `analog.adc = 1` and `pwm.tim = 1`. Each of `uh`, `ul`, `vh`, `vl`, `wh`, `wl` maps to (active level, signed channel). High sides must use each integer channel 1, 2 and 3 exactly once. Each low side must use the negative of its own high-side channel. For example, `uh = (1, 3)` requires `ul = (1, -3)`. Match PWM signals to GPIO entries. Host simulation can use empty PWM and GPIO maps.
 - `analog.inj` and STM32 `analog.bg` map names to (ADC channel, sampling cycles). STM32F4 accepts integer ADC1 channels 0–18 and sampling times of 3, 15, 28, 56, 84, 112, 144 or 480 cycles. These limits describe LL selectors. Check the selected device and board for channel availability. Both tuple values are required. FDGEN preserves insertion order for background ranks and for the current channels in calibration and SVM. Calibration starts at rank 1. SVM reserves rank 1 for bus voltage, then uses the same current order from rank 2. STM32 injected inputs require `vsbus`, `vsu`, `vsv`, `vsw` and two or three of `csu`, `csv`, `csw` according to topology. Host sector preparation uses the phase voltages and configured currents. STM32 requires 1–8 background entries and `dma.bg` as (resource, priority), with `DMA2_STREAM0_CH0` or `DMA2_STREAM4_CH0` and priority `low`, `medium`, `high` or `veryHigh`. See [MC3P acquisition](STM32/Mc3p.md).
 - Optional `hooks` maps `preSetup`, `postSetup`, `postRender` and `postDirectives` to callables receiving the generation context or `None`. Configuration callbacks run before backend callbacks at the same stage. Each run copies the driver dictionaries before adding defaults and derived fields.
+- FDGEN calls `drvCfg(ctx)` once after device discovery. Use `ctx["device"]` to select drivers. FDGEN checks and deep-copies the returned dictionary before resolving drivers and allocating resources. To pass configuration choices to a consumer, add JSON-compatible values to `ctx["configExports"]`. FDGEN includes this dictionary in `.fd_manifest` when nonempty.
 
 ### FDGEN architecture
 
@@ -219,7 +220,7 @@ Start with the driver name in the selected platform's `Gen/` directory. The host
 
 STM32 [Dev.py](@${fdBase}$@/fdlib/driver/stm32/Gen/Dev.py) reads CMSIS definitions through `CParse.py` and owns the timer and UART routes. [Gen.py](@${fdBase}$@/fdlib/driver/stm32/Gen/Gen.py) registers `ParseDma` to translate DMA identifiers for UART and MC3P templates. Driver modules decide which settings to generate. The matching C templates write the registers using vendor definitions. `Gpio.py` emits pin initialization before directive processing so [System.py](@${fdBase}$@/fdlib/driver/stm32/Gen/System.py) can include GPIO clocks in the final clock and interrupt setup.
 
-**UART reference pattern.** Follow `Uart.instances` from the shared fields in `Config.py` to [host Uart.py](@${fdBase}$@/fdlib/driver/host/Gen/Uart.py) or [STM32 Uart.py](@${fdBase}$@/fdlib/driver/stm32/Gen/Uart.py). Both `ValidateUart` functions return the resource identity for duplicate checks. Host maps the index to a TCP port. STM32 selects the peripheral and checks pin and DMA routes. After CMSIS discovery, `Uart.Setup` verifies the peripheral and IRQ before [Uart.c](@${fdBase}$@/fdlib/driver/stm32/Uart.c) renders the transfers.
+**UART reference pattern.** Follow `Uart.instances` from the [shared UART fields](@${fdBase}$@/fdlib/driver/Gen/Uart.py) to [host Uart.py](@${fdBase}$@/fdlib/driver/host/Gen/Uart.py) or [STM32 Uart.py](@${fdBase}$@/fdlib/driver/stm32/Gen/Uart.py). Both `ValidateUart` functions return the resource identity for duplicate checks. Host maps the index to a TCP port. STM32 selects the peripheral and checks pin and DMA routes. After CMSIS discovery, `Uart.Setup` verifies the peripheral and IRQ before [Uart.c](@${fdBase}$@/fdlib/driver/stm32/Uart.c) renders the transfers.
 
 ### Extending FDGEN
 

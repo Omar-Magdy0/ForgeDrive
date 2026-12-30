@@ -1,7 +1,15 @@
-from Config import Field
+from Field import Field
 
 
 FIELDS = {
+  "Mc3p.instances": Field(list, "Bridge instances"),
+  "Mc3p.instances.name": Field(str, "API identifier"),
+  "Mc3p.vsScl": Field(int, "Voltage scale in V", 1),
+  "Mc3p.csScl": Field(int, "Current scale in A", 1),
+  "Mc3p.adcRes": Field(int, "ADC resolution in bits", 1, 31),
+}
+
+IMPLEMENTATION_FIELDS = {
   "Mc3p.currentSensing": Field(dict, "Sensing settings"),
   "Mc3p.currentSensing.topology": Field(str, "Current sensor layout"),
   "Mc3p.instances.pwm": Field(dict, "Phase output map"),
