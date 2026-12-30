@@ -15,7 +15,7 @@ The default build directory is `ForgeDriveMC/build/<device>/<mode>/`. The comman
 | `FdDrv/` | [FdDrvCfg.py](@${fdBase}$@/ForgeDriveMC/FdDrvCfg.py) and the selected device determine the driver sources, device configuration and toolchain. |
 | `Fdmc/` | [Fdmc.proto](@${fdBase}$@/ForgeDriveMC/Fdmc/Fdmc.proto) and its imports produce `Fdmc.npb.c`, `Fdmc.npb.h` and `Fdmc.rpc.h`. |
 
-The firmware CLI selects the Host or STM32 position bindings from `positionInputs` and combines them with the common driver configuration. Both sensors are generated. The [position source](PosDriver.md) is selected when configuring the application. Direct FDGEN invocation with the common file alone produces the base drivers.
+The firmware CLI selects the Host or STM32 position bindings from `positionInputs` and combines them with the common driver configuration. The [position source](PosDriver.md) selects one physical binding or omits both for OpenLoop and Host-only Model. Direct FDGEN invocation with the common file alone produces the base drivers.
 
 The CLI stages both generators in a temporary directory. It rejects driver manifest errors even when the generator exits successfully and preserves timestamps on identical outputs. Check the device and diagnostics in the run log. Use separate trees for different devices, compilers and build modes. Run one operation at a time per tree.
 

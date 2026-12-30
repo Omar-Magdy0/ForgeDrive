@@ -78,6 +78,7 @@ FIELDS = {
   "Gpio.instances.initial": Field(bool, "Initial output or Host input level", default=False),
   "Gpio.instances.trigger": Field(str, "none, rising, falling or both", default="none"),
   "Hall.instances": Field(list, "Digital Hall sensors"),
+  "Hall.instances.filterNs": Field(int, "Nominal qualification time in ns, zero disables", 0, 1000000, 0),
   "Hall.instances.name": Field(str, "API identifier"),
   "Encoder.instances": Field(list, "Quadrature encoders"),
   "Encoder.instances.name": Field(str, "API identifier"),

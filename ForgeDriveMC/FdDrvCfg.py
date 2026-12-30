@@ -56,13 +56,13 @@ positionInputs = {
   },
   "stm32": {
     "Hall": {"instances": [{
-      "name": "Hall1", "irq": {"hall": 1},
-      "gpio": {signal: ("B", pin, "IN", "PU", "low") for signal, pin in zip("abc", (0, 1, 2))},
+      "name": "Hall1", "tim": 3, "irq": {"hall": 1},
+      "gpio": {signal: ("B", pin, "AF2_PP", "PU", "low") for signal, pin in zip("abc", (4, 5, 0))},
     }]},
     "Encoder": {"instances": [{
       "name": "Encoder1", "tim": 4, "index": True, "irq": {"index": 1},
       "gpio": {"a": ("B", 6, "AF2_PP", "PU", "low"), "b": ("B", 7, "AF2_PP", "PU", "low"),
-               "z": ("B", 5, "IN", "PU", "low")},
+               "z": ("B", 9, "IN", "PU", "low")},
     }]},
   },
 }

@@ -27,7 +27,7 @@ def ValidateDigitalInputs(ctx):
       for signal, pin in gpio.items():
         Gpio.ValidateDigitalPin(device, pin, f"{driver} {signal}")
       if driver == "Hall":
-        Hall.Prepare(device, inst, lines)
+        Hall.Prepare(ctx, inst, timers)
       elif driver == "Encoder":
         Encoder.Prepare(ctx, inst, lines, timers)
       else:

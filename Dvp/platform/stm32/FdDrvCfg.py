@@ -24,8 +24,8 @@ drvCfg = {
     {"name": "Drive", "gpio": {"pin": ("B", 8, "OUT_PP", None, "low")}, "initial": True},
   ]},
   "Hall": {"instances": [{
-    "name": "Dut", "irq": {"hall": 2},
-    "gpio": {signal: ("B", pin, "IN", "PU", "low") for signal, pin in zip("abc", (5, 6, 7))},
+    "name": "Dut", "tim": 3, "irq": {"hall": 2},
+    "gpio": {signal: ("B", pin, "AF2_PP", "PU", "low") for signal, pin in zip("abc", (4, 5, 0))},
   }]},
   "Encoder": {"instances": [{
     "name": "Dut", "tim": 2, "index": True, "irq": {"index": 2},

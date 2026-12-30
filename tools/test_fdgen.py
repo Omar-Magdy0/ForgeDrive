@@ -111,11 +111,15 @@ drvCfg = {key: drvCfg[key] for key in ("Hall", "Encoder")}
     device = manifest["device"]
     self.assertFalse((self.out / "Gpio.h").exists())
     self.assertNotIn("FdGpio", (self.out / "Hall.c").read_text() + (self.out / "Encoder.c").read_text())
-    self.assertEqual(device["irqBind"]["EXTI9_5"], ["FdEncoder_Shaft_Irq", "FdHall_Rotor_Irq"])
+    self.assertEqual(device["irqBind"]["EXTI9_5"], ["FdEncoder_Shaft_Irq"])
     self.assertEqual(device["irqEn"]["EXTI9_5"], 1)
     self.assertIn("TIM2", device["clkEn"])
-    self.assertEqual(set(device["gpio"]), {"A0", "A1", "B5", "B6", "B7", "B8"})
-    self.assertIn("EXTI->PR = pending", (self.out / "Hall.c").read_text())
+    self.assertEqual(set(device["gpio"]), {"A0", "A1", "B4", "B5", "B0", "B8"})
+    self.assertEqual(device["irqBind"]["TIM3"], ["FdHall_Rotor_Irq"])
+    self.assertNotIn("EXTI", (self.out / "Hall.c").read_text())
+    self.assertIn("TIM_CR2_TI1S", (self.out / "Hall.c").read_text())
+    self.Generate(cfg + 'drvCfg["Hall"]["instances"][0]["filterNs"] = 1524')
+    self.assertIn("(12U << 4)", (self.out / "Hall.c").read_text())
     self.assertIn("TIM_SMCR_SMS_0 | TIM_SMCR_SMS_1", (self.out / "Encoder.c").read_text())
     self.Generate(cfg + """
 encoder = drvCfg["Encoder"]["instances"][0]
@@ -131,7 +135,12 @@ del encoder["gpio"]["z"]
       ('encoder["filter"] = 16', "outside allowed range"),
       ('encoder["gpio"]["a"] = ("A", 2, "AF1_PP", None, "low")', "channel a"),
       ('encoder["gpio"]["b"] = ("A", 1, "AF2_PP", None, "low")', "channel b"),
-      ('encoder["gpio"]["z"] = ("A", 5, "IN", None, "low")', "EXTI line"),
+      ('encoder["tim"] = 3', "already allocated"),
+      ('hall["tim"] = 9', "outside allowed range"),
+      ('hall["gpio"]["a"] = ("B", 4, "AF1_PP", None, "low")', "channel 1"),
+      ('hall["gpio"]["b"] = ("A", 6, "AF2_PP", None, "low")', "channel 2"),
+      ('hall["filterNs"] = 1000', "Unsupported Hall filterNs"),
+      ('hall["filterNs"] = -1', "outside allowed range"),
       ('encoder["gpio"]["z"] = ("B", 5, "IN", None, "low")', "sharing GPIO"),
       ('encoder["index"] = False', "requires GPIO"),
       ('encoder["irq"]["index"] = 16', "IRQ priority"),
@@ -720,6 +729,27 @@ drvCfg["Gpio"] = {"instances": [dict(name="Limit", gpio={"pin": ("B", 9, "IN", N
 static struct { unsigned PR, IMR, RTSR, FTSR, EMR; } exti;
 static struct { unsigned IDR; } gpio;
 static struct { unsigned CNT; } timer;
+typedef struct { unsigned CR1, CR2, SMCR, DIER, SR, EGR, CCMR1, CCER, PSC, ARR, CNT, CCR1, CCR2; } TIM_TypeDef;
+static TIM_TypeDef hallTimer;
+#define TIM3 (&hallTimer)
+#define TIM_CR1_URS 4U
+#define TIM_CR1_CEN 1U
+#define TIM_CR2_TI1S 128U
+#define TIM_CCER_CC1E 1U
+#define TIM_EGR_UG 1U
+#define TIM_DIER_CC1IE 2U
+#define TIM_DIER_CC2IE 4U
+#define TIM_CCMR1_CC1S 3U
+#define TIM_CCMR1_OC2PE 2048U
+#define TIM_CCMR1_OC2M 28672U
+#define TIM_SMCR_TS_2 64U
+#define TIM_SMCR_SMS_2 4U
+#define TIM_SR_UIF 1U
+#define TIM_SR_CC1IF 2U
+#define TIM_SR_CC2IF 4U
+#define TIM_SR_CC1OF 512U
+static unsigned PeriphBusClk(TIM_TypeDef* t) { return 84000000; }
+static void Error_Handler(void) { assert(0); }
 static struct { unsigned EXTICR[4]; } config;
 #define EXTI (&exti)
 #define GPIOB (&gpio)
@@ -737,10 +767,13 @@ void FdGpioInst_Event(Limit, OnChange)(void) {
   ++limits;
   ApplyAck(0x200);
 }
-void FdHallInst_Event(Dut, OnChange)(uint8_t previous, uint8_t current) {
-  assert(previous == 1 && current == 7);
+static unsigned elapsed, commutations;
+void FdHallInst_Event(Dut, OnChange)(uint8_t previous, uint8_t current, uint32_t us) {
+  elapsed = us;
   ++changes;
-  ApplyAck(0x60);
+}
+void FdHallInst_Event(Dut, OnCommutation)(void) {
+  ++commutations;
 }
 void FdEncoderInst_Event(Shaft, OnIndex)(uint16_t position) {
   assert(position == 3);
@@ -750,7 +783,8 @@ void FdEncoderInst_Event(Shaft, OnIndex)(uint16_t position) {
 """
     hall = (self.out / "Hall.c").read_text()
     encoder = (self.out / "Encoder.c").read_text()
-    fixture += hall[hall.index("FdHallHandle Dut;"):]
+    fixture += hall[hall.index("FdHallHandle Dut;"):].replace(
+      "__attribute__((weak)) void FdHall_Dut_OnCommutation(void) {}", "")
     fixture += encoder[encoder.index("FdEncoderHandle Shaft;"):encoder.index("void FdEncoder_Shaft_Init")]
     fixture += encoder[encoder.index("void FdEncoder_Shaft_Irq"):]
     gpio = (self.out / "Gpio.c").read_text()
@@ -759,34 +793,46 @@ void FdEncoderInst_Event(Shaft, OnIndex)(uint16_t position) {
     fixture += system[system.index("void EXTI9_5_IRQHandler(void)"):]
     fixture += """
 int main(void) {
-  gpio.IDR = 0x80;
+  gpio.IDR = 1;
   FdHallInst_Init(Dut);
-  assert(exti.IMR == 0xe0 && exti.RTSR == 0xe0 && exti.FTSR == 0xe0);
-  assert(exti.PR == 0xe0 && FdHallInst_Read(Dut) == 1 && changes == 0);
+  assert(hallTimer.CR2 == 128 && hallTimer.SMCR == 68 && hallTimer.CCMR1 == 0x7803);
+  assert(hallTimer.PSC == 83 && hallTimer.ARR == 65535 && hallTimer.DIER == 2);
+  assert(FdHallInst_Read(Dut) == 1 && changes == 0);
+  assert(FdHallInst_SetDelay(Dut, 10) && !FdHallInst_SetDelay(Dut, 65535));
+  gpio.IDR = 17;
+  hallTimer.SR = 2;
+  FdHall_Dut_Irq();
+  assert(changes == 1 && elapsed == UINT32_MAX && hallTimer.DIER == 6);
+  hallTimer.SR = 4;
+  FdHall_Dut_Irq();
+  FdHall_Dut_Irq();
+  assert(commutations == 1);
+  hallTimer.CCR1 = 123;
+  hallTimer.SR = 2;
+  gpio.IDR = 16;
+  FdHall_Dut_Irq();
+  assert(elapsed == 123 && FdHallInst_Read(Dut) == 4);
+  hallTimer.SR = 6;
+  hallTimer.CNT = 1;
+  FdHall_Dut_Irq();
+  assert(!(hallTimer.SR & 4));
+  hallTimer.SR = 6;
+  hallTimer.CNT = 11;
+  FdHall_Dut_Irq();
+  assert(hallTimer.SR & 4);
+  hallTimer.SR = 3;
+  FdHall_Dut_Irq();
+  assert(elapsed == UINT32_MAX);
+  FdHallInst_ChangeEvent(Dut, false);
+  assert(!hallTimer.DIER);
   FdGpioInst_Init(Limit);
   exti.IMR |= 0x100;
-  pending = exti.PR = 0x760;
-  gpio.IDR = 0xe0;
+  pending = exti.PR = 0x700;
   timer.CNT = 5;
   Shaft.offset = 65534;
   EXTI9_5_IRQHandler();
-  assert(changes == 1 && indices == 1 && limits == 1 && exti.PR == 0x400);
   EXTI9_5_IRQHandler();
-  assert(changes == 1 && indices == 1 && limits == 1 && exti.PR == 0x400);
-  FdGpioInst_Deinit(Limit);
-  exti.PR = 0x20;
-  FdHall_Dut_Irq();
-  assert(changes == 1 && exti.PR == 0x20);
-  FdHallInst_ChangeEvent(Dut, false);
-  assert(exti.IMR == 0x100);
-  gpio.IDR = 0;
-  exti.PR = 0x80;
-  FdHall_Dut_Irq();
-  assert(changes == 1 && exti.PR == 0x80);
-  FdHallInst_ChangeEvent(Dut, true);
-  assert(exti.PR == 0xe0 && exti.IMR == 0x1e0);
-  FdHall_Dut_Irq();
-  assert(changes == 1 && FdHallInst_Read(Dut) == 0);
+  assert(indices == 1 && limits == 1 && exti.PR == 0x400);
 }
 """
     binary = self.root / "position_irq"

@@ -112,6 +112,7 @@ Fields apply when their module is selected. Public fields also apply to excluded
 | `Gpio.instances.initial` | bool | — | False | Initial output or Host input level |
 | `Gpio.instances.trigger` | str | — | none | none, rising, falling or both |
 | `Hall.instances` | list | — | Required | Digital Hall sensors |
+| `Hall.instances.filterNs` | int | 0–1000000 | 0 | Nominal qualification time in ns, zero disables |
 | `Hall.instances.name` | str | — | Required | API identifier |
 | `Encoder.instances` | list | — | Required | Quadrature encoders |
 | `Encoder.instances.name` | str | — | Required | API identifier |
@@ -176,7 +177,8 @@ Fields apply when their module is selected. Public fields also apply to excluded
 | `Uart.instances.dma` | dict | — | Required | TX and RX stream and priority map |
 | `Gpio.instances.gpio` | dict | — | Required | Single pin map with pin |
 | `Gpio.instances.irq` | dict | — | {} | Priority map with gpio for interrupt inputs |
-| `Hall.instances.gpio` | dict | — | Required | Input pins a, b and c |
+| `Hall.instances.tim` | int | 2–5 | Required | Hall timer |
+| `Hall.instances.gpio` | dict | — | Required | Channels 1, 2 and 3 in abc order |
 | `Hall.instances.irq` | dict | — | Required | Priority map with hall |
 | `Encoder.instances.tim` | int | 1–5 | Required | Encoder timer |
 | `Encoder.instances.gpio` | dict | — | Required | Timer inputs a and b and optional index z |

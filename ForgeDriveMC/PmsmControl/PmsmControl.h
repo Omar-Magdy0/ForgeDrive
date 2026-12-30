@@ -14,7 +14,8 @@
   void mode##XmcLoop();
 struct PmsmControl {
   using Mc3p = Fd::MC3P1;
-  PosDriver& position;
+  PosDriver* position;
+  bool BindPosition(PosDriver& next);
   bool FeedbackReady(MechMode mode) const;
   static bool FeedbackReady(MechMode mode, const PosDriver::Feedback& sample);
   Fd::Atomic<uint32_t> xTicks{};

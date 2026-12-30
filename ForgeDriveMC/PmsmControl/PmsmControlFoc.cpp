@@ -57,7 +57,7 @@ void PmsmControl::FocXmcLoop() {
 }
 void PmsmControl::FocPwmLoop() {
   state.vBus_Q15 = eSyncMeas.svm.vBus_Q15;
-  if (!position.ElectricalAngle(state.eTheta_Q15)) {
+  if (!position->ElectricalAngle(state.eTheta_Q15)) {
     Mc3p::WriteFloat();
     return;
   }

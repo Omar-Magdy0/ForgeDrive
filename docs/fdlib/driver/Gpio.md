@@ -31,7 +31,7 @@ The STM32 tuple specifies port, pin, mode, pull and speed. Inputs use `IN` with 
 
 The initial level defaults to low. STM32 preloads the output latch through BSRR before selecting output mode during `FdDrv_Init(&DRV)`. The external circuit determines the level before initialization. Host starts at the specified virtual level, including inputs.
 
-STM32F4 supports ports A–C within the generator's package checks. For package code X, use pins available on the smaller packages. Check the board for oscillator, debug and other reserved pins. FDGEN rejects duplicate pins across all drivers. Interrupt inputs additionally reserve the EXTI line corresponding to the pin number, including across ports, Hall inputs and encoder index inputs.
+STM32F4 supports ports A–C within the generator's package checks. For package code X, use pins available on the smaller packages. Check the board for oscillator, debug and other reserved pins. FDGEN rejects duplicate pins across all drivers. Interrupt inputs additionally reserve the EXTI line corresponding to the pin number, including across ports and encoder index inputs.
 
 ## Operation
 

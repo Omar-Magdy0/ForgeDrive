@@ -10,7 +10,7 @@ The STM32 backend specializes [portable operations](../index.md) using device me
 
 [Resource collection](@${fdBase}$@/fdlib/driver/Gen/Drv.py) tracks each peripheral's physical pins. The generated system setup configures those pins and their alternate functions. [Gpio](../Gpio.md) claims pins for application I/O. Dedicated drivers claim their own pins directly.
 
-The STM32 generator validates EXTI line ownership independently of physical pin ownership. [Gpio](../Gpio.md), [Hall](../Hall.md) and [Encoder](../Encoder.md) use the same [EXTI template](@${fdBase}$@/fdlib/driver/stm32/Gen/Exti.j2) for routing, masking and acknowledgment. Each handler checks its enabled pending bits and clears only those bits. Hall samples its ports and the encoder samples its counter under the interrupt guard. Callbacks run after the guard restores the previous interrupt mask. FDGEN emits direct calls in the shared vector.
+The STM32 generator validates EXTI line ownership independently of physical pin ownership. [Gpio](../Gpio.md) and [Encoder](../Encoder.md) use the same [EXTI template](@${fdBase}$@/fdlib/driver/stm32/Gen/Exti.j2) for routing, masking and acknowledgment. Each handler checks its enabled pending bits and clears only those bits. [Hall](../Hall.md) uses a dedicated timer IRQ. The encoder samples its counter under the interrupt guard. Callbacks run after the guard restores the previous interrupt mask. FDGEN emits direct calls in the shared vector.
 
 GPIO speed and DMA priority use `low`, `medium`, `high` or `veryHigh`. The STM32F4 backend emits `LL_GPIO_SPEED_FREQ_VERY_HIGH` for GPIO and `LL_DMA_PRIORITY_VERYHIGH` for DMA. Keep hardware identifiers such as `AF10_PP` and `DMA1_STREAM0_CH1` unchanged.
 

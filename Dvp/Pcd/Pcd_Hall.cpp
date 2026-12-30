@@ -4,16 +4,23 @@
 namespace {
 uint32_t events;
 uint32_t errors;
+uint32_t commutations;
 uint8_t last;
 constexpr uint8_t sequence[] = {1, 5, 4, 6, 2, 3, 1, 3, 2, 6, 4, 5, 1, 0, 7, 1};
 }
 
-void FdHallInst_Event(Dut, OnChange)(uint8_t previous, uint8_t current) {
+void FdHallInst_Event(Dut, OnChange)(uint8_t previous, uint8_t current, uint32_t elapsedUs) {
+  if (!events) errors += elapsedUs != FdHall_UnknownInterval;
+#ifndef FDDRV_PLATFORM_HOST
+  else errors += elapsedUs < 9900 || elapsedUs > 10100;
+#endif
   errors += previous != last || current == previous;
   errors += events >= sizeof(sequence) - 1 || current != sequence[events + 1];
   last = current;
   ++events;
 }
+
+void FdHallInst_Event(Dut, OnCommutation)() { ++commutations; }
 
 PcdInfo PcdInit() { return {"Hall", 2}; }
 void PcdCommand(uint32_t) { ERR("Unknown command"); }
@@ -27,9 +34,12 @@ void PcdLoop(uint32_t idx) {
 #ifdef FDDRV_PLATFORM_HOST
     Fd::Dut::Input(1);
 #endif
-    events = errors = 0;
+    events = errors = commutations = 0;
     last = Fd::Dut::Read();
     Fd::Dut::Init();
+#ifndef FDDRV_PLATFORM_HOST
+    Fd::Dut::SetDelay(1000);
+#endif
     REPORT(1, uint32_t(Fd::Dut::Read()));
     REND();
   } else if (idx == 2 && TEST("Transitions")) {
@@ -51,6 +61,9 @@ void PcdLoop(uint32_t idx) {
     Fd::Dut::ChangeEvent(true);
     Fd::Dut::Input(2);
     Fd::Dut::Deinit();
+#endif
+#ifndef FDDRV_PLATFORM_HOST
+    errors += commutations != events;
 #endif
     REPORT(1, errors);
     REPORT(2, events);

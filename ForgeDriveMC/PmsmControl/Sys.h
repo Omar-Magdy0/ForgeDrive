@@ -15,6 +15,19 @@ extern "C" {
 #ifdef __cplusplus
 }
 #endif
+#if defined(FDMC_POSITION_Hall)
+#include "PosDriver/PosHall.h"
+using MotorPosition = PosHall;
+#elif defined(FDMC_POSITION_Encoder)
+#include "PosDriver/PosEncoder.h"
+using MotorPosition = PosEncoder;
+#elif defined(FDMC_POSITION_Model)
+#include "PosDriver/PosDriverSIL.h"
+using MotorPosition = PosModel;
+#elif defined(FDMC_POSITION_OpenLoop)
+#include "PosDriver/PosOpenLoop.h"
+using MotorPosition = PosOpenLoop;
+#endif
 using Usb                                 = Fd::USB1;
 using TimMc                               = Fd::TIMERxMC;
 inline constexpr DaqChannel PwmChannels[] = {
@@ -46,7 +59,7 @@ class Sys {
   static StackType_t lcomStack[384];
   static StackType_t ctrlStack[128];
 public:
-  static PosDriver        position;
+  static MotorPosition    position;
   static PmsmControl      pmsm1;
   static void             init();
   static inline bool      daqError = false;

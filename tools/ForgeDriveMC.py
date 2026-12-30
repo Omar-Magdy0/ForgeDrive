@@ -42,7 +42,7 @@ def Publish(source, destination):
         tgt.unlink()
 
 
-def GenerateFirmware(dev, build):
+def GenerateFirmware(dev, build, position):
   build.mkdir(parents=True, exist_ok=True)
   with tempfile.TemporaryDirectory(dir=build) as tmp:
     stage = Path(tmp)
@@ -50,9 +50,12 @@ def GenerateFirmware(dev, build):
     # Keep the shared board configuration usable independently of the firmware build.
     cfg = stage / "FdDrvCfg.py"
     platform = "host" if dev.startswith("host") else "stm32"
+    if position == "Model" and platform != "host":
+      raise SystemExit("Model position feedback requires Host SIL")
+    binding = "{}" if position in ("OpenLoop", "Model") else f"{{{position!r}: board['positionInputs'][{platform!r}][{position!r}]}}"
     cfg.write_text("from runpy import run_path\n"
                    f"board = run_path({str(McDir / 'FdDrvCfg.py')!r})\n"
-                   f"drvCfg = {{**board['drvCfg'], **board['positionInputs'][{platform!r}]}}\n"
+                   f"drvCfg = {{**board['drvCfg'], **{binding}}}\n"
                    "hooks = board.get('hooks', {})\n"
                    "buildCfg = board.get('buildCfg', {})\n", encoding="utf-8")
     RunCmd([sys.executable, LibDir / "driver/Gen/Gen.py", cfg, "-d", dev, "-o", drvs])
@@ -71,8 +74,8 @@ class ForgeDriveMC(Project):
   operations = {**Project.operations, "generate": "Generate drivers, toolchain and application bindings"}
 
   def AddOptions(self, parser, operation):
-    if operation in ("build", "configure"):
-      parser.add_argument("--position", choices=("Hall", "Encoder"), default="Hall", help="Position source for motor 1")
+    if operation in ("build", "configure", "generate"):
+      parser.add_argument("--position", choices=("Hall", "Encoder", "OpenLoop", "Model"), default="Hall", help="Position source for motor 1")
     parser.add_argument("--device", dest="dev", metavar="DEVICE", required=operation != "clean", type=str.lower, help="MCU part or host for SIL (optional with clean --all)")
 
   def GetCleanCandidates(self, args):
@@ -99,16 +102,16 @@ class ForgeDriveMC(Project):
     return self.GetDevRoot(args.dev) / args.mode, defines
 
   def GetGenCmds(self, args, build):
-    return [[PythonExe, "-u", str(Path(__file__).resolve()), "--worker", args.dev, str(build)]]
+    return [[PythonExe, "-u", str(Path(__file__).resolve()), "--worker", args.dev, str(build), args.position]]
 
 
 project = ForgeDriveMC("ForgeDriveMC", "ForgeDriveMC", "fdmc")
 
 if __name__ == "__main__":
   # Run under the selected Python environment and the parent job's lock.
-  if len(sys.argv) == 4 and sys.argv[1] == "--worker":
+  if len(sys.argv) == 5 and sys.argv[1] == "--worker":
     try:
-      GenerateFirmware(sys.argv[2], Path(sys.argv[3]))
+      GenerateFirmware(sys.argv[2], Path(sys.argv[3]), sys.argv[4])
     except subprocess.CalledProcessError as exc:
       sys.exit(exc.returncode)
   else:

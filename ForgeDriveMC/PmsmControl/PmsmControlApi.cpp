@@ -41,7 +41,7 @@ Setpoint PmsmControl::GetSetpoint() const {
 PmsmErr PmsmControl::SetModel(PmsmModel m) {
   Fd::AtomicGuard guard;
   if (control.mcMode != McMode_Idle) { return PmsmErr_ConfigNotAllowed; }
-  if (!position.SetPolePairs(m.polePairs)) return PmsmErr_ConfigBad;
+  if (!position->SetPolePairs(m.polePairs)) return PmsmErr_ConfigBad;
   model = m;
   ModelUpdate();
   return PmsmErr_Ok;

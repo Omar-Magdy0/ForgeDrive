@@ -5,12 +5,18 @@
 #include "SilScope.h"
 #include "PosDriver/PosDriverSIL.h"
 #include "PmsmControl/Sys.h"
+#if defined(FDMC_POSITION_Hall) || defined(FDMC_POSITION_Encoder)
 static SilPosition sensor;
+#endif
 #define SIL_DEFAULT_VCC 36.0f
 FdMc3pPhaseState MC3P1_phase_state[3];
 FdMc3pHandle     MC3P1;
 void             postScanMethod() {
+#if defined(FDMC_POSITION_Model)
+  Sys::position.Update(sil);
+#elif !defined(FDMC_POSITION_OpenLoop)
   sensor.Update(Sys::position, sil);
+#endif
   FdMc3p_MC3P1_OnSyncScan();
   sil_input.load_torque = (dummy_load.K * sil.state.omega + dummy_load.B) * sil.state.omega + dummy_load.Tc;
   sil.step(sil_input);
@@ -54,7 +60,11 @@ void PrvMc3p_MC3P1_HwInit(FdMc3pHandle* h) {
   sil.param.load_J            = dummy_load.J;
   h->maxDuty                  = (uint16_t)((h->config.maxDuty) * 0x7FFF);
   h->minDuty                  = (uint16_t)((h->config.minDuty) * 0x7FFF);
+#if defined(FDMC_POSITION_Model)
+  Sys::position.Update(sil);
+#elif !defined(FDMC_POSITION_OpenLoop)
   sensor.Seed(Sys::position, sil);
+#endif
   // compute deadtme compensation
   SilTick::Instance().RegisterEvent((uint64_t)(1e9 / h->config.pwm_hz), postScanMethod);
 }

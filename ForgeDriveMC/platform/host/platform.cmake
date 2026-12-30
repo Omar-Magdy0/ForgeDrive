@@ -103,9 +103,14 @@ target_link_libraries(SilScopeTests PRIVATE rtplot_imgui imgui)
 add_executable(PosDriverTests EXCLUDE_FROM_ALL
     ${CMAKE_SOURCE_DIR}/PosDriver/test_PosDriver.cpp
     ${CMAKE_SOURCE_DIR}/PosDriver/PosDriver.cpp
+    ${POSITION_SRC}
     ${CMAKE_SOURCE_DIR}/PosDriver/PosDriverSIL.cpp
     ${PMSMCONTROL_DIR}/PmsmControl.cpp
     ${PMSMCONTROL_DIR}/PmsmControlApi.cpp
     ${PMSMCONTROL_DIR}/PmsmControlFoc.cpp
     ${PMSMCONTROL_DIR}/PmsmControlScomm.cpp)
+if(NOT FDMC_POSITION STREQUAL "OpenLoop")
+    target_sources(PosDriverTests PRIVATE ${CMAKE_SOURCE_DIR}/PosDriver/PosOpenLoop.cpp)
+endif()
+target_compile_definitions(PosDriverTests PRIVATE FDMC_POSITION_${FDMC_POSITION})
 target_link_libraries(PosDriverTests PRIVATE fd_drv CMSISDSP etl::etl)

@@ -31,6 +31,18 @@ target_include_directories(fd_freertos PUBLIC ${FREERTOS_DIR}/include)
 add_compile_definitions($<$<CONFIG:Debug>:FD_DEBUG>)
 add_subdirectory("${FDDRV_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/FdDrv")
 string(TOLOWER "${DEVICE_PLATFORM}" DEVICE_PLATFORM)
+set(FDMC_POSITION "Hall" CACHE STRING "Position source for motor 1 (Hall, Encoder, OpenLoop or Model)")
+if(NOT FDMC_POSITION MATCHES "^(Hall|Encoder|OpenLoop|Model)$")
+    message(FATAL_ERROR "FDMC_POSITION must be Hall, Encoder, OpenLoop or Model")
+endif()
+
+if(FDMC_POSITION STREQUAL "Model")
+    if(NOT DEVICE_PLATFORM STREQUAL "host")
+        message(FATAL_ERROR "Model position feedback requires Host SIL")
+    endif()
+else()
+    set(POSITION_SRC ${CMAKE_SOURCE_DIR}/PosDriver/Pos${FDMC_POSITION}.cpp)
+endif()
 include("platform/${DEVICE_PLATFORM}/platform.cmake")
 
 # Include directories
@@ -59,11 +71,6 @@ target_include_directories(fd_drv PRIVATE ${PLATFORM_DIR})
 add_subdirectory(${THIRDPARTY_DIR}/etl etl)
 add_subdirectory(${CMSIS_DSP_DIR}/Source ${CMAKE_CURRENT_BINARY_DIR}/cmsis_dsp)
 
-set(FDMC_POSITION "Hall" CACHE STRING "Position source for motor 1 (Hall or Encoder)")
-if(NOT FDMC_POSITION MATCHES "^(Hall|Encoder)$")
-    message(FATAL_ERROR "FDMC_POSITION must be Hall or Encoder")
-endif()
-
 set(APPLICATION_SRC
     ${PMSMCONTROL_DIR}/PmsmControl.cpp
     ${PMSMCONTROL_DIR}/PmsmControlApi.cpp
@@ -72,6 +79,7 @@ set(APPLICATION_SRC
     ${PMSMCONTROL_DIR}/Sys.cpp
     ${PMSMCONTROL_DIR}/FdmcRpcDef.cpp
     PosDriver/PosDriver.cpp
+    ${POSITION_SRC}
     ${PLATFORM_SRC}
     ${CMAKE_SOURCE_DIR}/main.cpp
 )
