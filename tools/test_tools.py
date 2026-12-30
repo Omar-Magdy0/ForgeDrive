@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import Project
-from ForgeDriveMC import Publish
+from ForgeDriveMC import Publish, ResolvePosition
 
 
 class ToolTests(unittest.TestCase):
@@ -23,6 +23,8 @@ class ToolTests(unittest.TestCase):
     self.tools.mkdir(parents=True)
     for script in Path(__file__).parent.glob("*.py"):
       shutil.copy(script, self.tools)
+    (self.root / "ForgeDriveMC").mkdir()
+    shutil.copy(Project.Root / "ForgeDriveMC/FdDrvCfg.py", self.root / "ForgeDriveMC")
     self.env = dict(os.environ, FD_BUILD_ROOT="", GITHUB_OUTPUT=str(self.root / "outputs"))
 
   def RunCli(self, script, *args, code=0):
@@ -91,6 +93,18 @@ class ToolTests(unittest.TestCase):
       with self.subTest(command=standalone):
         self.assertEqual(self.RunCli(*standalone.split(), "--dry-run"), self.RunCli(*facade.split(), "--dry-run"))
     self.assertFalse((self.root / ".fd").exists())
+
+  def testFirmwarePositionSelection(self):
+    config = self.root / "ForgeDriveMC/FdDrvCfg.py"
+    config.write_text('firmwareConfig = {"host": {"position": "Model"}, "nonHost": {"position": "Hall"}}\n')
+    with patch("ForgeDriveMC.McDir", config.parent):
+      self.assertEqual(ResolvePosition("host"), "Model")
+      self.assertEqual(ResolvePosition("stm32f401xc"), "Hall")
+      self.assertEqual(ResolvePosition("otherdevice"), "Hall")
+      config.write_text('firmwareConfig = {"host": {"position": "OpenLoop"}, "nonHost": {"position": "Model"}}\n')
+      self.assertEqual(ResolvePosition("host"), "OpenLoop")
+      with self.assertRaisesRegex(ValueError, "requires Host SIL"):
+        ResolvePosition("stm32f401xc")
 
   def testDiscovery(self):
     projects = json.loads(self.RunCli("fd.py", "list", "--json"))
@@ -215,7 +229,6 @@ class ToolTests(unittest.TestCase):
   def testFailureStopsBeforeCmake(self):
     drv = self.root / "fdlib/driver/Gen/Gen.py"
     drv.parent.mkdir(parents=True)
-    (self.root / "ForgeDriveMC").mkdir()
     drv.write_text('print("generation failed")\nraise SystemExit(17)\n')
     self.RunCli("ForgeDriveMC.py", "build", "--device", "host", code=17)
     outputs = dict(line.split("=", 1) for line in (self.root / "outputs").read_text().splitlines())

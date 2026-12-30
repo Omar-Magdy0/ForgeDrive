@@ -1,3 +1,9 @@
+# Firmware configuration for host simulation and hardware targets.
+firmwareConfig = {
+  "host": {"position": "Model"},
+  "nonHost": {"position": "Hall"},
+}
+
 drvCfg = {
   "Usb": {
     "vid": 0xFFFF,

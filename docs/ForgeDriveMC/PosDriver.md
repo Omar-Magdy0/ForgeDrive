@@ -5,14 +5,13 @@
 ## Configuration and binding
 
 ```sh
-python3 tools/fd.py ForgeDriveMC build --device host --position Hall
-python3 tools/fd.py ForgeDriveMC build --device host --position Model
-python3 tools/fd.py ForgeDriveMC build --device stm32f401xc --release --position Encoder
+python3 tools/fd.py ForgeDriveMC build --device host
+python3 tools/fd.py ForgeDriveMC build --device stm32f401xc --release
 ```
 
-The default is Hall. Use the same selection for generation, configuration and builds. The CLI sets the CMake `FDMC_POSITION` selection for motor 1. Only the selected physical source is generated from the target's `positionInputs` in [FdDrvCfg.py](@${fdBase}$@/ForgeDriveMC/FdDrvCfg.py). The example STM32F4 board uses TIM3 CH1–3 on PB4, PB5 and PB0 for Hall A/B/C, TIM4 CH1/CH2 on PB6/7 and PB9 for Z. Verify pin assignments, polarity and electrical alignment against the actual board and motor before enabling a drive.
+The `firmwareConfig` table in [FdDrvCfg.py](@${fdBase}$@/ForgeDriveMC/FdDrvCfg.py) uses `host` for Host SIL and `nonHost` for all other targets. The defaults are Model and Hall respectively. Edit the corresponding `position` entry to choose Hall, Encoder, OpenLoop or Host-only Model. The firmware generator selects the driver bindings and writes the same source to `Fdmc/position.cmake` for CMake. For Hall and Encoder, FDGEN uses the corresponding entry in `positionInputs`. The example STM32F4 board uses TIM3 CH1–3 on PB4, PB5 and PB0 for Hall A/B/C, TIM4 CH1/CH2 on PB6/7 and PB9 for Z. Verify pin assignments, polarity and electrical alignment against the actual board and motor before enabling a drive.
 
-[Sys.cpp](@${fdBase}$@/ForgeDriveMC/PmsmControl/Sys.cpp) binds the selected sensor events to a static `PosHall` or `PosEncoder`. Use `--position OpenLoop` for `PosOpenLoop` without sensor peripherals. Each additional motor needs its own object, generated instances and event definitions forwarding to that object. The application supplies the binding at construction. No global sensor lookup or allocation occurs in the update path.
+[Sys.cpp](@${fdBase}$@/ForgeDriveMC/PmsmControl/Sys.cpp) binds the selected sensor events to a static `PosHall` or `PosEncoder`. Select `OpenLoop` for `PosOpenLoop` without sensor peripherals. Each additional motor needs its own object, generated instances and event definitions forwarding to that object. The application supplies the binding at construction. No global sensor lookup or allocation occurs in the update path.
 
 The default configuration uses six pole pairs, positive direction, Hall order 1, 5, 4, 6, 2, 3 and 4096 decoded counts per mechanical turn. The configured motor model sets the pole-pair count once. Change it only while idle. A change restarts estimation and clears references. The encoder then requires fresh electrical alignment. Change source, order, direction or resolution by constructing a new configuration with the previous instance stopped.
 
@@ -95,7 +94,7 @@ The event timestamps use the PWM time axis. At 20–40 kHz one tick is 50–25 �
 
 FOC and commissioning require electrical readiness. Speed and position control additionally require measured feedback and a velocity estimate. Position control requires a mechanical reference. Requests lacking these guarantees return `PmsmErr_ConfigNotAllowed`. Loss of required feedback returns the drive to idle and floats the bridge on the next PWM scan. No automatic restart follows recovery.
 
-Host SIL also supports `--position Model`. `PosModel` samples the simulated rotor at initialization and before each PWM scan. It converts mechanical angle and velocity directly to Q31 turns and Q15 turns per second. Electrical phase uses the model pole pairs and rotor offset. The controller receives referenced, aligned feedback from the simulated rotor, including its response to load. This mode bypasses sensor quantization and estimation. It requires no Hall or encoder peripheral and is unavailable on embedded targets.
+Host SIL supports `Model`. `PosModel` samples the simulated rotor at initialization and before each PWM scan. It converts mechanical angle and velocity directly to Q31 turns and Q15 turns per second. Electrical phase uses the model pole pairs and rotor offset. The controller receives referenced, aligned feedback from the simulated rotor, including its response to load. This mode bypasses sensor quantization and estimation. It requires no Hall or encoder peripheral and is unavailable on embedded targets.
 
 The [SIL provider](@${fdBase}$@/ForgeDriveMC/PosDriver/PosDriverSIL.cpp) converts simulated rotor position into Hall states or decoded count increments before each scan. The simulation supplies known startup references for its encoder. The estimator receives the same driver events and reads as on STM32.
 
