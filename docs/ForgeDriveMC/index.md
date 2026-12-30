@@ -96,6 +96,12 @@ See [control numerics](../ControlNumerics.md) for conversions and axis signs. De
 
 [Fdmc.proto](@${fdBase}$@/ForgeDriveMC/Fdmc/Fdmc.proto) imports services for [registry generation](CodeGeneration.md#rpc-registry-and-test-fixtures). The [StreamSync handler](@${fdBase}$@/ForgeDriveMC/PmsmControl/FdmcRpcDef.cpp) checks the packed byte range, extracts the stream and indexes the codec by that stream. It ignores the channel nibble. Thus 0x02 requests PWM and 0x10 requests XMC. Test an out-of-range stream and a value above 255 as well as valid requests. Distinguish dispatch success from the returned DAQ error.
 
+## Inspect position feedback
+
+Call `Fdmc.Fdmc.GetPositionSensor` with `{}` to inspect the source currently bound to motor 1, its simulation flag, pole pairs, offsets and feedback status. Hall adds the six codes in sector order and timeout. Encoder adds decoded counts per turn, maximum speed, index referencing and velocity window. Both report direction and commutation delay. Model and OpenLoop return the common fields.
+
+Load the matching `Fdmc.desc` in ForgeTool to inspect the rebuilt firmware. An already running process keeps its original schema.
+
 ## Related decisions
 
 - [Driver platform ownership](../fdlib/driver/adr/PlatformOwnership.md)

@@ -195,7 +195,50 @@ message PmsmErrRet {
   PmsmErr err = 1;
 }
 
+enum PositionSource {
+  PositionSource_Unspecified = 0;
+  PositionSource_Hall = 1;
+  PositionSource_Encoder = 2;
+  PositionSource_Model = 3;
+  PositionSource_OpenLoop = 4;
+}
+
+message HallMetadata {
+  repeated uint32 hallOrder = 1;
+  uint32 timeout_us = 2;
+}
+
+message EncoderMetadata {
+  uint32 countsPerTurn = 1;
+  uint32 maxSpeed_rps = 2;
+  bool indexReference = 3;
+  uint32 velocityWindowTicks = 4;
+}
+
+message PositionSensor {
+  PositionSource source = 1;
+  bool simulated = 2;
+  uint32 polePairs = 3;
+  int64 mechanicalOffset_Q31 = 4;
+  int32 electricalOffset_Q15 = 5;
+  bool valid = 6;
+  bool referenced = 7;
+  bool aligned = 8;
+  bool speedReady = 9;
+  // Direction and commutation delay apply to Hall and encoder inputs.
+  int32 direction = 10;
+  uint32 delay_us = 11;
+  oneof metadata {
+    HallMetadata hall = 12;
+    EncoderMetadata encoder = 13;
+  }
+}
+
 service Fdmc {
+  rpc GetPositionSensor(Fdrpc.Empty) returns (PositionSensor) {
+    option (Fdrpc.id) = 19;
+  }
+
   // Setpoint
   rpc SetSetpoint(Setpoint) returns (PmsmErrRet) {
     option (Fdrpc.id) = 2;

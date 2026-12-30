@@ -18,6 +18,7 @@ public:
   };
   explicit PosEncoder(const Config& cfg)
       : PosSensor(cfg.polePairs, cfg.mechanicalOffset_Q31, cfg.electricalOffset_Q15), config(cfg) {}
+  Source GetSource() const override { return Source::Encoder; }
   void PwmTick(uint32_t period_ns) override;
   void XTick(uint32_t period_ns) override;
   bool SetCommDelay(uint32_t delay_us);

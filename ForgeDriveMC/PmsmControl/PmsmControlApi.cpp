@@ -30,10 +30,11 @@ PmsmErr PmsmControl::SetSetpoint(Setpoint sp) {
   return PmsmErr_Ok;
 }
 Setpoint PmsmControl::GetSetpoint() const {
+  Fd::AtomicGuard guard;
   switch (control.mechMode) {
   case MechMode_Speed: return {Fd::Q15ToF(state.omegaSp_Q15) * Fd::TwoPi, control.mechMode};
   case MechMode_Position: return {Fd::Q31ToF(state.thetaSp_Q31) * Fd::TwoPi, control.mechMode};
-  case MechMode_Torque: return {eTorque2Torque(Fd::Q15ToF(state.eTorqueSp_Q15) * FDMC3P_CS_SCALE, control.invKt), control.mechMode};
+  case MechMode_Torque: return {eTorque2Torque(cs2f(state.eTorqueSp_Q15), TorqueConstant()), control.mechMode};
   default: return {0.0f, control.mechMode};
   }
 }
@@ -163,18 +164,18 @@ MechTele PmsmControl::GetMechTele() const {
   int64_t theta_Q31;
   int32_t omega_Q15;
   int16_t cQ_Q15;
-  float   invKt;
+  float   kt;
   {
     Fd::AtomicGuard guard;
     theta_Q31 = state.theta_Q31;
     omega_Q15 = state.omega_Q15;
     cQ_Q15    = focState.cQ_Q15;
-    invKt     = control.invKt;
+    kt        = TorqueConstant();
   }
   MechTele ret{};
   ret.theta  = Fd::Q31ToF(theta_Q31) * Fd::TwoPi;
   ret.omega  = Fd::Q15ToF(omega_Q15) * Fd::TwoPi;
-  ret.torque = eTorque2Torque(Fd::Q15ToF(cQ_Q15) * FDMC3P_CS_SCALE, invKt);
+  ret.torque = eTorque2Torque(cs2f(cQ_Q15), kt);
   return ret;
 }
 ElecTele PmsmControl::GetElecTele() const {

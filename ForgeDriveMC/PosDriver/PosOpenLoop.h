@@ -11,6 +11,7 @@ public:
   explicit PosOpenLoop(const Config& cfg)
       : PosDriver(cfg.polePairs, cfg.mechanicalOffset_Q31, cfg.electricalOffset_Q15) {}
   void SetVelocity(int32_t turnsPerSecond_Q15);
+  Source GetSource() const override { return Source::OpenLoop; }
   void PwmTick(uint32_t period_ns) override;
   void XTick(uint32_t) override {}
 

@@ -3,6 +3,8 @@
 
 class PosDriver {
 public:
+  enum class Source { Hall, Encoder, Model, OpenLoop };
+  virtual Source GetSource() const = 0;
   struct Feedback {
     int64_t theta_Q31 = 0;
     int32_t omega_Q15 = 0;
@@ -22,6 +24,8 @@ public:
   bool Reset();
   bool SetPolePairs(uint32_t polePairs);
   uint8_t PolePairs() const;
+  int64_t MechanicalOffset_Q31() const { return mechanicalOffset_Q31; }
+  int16_t ElectricalOffset_Q15() const;
   bool Reference(int64_t position_Q31);
   bool Align(int16_t angle_Q15);
   void SetElectricalOffset(int16_t offset_Q15);

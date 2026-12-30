@@ -4,6 +4,8 @@
 #include "Rpc.h"
 #include "RpcDef.h"
 #include "Sys.h"
+#include <algorithm>
+#include <type_traits>
 #define FDMC_RPCDEF(m, op) FDRPC_DEF(Fdmc, m, op)
 FDMC_RPCDEF(SetSetpoint, ret.err = Sys::pmsm1.SetSetpoint(arg); return Rpc::DispatchSts::DispatchSts_Ok;)
 FDMC_RPCDEF(GetSetpoint, (void)arg; ret = Sys::pmsm1.GetSetpoint(); return Rpc::DispatchSts::DispatchSts_Ok;)
@@ -24,6 +26,59 @@ FDMC_RPCDEF(GetFault, (void)arg; ret.fault = Sys::pmsm1.GetFault(); return Rpc::
 FDMC_RPCDEF(GetMechTele, (void)arg; ret = Sys::pmsm1.GetMechTele(); return Rpc::DispatchSts::DispatchSts_Ok;)
 FDMC_RPCDEF(GetElecTele, (void)arg; ret = Sys::pmsm1.GetElecTele(); return Rpc::DispatchSts::DispatchSts_Ok;)
 FDMC_RPCDEF(GetFocTele, (void)arg; ret = Sys::pmsm1.GetFocTele(); return Rpc::DispatchSts::DispatchSts_Ok;)
+static PositionSensor InspectPositionSensor() {
+  PositionSensor  ret{};
+  Fd::AtomicGuard guard;
+  const auto&     position = *Sys::pmsm1.position;
+  const auto      feedback = position.Read();
+  ret.polePairs            = position.PolePairs();
+  ret.mechanicalOffset_Q31 = position.MechanicalOffset_Q31();
+  ret.electricalOffset_Q15 = position.ElectricalOffset_Q15();
+  ret.valid                = feedback.valid;
+  ret.referenced           = feedback.referenced;
+  ret.aligned              = feedback.aligned;
+  ret.speedReady           = feedback.speedReady;
+#if defined(FDDRV_PLATFORM_HOST)
+  ret.simulated = true;
+#endif
+  switch (position.GetSource()) {
+  case PosDriver::Source::Model: ret.source = PositionSource_Model; break;
+  case PosDriver::Source::OpenLoop: ret.source = PositionSource_OpenLoop; break;
+#if defined(FDMC_POSITION_Hall)
+  case PosDriver::Source::Hall: {
+    const auto& cfg      = static_cast<const PosHall&>(position).Settings();
+    ret.source           = PositionSource_Hall;
+    ret.direction        = cfg.direction;
+    ret.delay_us         = cfg.delay_us;
+    ret.which_metadata   = PositionSensor_hall_tag;
+    auto& hall           = ret.metadata.hall;
+    hall.timeout_us      = cfg.timeout_us;
+    hall.hallOrder_count = std::size(cfg.hallOrder);
+    static_assert(std::extent_v<decltype(cfg.hallOrder)> == std::extent_v<decltype(hall.hallOrder)>);
+    std::copy_n(cfg.hallOrder, hall.hallOrder_count, hall.hallOrder);
+    break;
+  }
+#elif defined(FDMC_POSITION_Encoder)
+  case PosDriver::Source::Encoder: {
+    const auto& cfg             = static_cast<const PosEncoder&>(position).Settings();
+    ret.source                  = PositionSource_Encoder;
+    ret.direction               = cfg.direction;
+    ret.delay_us                = cfg.delay_us;
+    ret.which_metadata          = PositionSensor_encoder_tag;
+    auto& encoder               = ret.metadata.encoder;
+    encoder.countsPerTurn       = cfg.countsPerTurn;
+    encoder.maxSpeed_rps        = cfg.maxSpeed_rps;
+    encoder.indexReference      = cfg.indexReference;
+    encoder.velocityWindowTicks = cfg.velocityWindowTicks;
+    break;
+  }
+#endif
+  default: break;
+  }
+  return ret;
+}
+FDMC_RPCDEF(GetPositionSensor, (void)arg; ret = InspectPositionSensor();
+            return ret.source == PositionSource_Unspecified ? Rpc::DispatchSts_InternalErr : Rpc::DispatchSts_Ok;)
 DAQ_RPCDEF(GetRegistry, (void)arg; ret.streamCount = std::size(Streams); return Rpc::DispatchSts::DispatchSts_Ok;)
 DAQ_RPCDEF(GetStream, {
   ret.error      = DaqError_InvalidStream;

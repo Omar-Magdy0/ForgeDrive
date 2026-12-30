@@ -34,8 +34,8 @@ PmsmErr PmsmControl::Init() {
   return position->Read().valid ? PmsmErr_Ok : PmsmErr_NotInitialized;
 };
 void PmsmControl::ModelUpdate() {
-  const float     kt = model.flux_wb * model.polePairs;
   Fd::AtomicGuard guard;
+  const float     kt = TorqueConstant();
   control.invKt = (kt != 0.0f) ? (1.0f / kt) : 0.0f;
 }
 bool PmsmControl::BindPosition(PosDriver& next) {

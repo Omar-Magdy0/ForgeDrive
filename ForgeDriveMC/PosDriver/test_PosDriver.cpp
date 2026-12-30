@@ -414,8 +414,18 @@ void Control() {
   ConfigGen cfg{.maxCMag = 20, .minVBus = 30, .maxVBus = 40, .tripCMag = 60, .tripCBus = 60, .xtick_hz = 4000, .posRate = 10};
   PmsmControl motor(nullptr, cfg, position);
   motor.pTickPeriod_ns = Pwm_ns;
-  assert(motor.SetModel({.polePairs = 6}) == PmsmErr_Ok);
+  assert(motor.SetModel({.flux_wb = 1, .polePairs = 6}) == PmsmErr_Ok);
   assert(motor.Init() == PmsmErr_Ok);
+  for (float torque : {50.0f, -50.0f}) {
+    assert(motor.SetSetpoint({torque, MechMode_Torque}) == PmsmErr_Ok);
+    const auto readback = motor.GetSetpoint();
+    assert(readback.mechMode == MechMode_Torque);
+    assert(std::abs(readback.val - torque) <= 6.0f * PmsmControl::CScale / 32768.0f);
+  }
+  assert(motor.SetSetpoint({0, MechMode_Torque}) == PmsmErr_Ok);
+  motor.focState.cQ_Q15 = PmsmControl::f2cs(-8.0f);
+  assert(std::abs(motor.GetMechTele().torque + 48.0f) <= 6.0f * PmsmControl::CScale / 32768.0f);
+  motor.focState.cQ_Q15 = 0;
   PosOpenLoop other({.polePairs = 2});
   assert(!motor.BindPosition(other));
 #if !defined(FDMC_POSITION_Model)

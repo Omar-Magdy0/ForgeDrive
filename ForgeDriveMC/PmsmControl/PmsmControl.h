@@ -80,6 +80,7 @@ struct PmsmControl {
   void SetControlMode(McMode mcMode);
   void PwmConfigUpdate(ConfigPwm cfg);
   void ModelUpdate();
+  float TorqueConstant() const { return model.flux_wb * model.polePairs; }
   // API
   PmsmControl(void (*_onFault)(void*, PmsmFault), const ConfigGen& _conf, PosDriver& position);
   PmsmErr      SetSetpoint(Setpoint sp);

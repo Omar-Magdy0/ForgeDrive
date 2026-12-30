@@ -7,6 +7,7 @@
 class PosModel final : public PosDriver {
 public:
   PosModel() : PosDriver(6, 0, 0) {}
+  Source GetSource() const override { return Source::Model; }
   void PwmTick(uint32_t) override {}
   void XTick(uint32_t) override {}
   void Update(const Sil& motor);

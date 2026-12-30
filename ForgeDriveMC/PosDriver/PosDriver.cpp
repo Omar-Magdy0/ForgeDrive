@@ -36,6 +36,11 @@ uint8_t PosDriver::PolePairs() const {
   return polePairs;
 }
 
+int16_t PosDriver::ElectricalOffset_Q15() const {
+  Fd::AtomicGuard guard;
+  return electricalOffset_Q15;
+}
+
 bool PosDriver::Start() {
   feedback = {};
   Cancel();

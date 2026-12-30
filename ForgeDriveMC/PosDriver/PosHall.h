@@ -16,6 +16,7 @@ public:
   };
   explicit PosHall(const Config& cfg)
       : PosSensor(cfg.polePairs, cfg.mechanicalOffset_Q31, cfg.electricalOffset_Q15), config(cfg) {}
+  Source GetSource() const override { return Source::Hall; }
   void PwmTick(uint32_t period_ns) override;
   void XTick(uint32_t) override {}
   bool SetCommDelay(uint32_t delay_us);
