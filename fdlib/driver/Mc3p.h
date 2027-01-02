@@ -36,12 +36,14 @@ typedef enum {
   FdMc3pSector_Trap4,     /**< Trapezoidal Sector 4 */
   FdMc3pSector_Trap5,     /**< Trapezoidal Sector 5 */
   FdMc3pSector_Trap6,     /**< Trapezoidal Sector 6 */
+  FdMc3pSector_Svm0,
   FdMc3pSector_Svm1,      /**< SVM Sector 1 */
   FdMc3pSector_Svm2,      /**< SVM Sector 2 */
   FdMc3pSector_Svm3,      /**< SVM Sector 3 */
   FdMc3pSector_Svm4,      /**< SVM Sector 4 */
   FdMc3pSector_Svm5,      /**< SVM Sector 5 */
-  FdMc3pSector_Svm6       /**< SVM Sector 6 */
+  FdMc3pSector_Svm6,      /**< SVM Sector 6 */
+  FdMc3pSector_Svm7,
 } FdMc3pSector;
 /**
  * @brief Enumeration for motor control modulation modes.
@@ -195,7 +197,7 @@ static inline void /*@ apiPrefix -@*/ WriteTrap(FdMc3pHandle* h, FdMc3pSector se
   /*@ apiPrefix -@*/ WritePhaseDuty(h, h->dutyU, h->dutyV, h->dutyW);
 }
 static inline void /*@ apiPrefix -@*/ WriteSvm(FdMc3pHandle* h, int16_t alpha, int16_t beta) {
-  int32_t vmax, vmin, voff, vcm;
+  int32_t dutyMax, dutyMin, dutyOff;
   int32_t dutyU, dutyV, dutyW;
   /* αβ → phase (normalized Q15) */
   dutyU = alpha;
@@ -207,16 +209,17 @@ static inline void /*@ apiPrefix -@*/ WriteSvm(FdMc3pHandle* h, int16_t alpha, i
   bool b2 = (dutyW >= 0);
   // 3-bit code
   unsigned char code = (b2 << 2) | (b1 << 1) | b0;
-  FdMc3pSector  sector;
-  switch (code) {
-  case 0b001: sector = FdMc3pSector_Svm1; break;
-  case 0b011: sector = FdMc3pSector_Svm2; break;
-  case 0b010: sector = FdMc3pSector_Svm3; break;
-  case 0b110: sector = FdMc3pSector_Svm4; break;
-  case 0b100: sector = FdMc3pSector_Svm5; break;
-  case 0b101: sector = FdMc3pSector_Svm6; break;
-  default: sector = FdMc3pSector_Float; break; // should not happen
-  }
+  static const FdMc3pSector sectorMap[8] = {
+    FdMc3pSector_Svm0,
+    FdMc3pSector_Svm1,
+    FdMc3pSector_Svm3,
+    FdMc3pSector_Svm2,
+    FdMc3pSector_Svm5,
+    FdMc3pSector_Svm6,
+    FdMc3pSector_Svm4,
+    FdMc3pSector_Svm7,
+  };
+  FdMc3pSector sector = sectorMap[code];
   // Sector update
   if (h->sectorLast != sector) { /*@ privatePrefix -@*/
     SectorUpdate(h, sector);
@@ -225,17 +228,16 @@ static inline void /*@ apiPrefix -@*/ WriteSvm(FdMc3pHandle* h, int16_t alpha, i
   dutyV += PrvMc3p_DtcComp(h, 1 << 1);
   dutyW += PrvMc3p_DtcComp(h, 1 << 2);
   /* SVPWM zero-sequence injection */
-  vmax = dutyU;
-  if (dutyV > vmax) vmax = dutyV;
-  if (dutyW > vmax) vmax = dutyW;
-  vmin = dutyU;
-  if (dutyV < vmin) vmin = dutyV;
-  if (dutyW < vmin) vmin = dutyW;
-  voff     = (vmax + vmin) >> 1;
-  vcm      = (h->maxDuty + h->minDuty) >> 1;
-  dutyU    = (dutyU - voff) + vcm;
-  dutyV    = (dutyV - voff) + vcm;
-  dutyW    = (dutyW - voff) + vcm;
+  dutyMax = dutyU;
+  if (dutyV > dutyMax) dutyMax = dutyV;
+  if (dutyW > dutyMax) dutyMax = dutyW;
+  dutyMin = dutyU;
+  if (dutyV < dutyMin) dutyMin = dutyV;
+  if (dutyW < dutyMin) dutyMin = dutyW;
+  dutyOff     = (dutyMax + dutyMin) / 2;
+  dutyU    = (dutyU - dutyOff) + h->dutyCm;
+  dutyV    = (dutyV - dutyOff) + h->dutyCm;
+  dutyW    = (dutyW - dutyOff) + h->dutyCm;
   h->dutyU = FdMc3p_SaturateQ15(dutyU);
   h->dutyV = FdMc3p_SaturateQ15(dutyV);
   h->dutyW = FdMc3p_SaturateQ15(dutyW);
